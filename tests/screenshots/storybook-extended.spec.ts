@@ -66,8 +66,8 @@ function remotePopoverTargets(): Target[] {
 function sessionCardExtraTargets(): Target[] {
   return [
     { name: 'session-card-notion-ticket', storyId: 'sessions-sessioncard--with-notion-ticket', viewport: { width: 280, height: 130 } },
-    { name: 'creating-session-card', storyId: 'sessions-creatingsessioncard--creating-branch', viewport: { width: 280, height: 80 } },
-    { name: 'creating-session-card-failed', storyId: 'sessions-creatingsessioncard--failed', viewport: { width: 280, height: 80 } },
+    { name: 'creating-session-card', storyId: 'sessions-creatingsessioncard--creating-branch', viewport: { width: 320, height: 160 } },
+    { name: 'creating-session-card-failed', storyId: 'sessions-creatingsessioncard--failed', viewport: { width: 320, height: 160 } },
   ]
 }
 
