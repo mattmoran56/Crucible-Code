@@ -243,7 +243,13 @@ export function SessionWorkspace() {
     if (!activeSessionId) return
     setVisualAgentSessions((held) => (held.includes(activeSessionId) ? held : [...held, activeSessionId]))
   }, [activeSessionId])
-  const liveVisualAgentSessions = visualAgentSessions.filter((id) => sessions.some((s) => s.id === id))
+  // Sessions started in the background (New Session dialog) run their agent
+  // hidden from the start, so they get going while the user stays elsewhere.
+  const backgroundSessionIds = useSessionStore((s) => s.backgroundSessionIds)
+  const liveVisualAgentSessions = [
+    ...visualAgentSessions,
+    ...(backgroundSessionIds ?? []).filter((id) => !visualAgentSessions.includes(id)),
+  ].filter((id) => sessions.some((s) => s.id === id))
 
   // Stable portal target elements for core tabs — created once, never destroyed.
   const corePanelTargets = useRef<Record<CoreTab, HTMLDivElement> | null>(null)

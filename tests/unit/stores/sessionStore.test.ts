@@ -1317,3 +1317,95 @@ describe('sessionStore — naming a worktree session from its first prompt', () 
     expect(only()).not.toHaveProperty('branchPending')
   })
 })
+
+describe('sessionStore.startSession (background create)', () => {
+  const bg = () => useSessionStore.getState()
+
+  beforeEach(() => {
+    useSessionStore.setState({
+      currentProjectId: 'p1',
+      sessions: [S('s1')],
+      activeSessionId: 's1',
+      creatingSessions: [],
+      backgroundSessionIds: [],
+      backgroundStartups: {},
+    } as any)
+    gitApi.defaultBranch = vi.fn(async () => 'main')
+    gitApi.listBranches.mockResolvedValue([])
+    sessionApi.save.mockResolvedValue(undefined)
+  })
+
+  it('shows a loading card while the branch is made, then runs the session without taking focus', async () => {
+    let finish!: (v: { path: string; branch: string }) => void
+    worktreeApi.create.mockReturnValue(new Promise((r) => (finish = r)))
+    const done = bg().startSession({
+      projectId: 'p1',
+      repoPath: '/repo',
+      name: 'feat',
+      startupCommand: 'add dark mode',
+      options: { branchName: 'feat/dark' },
+    })
+    await vi.waitFor(() => expect(worktreeApi.create).toHaveBeenCalled())
+    expect(bg().creatingSessions).toEqual([
+      expect.objectContaining({ projectId: 'p1', label: 'feat', location: 'local', phase: 'branch' }),
+    ])
+    // The base branch was looked up in the background.
+    expect(worktreeApi.create).toHaveBeenCalledWith('/repo', 'feat', 'main', 'feat/dark')
+    finish({ path: '/wt/feat', branch: 'feat/dark' })
+    await done
+    const created = bg().sessions.find((s) => s.name === 'feat')!
+    expect(bg().creatingSessions).toEqual([])
+    expect(bg().activeSessionId).toBe('s1')
+    expect(bg().backgroundSessionIds).toEqual([created.id])
+    expect(bg().pendingStartup).toBeNull()
+    // The hidden Agent tab takes the prompt as its first message.
+    expect(bg().consumePendingStartup(created.id)).toBe('add dark mode')
+    expect(bg().consumePendingStartup(created.id)).toBeNull()
+  })
+
+  it('opens the session when its loading card was clicked', async () => {
+    let finish!: (v: { path: string; branch: string }) => void
+    worktreeApi.create.mockReturnValue(new Promise((r) => (finish = r)))
+    const done = bg().startSession({ projectId: 'p1', repoPath: '/repo', name: 'feat', baseBranch: 'main' })
+    await vi.waitFor(() => expect(bg().creatingSessions).toHaveLength(1))
+    bg().openWhenReady(bg().creatingSessions[0].id)
+    finish({ path: '/wt/feat', branch: 'session/feat' })
+    await done
+    const created = bg().sessions.find((s) => s.name === 'feat')!
+    expect(bg().activeSessionId).toBe(created.id)
+    expect(bg().backgroundSessionIds).toEqual([])
+  })
+
+  it('keeps both sessions when two are started back to back', async () => {
+    worktreeApi.create.mockImplementation(async (_repo: string, name: string) => ({ path: `/wt/${name}`, branch: `session/${name}` }))
+    await Promise.all([
+      bg().startSession({ projectId: 'p1', repoPath: '/repo', name: 'one', baseBranch: 'main', startupCommand: 'first' }),
+      bg().startSession({ projectId: 'p1', repoPath: '/repo', name: 'two', baseBranch: 'main', startupCommand: 'second' }),
+    ])
+    const names = bg().sessions.map((s) => s.name).sort()
+    expect(names).toEqual(['name-s1', 'one', 'two'])
+    const lastSaved = sessionApi.save.mock.calls.at(-1)![1].map((s: any) => s.name).sort()
+    expect(lastSaved).toEqual(['name-s1', 'one', 'two'])
+    const one = bg().sessions.find((s) => s.name === 'one')!
+    const two = bg().sessions.find((s) => s.name === 'two')!
+    expect(bg().consumePendingStartup(one.id)).toBe('first')
+    expect(bg().consumePendingStartup(two.id)).toBe('second')
+  })
+
+  it('leaves a failure on the card, with a toast, and never throws', async () => {
+    worktreeApi.create.mockRejectedValue(new Error('branch exists'))
+    await expect(
+      bg().startSession({ projectId: 'p1', repoPath: '/repo', name: 'feat', baseBranch: 'main' })
+    ).resolves.toBeUndefined()
+    expect(bg().creatingSessions).toEqual([expect.objectContaining({ label: 'feat', error: 'branch exists' })])
+    bg().dismissCreatingSession(bg().creatingSessions[0].id)
+    expect(bg().creatingSessions).toEqual([])
+  })
+
+  it('labels the card from the task when there is no name', async () => {
+    worktreeApi.create.mockReturnValue(new Promise(() => {}))
+    void bg().startSession({ projectId: 'p1', repoPath: '/repo', name: '', baseBranch: 'main', startupCommand: 'Fix the login redirect\nand more' })
+    await vi.waitFor(() => expect(bg().creatingSessions).toHaveLength(1))
+    expect(bg().creatingSessions[0].label).toBe('Fix the login redirect')
+  })
+})

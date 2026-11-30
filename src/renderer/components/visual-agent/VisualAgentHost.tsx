@@ -41,8 +41,9 @@ export function VisualAgentHost({
     if (!consumedPrompts.has(agentId)) {
       // Peek here; the slot is cleared in an effect, since setting store state
       // during render would update the workspace mid-render.
-      const pending = useSessionStore.getState().pendingStartup
-      consumedPrompts.set(agentId, tabKey === 'agent' && pending?.sessionId === sessionId ? pending.command : null)
+      const { pendingStartup: pending, backgroundStartups } = useSessionStore.getState()
+      const command = backgroundStartups?.[sessionId] ?? (pending?.sessionId === sessionId ? pending.command : null)
+      consumedPrompts.set(agentId, tabKey === 'agent' ? command : null)
     }
     return buildVisualAgentStartOptions({
       session,

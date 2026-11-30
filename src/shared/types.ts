@@ -31,6 +31,11 @@ export interface Project {
    * features default off" rule — only an explicit 'local' opts out.
    */
   defaultSessionLocation?: SessionLocation
+  /**
+   * The session type the New Session dialog starts on. Unset means
+   * 'single-branch'. Changed per session under the dialog's Advanced section.
+   */
+  defaultSessionMode?: SessionMode
   /** Sandboxer integration (one container per worktree). Off unless set. */
   sandboxer?: SandboxerProjectConfig
   /**

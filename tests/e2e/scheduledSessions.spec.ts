@@ -41,24 +41,27 @@ test.describe('Scheduled sessions — dialog flow', () => {
   test('toggling "Schedule for later" reveals the prompt textarea and time picker', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
     await expect(page.getByRole('dialog', { name: 'New Session' })).toBeVisible()
+    // Scheduling lives under Advanced.
+    await page.getByRole('button', { name: /Advanced/ }).click()
 
     // Toggle on
     const scheduleCheckbox = page.getByRole('checkbox', { name: /schedule for later/i })
     await scheduleCheckbox.check()
 
-    // The custom-prompt textarea is the user-facing fix for "I want to type
-    // any prompt, not just pick from the template list".
+    // The Task box becomes the scheduled prompt, so any prompt can be typed,
+    // not just a template.
     await expect(
       page.getByPlaceholder('What should the agent do when it starts?')
     ).toBeVisible()
     // The datetime picker
     await expect(page.locator('input[type="datetime-local"]')).toBeVisible()
     // Submit button label flips to "Schedule"
-    await expect(page.getByRole('button', { name: 'Schedule' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Schedule', exact: true })).toBeVisible()
   })
 
   test('submitting Schedule creates a queued session card in the sidebar panel', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
+    await page.getByRole('button', { name: /Advanced/ }).click()
     await page.getByPlaceholder('e.g. fix-auth-bug').fill('feat/scheduled-test')
     await page.getByRole('checkbox', { name: /schedule for later/i }).check()
 
@@ -71,7 +74,7 @@ test.describe('Scheduled sessions — dialog flow', () => {
       .locator('input[type="datetime-local"]')
       .fill(localDateTimeAhead(5))
 
-    await page.getByRole('button', { name: 'Schedule' }).click()
+    await page.getByRole('button', { name: 'Schedule', exact: true }).click()
 
     // The "Scheduled" panel only appears when there's at least one queued
     // session. After submit, both should be visible.
@@ -84,13 +87,14 @@ test.describe('Scheduled sessions — dialog flow', () => {
 
   test('submit is blocked until the user fills in a prompt', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
+    await page.getByRole('button', { name: /Advanced/ }).click()
     await page.getByPlaceholder('e.g. fix-auth-bug').fill('feat/empty-prompt')
     await page.getByRole('checkbox', { name: /schedule for later/i }).check()
     await page
       .locator('input[type="datetime-local"]')
       .fill(localDateTimeAhead(5))
     // Leave prompt textarea empty
-    await expect(page.getByRole('button', { name: 'Schedule' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Schedule', exact: true })).toBeDisabled()
   })
 })
 
