@@ -3,7 +3,9 @@
 // reloads a webview's guest whenever it is reparented, and the session
 // workspace re-appends the Agent tab on every layout change — and is laid
 // over the placeholder its AgentBrowserSplit claims. Pages of other sessions
-// stay alive but hidden at their last size.
+// stay alive but hidden at their last size, up to MAX_LIVE_BROWSER_PAGES and
+// BROWSER_PAGE_IDLE_MS (see agentBrowserStore); pages of deleted sessions are
+// dropped.
 //
 // It also takes the links clicked in cloud sessions' claude.ai pages (the
 // main process sends them here) and opens each in its own session's panel.
@@ -14,7 +16,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { AGENT_BROWSER_ENTRY_URL } from '../../../shared/agent-browser'
 import { CLAUDE_WEB_PARTITION } from '../../../shared/cloud-session'
 import { registerAgentBrowserControls, useAgentBrowserStore, type AgentBrowserPage } from '../../stores/agentBrowserStore'
-import { CLOUD_WEB_LAYER_Z, isRendered } from '../cloud/CloudWebPool'
+import { useSessionStore } from '../../stores/sessionStore'
+import { CLOUD_WEB_LAYER_Z, IDLE_SWEEP_MS, isRendered } from '../cloud/CloudWebPool'
 import { openInDefaultBrowser } from './AgentBrowserSplit'
 
 /** Chromium's "aborted" — a navigation replaced by another; not a failure. */
@@ -60,8 +63,9 @@ const sameRect = (a: Rect | null, b: Rect | null) =>
 function measureSlots(prev: Record<string, Slot>): Record<string, Slot> | null {
   const { pages, claims } = useAgentBrowserStore.getState()
   const next: Record<string, Slot> = {}
-  let changed = Object.keys(prev).some((id) => !(id in pages))
-  for (const id of Object.keys(pages)) {
+  const live = Object.keys(pages).filter((id) => pages[id].live)
+  let changed = Object.keys(prev).some((id) => !pages[id]?.live)
+  for (const id of live) {
     const before = prev[id] ?? { rect: null, shown: false }
     const claim = claims[id]
     let rect = before.rect
@@ -105,6 +109,9 @@ export function AgentBrowserLayer() {
   const measure = useCallback(() => {
     const next = measureSlots(slotsRef.current)
     if (!next) return
+    // Shown or just hidden: the idle clock starts when a page leaves the screen.
+    const { touch } = useAgentBrowserStore.getState()
+    for (const id of Object.keys(next)) if (next[id].shown !== !!slotsRef.current[id]?.shown) touch(id)
     slotsRef.current = next
     setSlots(next)
   }, [])
@@ -126,6 +133,20 @@ export function AgentBrowserLayer() {
     }
   }, [claims, measure])
 
+  // Unload pages hidden too long or beyond the cap, never a shown one.
+  const shownKey = Object.keys(slots)
+    .filter((id) => slots[id].shown)
+    .sort()
+    .join('\n')
+  useEffect(() => {
+    const evict = () => useAgentBrowserStore.getState().evict(new Set(shownKey ? shownKey.split('\n') : []))
+    evict()
+    const timer = setInterval(evict, IDLE_SWEEP_MS)
+    return () => clearInterval(timer)
+  }, [pages, shownKey])
+
+  usePruneLinkPages()
+
   // Links clicked in a cloud session's claude.ai page open in that session's panel.
   useEffect(
     () =>
@@ -142,11 +163,40 @@ export function AgentBrowserLayer() {
       style={{ position: 'fixed', inset: 0, zIndex: CLOUD_WEB_LAYER_Z, pointerEvents: 'none', overflow: 'hidden' }}
       data-testid="agent-browser-layer"
     >
-      {Object.values(pages).map((page) => (
-        <BrowserPage key={page.sessionId} page={page} slot={slots[page.sessionId] ?? { rect: null, shown: false }} />
-      ))}
+      {Object.values(pages)
+        .filter((page) => page.live)
+        .map((page) => (
+          <BrowserPage key={page.sessionId} page={page} slot={slots[page.sessionId] ?? { rect: null, shown: false }} />
+        ))}
     </div>
   )
+}
+
+/**
+ * Drop a session's link page once the session is deleted. Sessions only cover
+ * the current project, so a page whose session belongs to another project is
+ * kept until that project is open again (as CloudWebPool's usePrunePages).
+ */
+function usePruneLinkPages() {
+  const pages = useAgentBrowserStore((s) => s.pages)
+  const sessions = useSessionStore((s) => s.sessions)
+  const currentProjectId = useSessionStore((s) => s.currentProjectId)
+  const projectOf = useRef(new Map<string, string>())
+
+  useEffect(() => {
+    const { close } = useAgentBrowserStore.getState()
+    for (const s of sessions) projectOf.current.set(s.id, s.projectId)
+    // No project open yet, or mid project switch (the list can still be the previous project's).
+    if (currentProjectId == null || !sessions.every((s) => s.projectId === currentProjectId)) return
+    for (const id of Object.keys(pages)) {
+      if (sessions.some((s) => s.id === id)) continue
+      const projectId = projectOf.current.get(id)
+      if (projectId === undefined || projectId === currentProjectId) {
+        close(id)
+        projectOf.current.delete(id)
+      }
+    }
+  }, [pages, sessions, currentProjectId])
 }
 
 function BrowserPage({ page, slot }: { page: AgentBrowserPage; slot: Slot }) {

@@ -77,6 +77,8 @@ export const IPC = {
   SESSION_CONTEXT_SAVE: 'session:context:save',
   SESSION_CONTEXT_GET: 'session:context:get',
   SESSION_SUGGEST_NAME: 'session:suggest-name',
+  /** renderer → main: a session was deleted; drop what the main process holds for it. */
+  SESSION_DISPOSE: 'session:dispose',
 
   // Pull Requests
   PR_LIST: 'pr:list',

@@ -173,6 +173,19 @@ async function restoreDetachedWorktree(info: DetachedWorktreeInfo | null) {
   }
 }
 
+/**
+ * A session is gone for good: let the main process drop what it holds for it
+ * (agents and their transcripts in memory, cloud runs, usage polling,
+ * notification context). Best effort; nothing waits on it.
+ */
+function disposeSession(sessionId: string): void {
+  try {
+    void window.api.session.dispose?.(sessionId)?.catch?.(() => {})
+  } catch {
+    // An older preload without dispose.
+  }
+}
+
 // Sort sessions by createdAt descending (newest first) for stable display order
 function sortByCreatedAtDesc(sessions: Session[]): Session[] {
   return [...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -521,6 +534,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           const sessions = (visible() ? get().sessions : before).filter((s) => s.id !== sessionId)
           await window.api.session.save(projectId, sessions)
           if (visible()) set({ sessions })
+          disposeSession(sessionId)
           return
         }
         // A worktree that was already gone is not an error (the main process
@@ -556,6 +570,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const sessions = (visible() ? get().sessions : before).filter((s) => s.id !== sessionId)
     await window.api.session.save(projectId, sessions)
     if (visible()) set({ sessions })
+    disposeSession(sessionId)
   },
 
   renameSession: async (projectId, repoPath, sessionId, newName) => {

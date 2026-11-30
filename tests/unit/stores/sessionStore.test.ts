@@ -6,6 +6,7 @@ import { useProjectStore } from '../../../src/renderer/stores/projectStore'
 const sessionApi = {
   list: vi.fn(),
   save: vi.fn(),
+  dispose: vi.fn(),
   suggestName: vi.fn(),
   saveContext: vi.fn(),
   getContext: vi.fn(),
@@ -440,6 +441,8 @@ describe('sessionStore.removeSession', () => {
     expect(terminalApi.killSession).toHaveBeenCalledWith('s1')
     expect(sessionApi.save).toHaveBeenCalledWith('p1', [expect.objectContaining({ id: 's2' })])
     expect(useSessionStore.getState().sessions.map((x) => x.id)).toEqual(['s2'])
+    // The main process drops what it held for the session.
+    expect(sessionApi.dispose).toHaveBeenCalledWith('s1')
   })
 
   it('asks the worktree removal to delete an app-created custom branch', async () => {
@@ -500,6 +503,8 @@ describe('sessionStore.removeSession', () => {
     await useSessionStore.getState().removeSession('p1', '/repo', 's1')
     expect(useSessionStore.getState().sessions.map((x) => x.id)).toEqual(['s1', 's2'])
     expect(sessionApi.save).not.toHaveBeenCalled()
+    // Still a session: nothing of it is dropped.
+    expect(sessionApi.dispose).not.toHaveBeenCalled()
     expect(useToastStore.getState().toasts[0].message).toMatch(/Couldn't delete .*not fully removed.*try again/)
   })
 

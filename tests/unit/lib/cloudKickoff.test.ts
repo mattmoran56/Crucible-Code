@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLOUD_KICKOFF_MESSAGE } from '../../../src/shared/cloud-session'
 import {
@@ -8,8 +9,11 @@ import {
   sendFromPage,
   type KickoffDeps,
   type KickoffWebview,
+  _resetKickoffs,
+  useCloudKickoffBootstrap,
 } from '../../../src/renderer/lib/cloudKickoff'
-import { useCloudWebPoolStore } from '../../../src/renderer/stores/cloudWebPoolStore'
+import { useSessionStore } from '../../../src/renderer/stores/sessionStore'
+import { CLOUD_WEB_IDLE_MS, MAX_CLOUD_WEB_ENTRIES, useCloudWebPoolStore } from '../../../src/renderer/stores/cloudWebPoolStore'
 
 /** A webview whose page is this jsdom document. */
 const jsdomWebview = (): KickoffWebview => ({
@@ -140,13 +144,13 @@ describe('cloudWebPoolStore preload / pin', () => {
   it('creates a hidden page that eviction keeps until unpinned', () => {
     const { preload, evict, unpin } = useCloudWebPoolStore.getState()
     preload('kick', 'https://claude.ai/code/session_kick')
-    for (let i = 0; i < 9; i++) useCloudWebPoolStore.getState().preload(`s${i}`, `https://claude.ai/code/session_${i}`)
-    for (let i = 0; i < 9; i++) useCloudWebPoolStore.getState().unpin(`s${i}`)
+    for (let i = 0; i <= MAX_CLOUD_WEB_ENTRIES; i++) useCloudWebPoolStore.getState().preload(`s${i}`, `https://claude.ai/code/session_${i}`)
+    for (let i = 0; i <= MAX_CLOUD_WEB_ENTRIES; i++) useCloudWebPoolStore.getState().unpin(`s${i}`)
     expect(useCloudWebPoolStore.getState().entries.kick.load).toEqual({ kind: 'loading' })
-    // 10 pages, cap 8: the two oldest unpinned go, the older pinned one stays.
+    // cap + 2 pages: the two oldest unpinned go, the older pinned one stays.
     evict(new Set())
     const left = useCloudWebPoolStore.getState().entries
-    expect(Object.keys(left)).toHaveLength(8)
+    expect(Object.keys(left)).toHaveLength(MAX_CLOUD_WEB_ENTRIES)
     expect(left.kick).toBeDefined()
     expect(left.s0).toBeUndefined()
     unpin('kick')
@@ -161,5 +165,72 @@ describe('cloudWebPoolStore preload / pin', () => {
     const first = useCloudWebPoolStore.getState().entries.a
     preload('a', 'https://claude.ai/code/session_a')
     expect(useCloudWebPoolStore.getState().entries.a).toBe(first)
+  })
+
+  it('unloads pages hidden for longer than the idle limit, but not pinned or shown ones', () => {
+    const { preload, unpin } = useCloudWebPoolStore.getState()
+    preload('old', 'https://claude.ai/code/session_old')
+    preload('pinned', 'https://claude.ai/code/session_pinned')
+    preload('shown', 'https://claude.ai/code/session_shown')
+    unpin('old')
+    unpin('shown')
+    useCloudWebPoolStore.getState().evict(new Set(['shown']), Date.now() + CLOUD_WEB_IDLE_MS + 1_000)
+    const left = useCloudWebPoolStore.getState().entries
+    expect(left.old).toBeUndefined()
+    expect(left.pinned).toBeDefined()
+    expect(left.shown).toBeDefined()
+  })
+
+  it('keeps a page hidden for less than the idle limit (under the cap)', () => {
+    useCloudWebPoolStore.getState().preload('recent', 'https://claude.ai/code/session_recent')
+    useCloudWebPoolStore.getState().unpin('recent')
+    useCloudWebPoolStore.getState().evict(new Set(), Date.now() + CLOUD_WEB_IDLE_MS - 60_000)
+    expect(useCloudWebPoolStore.getState().entries.recent).toBeDefined()
+  })
+
+  it('never evicts a page whose placeholder claims it as visible', () => {
+    const { preload, unpin, claim } = useCloudWebPoolStore.getState()
+    for (let i = 0; i <= MAX_CLOUD_WEB_ENTRIES; i++) {
+      preload(`s${i}`, `https://claude.ai/code/session_${i}`)
+      unpin(`s${i}`)
+    }
+    // The oldest page's tab is active, though its placeholder is not rendered right now.
+    claim('s0', 'https://claude.ai/code/session_0', document.createElement('div'), true)
+    useCloudWebPoolStore.getState().evict(new Set(), Date.now() + CLOUD_WEB_IDLE_MS * 2)
+    expect(Object.keys(useCloudWebPoolStore.getState().entries)).toEqual(['s0'])
+  })
+})
+
+describe('useCloudKickoffBootstrap', () => {
+  const pending = {
+    id: 'k1',
+    name: 'k1',
+    branchName: 'session/k1',
+    worktreePath: '/wt/k1',
+    projectId: 'p1',
+    createdAt: '2026-10-21T00:00:00Z',
+    location: 'cloud' as const,
+    cloud: { sessionId: 'session_k1', url: 'https://claude.ai/code/session_k1', kickoffPending: true },
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Electron/38.0.0')
+    _resetKickoffs()
+    useCloudWebPoolStore.setState({ entries: {}, claims: {}, webviews: {}, pinned: {} })
+    useSessionStore.setState({ sessions: [pending], currentProjectId: 'p1' } as any)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('pins the page while the kickoff runs and unpins it when it stops, so it can be evicted', async () => {
+    renderHook(() => useCloudKickoffBootstrap())
+    expect(useCloudWebPoolStore.getState().pinned.k1).toBe(true)
+    // The session is deleted: the kickoff is cancelled on its next attempt.
+    act(() => useSessionStore.setState({ sessions: [] } as any))
+    await vi.advanceTimersByTimeAsync(KICKOFF_RETRY_MS + 10)
+    expect(useCloudWebPoolStore.getState().pinned.k1).toBeUndefined()
   })
 })

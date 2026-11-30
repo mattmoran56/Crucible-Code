@@ -17,7 +17,10 @@ export type CloudWebLoadState = { kind: 'loading' } | { kind: 'ready' } | { kind
 export interface CloudWebEntry {
   sessionId: string
   url: string
-  /** Last time the page was claimed or shown (ms, strictly increasing), for LRU eviction. */
+  /**
+   * Last time the page was claimed, shown or hidden (ms, strictly increasing),
+   * for LRU and idle eviction.
+   */
   lastUsed: number
   /** Bumped by Retry (and on url change) to recreate the webview from scratch. */
   attempt: number
@@ -29,8 +32,15 @@ export interface CloudWebClaim {
   visible: boolean
 }
 
-/** Live pages kept beyond this are evicted, least recently used first. */
-export const MAX_CLOUD_WEB_ENTRIES = 8
+/**
+ * Live pages kept beyond this are evicted, least recently used first. Each
+ * claude.ai page is a whole Chromium renderer that grows to several hundred MB
+ * over days, so only a few stay alive; an evicted page reloads when shown again.
+ */
+export const MAX_CLOUD_WEB_ENTRIES = 3
+
+/** A page hidden (and not pinned) for this long is unloaded; it reloads when shown again. */
+export const CLOUD_WEB_IDLE_MS = 30 * 60_000
 
 interface CloudWebPoolState {
   entries: Record<string, CloudWebEntry>
@@ -56,8 +66,12 @@ interface CloudWebPoolState {
   setLoad: (sessionId: string, attempt: number, load: CloudWebLoadState) => void
   retry: (sessionId: string) => void
   remove: (sessionId: string) => void
-  /** Drop least recently used entries beyond the cap, never one in `keep`. */
-  evict: (keep: ReadonlySet<string>) => void
+  /**
+   * Drop pages hidden for over CLOUD_WEB_IDLE_MS, then least recently used
+   * ones beyond the cap. Never one in `keep` (shown), one whose placeholder
+   * claims it as visible, or a pinned one.
+   */
+  evict: (keep: ReadonlySet<string>, now?: number) => void
 }
 
 // Strictly increasing so LRU order is stable even within one millisecond.
@@ -139,19 +153,19 @@ export const useCloudWebPoolStore = create<CloudWebPoolState>((set, get) => ({
 
   remove: (sessionId) => set((s) => ({ entries: without(s.entries, sessionId), pinned: without(s.pinned, sessionId) })),
 
-  evict: (keep) => {
-    const all = Object.values(get().entries)
-    if (all.length <= MAX_CLOUD_WEB_ENTRIES) return
-    const { pinned } = get()
-    const victims = all
-      .filter((e) => !keep.has(e.sessionId) && !pinned[e.sessionId])
-      .sort((a, b) => a.lastUsed - b.lastUsed)
-      .slice(0, all.length - MAX_CLOUD_WEB_ENTRIES)
+  evict: (keep, now = Date.now()) => {
+    const { entries, pinned, claims } = get()
+    const all = Object.values(entries)
+    const evictable = all.filter((e) => !keep.has(e.sessionId) && !pinned[e.sessionId] && !claims[e.sessionId]?.visible)
+    const idle = evictable.filter((e) => now - e.lastUsed > CLOUD_WEB_IDLE_MS)
+    const rest = evictable.filter((e) => now - e.lastUsed <= CLOUD_WEB_IDLE_MS).sort((a, b) => a.lastUsed - b.lastUsed)
+    const over = Math.max(0, all.length - idle.length - MAX_CLOUD_WEB_ENTRIES)
+    const victims = [...idle, ...rest.slice(0, over)]
     if (victims.length === 0) return
     set((s) => {
-      const entries = { ...s.entries }
-      for (const v of victims) delete entries[v.sessionId]
-      return { entries }
+      const next = { ...s.entries }
+      for (const v of victims) delete next[v.sessionId]
+      return { entries: next }
     })
   },
 }))

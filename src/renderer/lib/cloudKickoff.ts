@@ -164,33 +164,41 @@ async function kickOff(session: Session): Promise<void> {
   const cloud = session.cloud
   if (!cloud || running.has(session.id)) return
   running.add(session.id)
-  const pool = useCloudWebPoolStore.getState()
-  pool.preload(session.id, cloud.url)
   const current = () => useSessionStore.getState().sessions.find((s) => s.id === session.id)
-  const outcome = await runKickoff({
-    webview: () => {
-      const { entries, webviews } = useCloudWebPoolStore.getState()
-      return entries[session.id]?.load.kind === 'ready' ? ((webviews[session.id] as unknown as KickoffWebview) ?? null) : null
-    },
-    sendViaCli: (message) => {
-      const project = useProjectStore.getState().projects.find((p) => p.id === session.projectId)
-      return window.api.cloudSession.send({
-        worktreePath: session.worktreePath,
-        cloudSessionId: cloud.sessionId,
-        message,
-        configDir: projectConfigDir(project, useProjectStore.getState().claudeAccounts),
-      })
-    },
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    now: () => Date.now(),
-    cancelled: () => {
-      const s = current()
-      // Another project is open: the session is not in the list, keep going.
-      if (!s) return useSessionStore.getState().currentProjectId === session.projectId
-      return !needsKickoff(s) || s.cloud?.sessionId !== cloud.sessionId
-    },
-  })
-  useCloudWebPoolStore.getState().unpin(session.id)
+  let outcome: KickoffOutcome
+  // The page is pinned (never evicted) only while the kickoff runs: unpin on
+  // every way out, or a page that threw here would stay alive for good.
+  try {
+    useCloudWebPoolStore.getState().preload(session.id, cloud.url)
+    outcome = await runKickoff({
+      webview: () => {
+        const { entries, webviews } = useCloudWebPoolStore.getState()
+        return entries[session.id]?.load.kind === 'ready' ? ((webviews[session.id] as unknown as KickoffWebview) ?? null) : null
+      },
+      sendViaCli: (message) => {
+        const project = useProjectStore.getState().projects.find((p) => p.id === session.projectId)
+        return window.api.cloudSession.send({
+          worktreePath: session.worktreePath,
+          cloudSessionId: cloud.sessionId,
+          message,
+          configDir: projectConfigDir(project, useProjectStore.getState().claudeAccounts),
+        })
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: () => Date.now(),
+      cancelled: () => {
+        const s = current()
+        // Another project is open: the session is not in the list, keep going.
+        if (!s) return useSessionStore.getState().currentProjectId === session.projectId
+        return !needsKickoff(s) || s.cloud?.sessionId !== cloud.sessionId
+      },
+    })
+  } catch {
+    // Unexpected: let a later pass (the session list changing, or a restart) try again.
+    outcome = 'cancelled'
+  } finally {
+    useCloudWebPoolStore.getState().unpin(session.id)
+  }
   if (outcome === 'cancelled') {
     running.delete(session.id)
     return

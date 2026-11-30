@@ -29,6 +29,8 @@ import {
   removeContextMapping,
 } from '../services/notification-server'
 import type { ContextKind } from '../../shared/types'
+import { IPC } from '../../shared/constants'
+import { disposeSession } from '../services/session-dispose.service'
 
 export function registerAllHandlers(window: BrowserWindow) {
   registerGitHandlers()
@@ -75,5 +77,10 @@ export function registerAllHandlers(window: BrowserWindow) {
 
   handle('notification:unregister-session', async (_e, contextId: string) => {
     removeContextMapping(contextId)
+  })
+
+  // A session was deleted: drop its agents, runs, usage polling and context.
+  handle(IPC.SESSION_DISPOSE, async (_e, sessionId: string) => {
+    disposeSession(sessionId)
   })
 }
