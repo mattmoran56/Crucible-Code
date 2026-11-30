@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CLAUDE_WEB_PARTITION } from '../../../shared/cloud-session'
 import { useCloudSessionStore } from '../../stores/cloudSessionStore'
-import { type CloudWebEntry, useCloudWebPoolStore } from '../../stores/cloudWebPoolStore'
+import { CLOUD_WEB_IDLE_MS, type CloudWebEntry, useCloudWebPoolStore } from '../../stores/cloudWebPoolStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { Spinner } from '../visual-agent/icons'
 import { ExternalIcon } from './icons'
@@ -23,6 +23,9 @@ import { ExternalIcon } from './icons'
  * popovers and tooltips (9998/9999, portaled to body).
  */
 export const CLOUD_WEB_LAYER_Z = 45
+
+/** How often hidden pages are checked against CLOUD_WEB_IDLE_MS. */
+export const IDLE_SWEEP_MS = Math.min(60_000, CLOUD_WEB_IDLE_MS)
 
 /** Chromium's "aborted" — a navigation replaced by another; not a failure. */
 const ERR_ABORTED = -3
@@ -99,8 +102,9 @@ export function CloudWebPool() {
   const measure = useCallback(() => {
     const next = measureSlots(slotsRef.current)
     if (!next) return
+    // Shown or just hidden: the idle clock starts when a page leaves the screen.
     const { touch } = useCloudWebPoolStore.getState()
-    for (const id of Object.keys(next)) if (next[id].shown && !slotsRef.current[id]?.shown) touch(id)
+    for (const id of Object.keys(next)) if (next[id].shown !== !!slotsRef.current[id]?.shown) touch(id)
     slotsRef.current = next
     setSlots(next)
   }, [])
@@ -130,13 +134,17 @@ export function CloudWebPool() {
     }
   }, [claims, measure])
 
-  // Keep at most MAX_CLOUD_WEB_ENTRIES pages, never evicting a shown one.
+  // Keep at most MAX_CLOUD_WEB_ENTRIES pages and unload ones hidden for over
+  // CLOUD_WEB_IDLE_MS, never evicting a shown one.
   const shownKey = Object.keys(slots)
     .filter((id) => slots[id].shown)
     .sort()
     .join('\n')
   useEffect(() => {
-    useCloudWebPoolStore.getState().evict(new Set(shownKey ? shownKey.split('\n') : []))
+    const evict = () => useCloudWebPoolStore.getState().evict(new Set(shownKey ? shownKey.split('\n') : []))
+    evict()
+    const timer = setInterval(evict, IDLE_SWEEP_MS)
+    return () => clearInterval(timer)
   }, [entries, shownKey])
 
   usePrunePages()

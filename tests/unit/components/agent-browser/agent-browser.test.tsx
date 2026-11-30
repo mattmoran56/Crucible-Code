@@ -5,7 +5,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentBrowserLayer, sessionOfCloudGuest } from '../../../../src/renderer/components/agent-browser/AgentBrowserLayer'
 import { AgentBrowserSplit, displayUrl, linkTarget, SLIDE_MS } from '../../../../src/renderer/components/agent-browser/AgentBrowserSplit'
-import { clampRatio, useAgentBrowserStore } from '../../../../src/renderer/stores/agentBrowserStore'
+import {
+  BROWSER_PAGE_IDLE_MS,
+  clampRatio,
+  MAX_LIVE_BROWSER_PAGES,
+  useAgentBrowserStore,
+} from '../../../../src/renderer/stores/agentBrowserStore'
+import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 
 const openExternal = vi.fn(async () => {})
 let linkListener: ((link: { webContentsId: number; url: string }) => void) | null = null
@@ -23,6 +29,7 @@ beforeEach(() => {
     },
   }
   useAgentBrowserStore.setState({ pages: {}, claims: {} })
+  useSessionStore.setState({ sessions: [], currentProjectId: null } as any)
 })
 
 afterEach(() => {
@@ -66,6 +73,44 @@ describe('agentBrowserStore', () => {
     close('s1')
     open('s1', 'https://a.example/')
     expect(useAgentBrowserStore.getState().pages.s1.ratio).toBe(0.5)
+  })
+
+  it(`unloads the least recently used live page beyond ${MAX_LIVE_BROWSER_PAGES}, keeping the panel open`, () => {
+    const { open } = useAgentBrowserStore.getState()
+    for (let i = 0; i <= MAX_LIVE_BROWSER_PAGES; i++) open(`s${i}`, `https://${i}.example/`)
+    useAgentBrowserStore.getState().evict(new Set([`s${MAX_LIVE_BROWSER_PAGES}`]))
+    const { pages } = useAgentBrowserStore.getState()
+    expect(Object.values(pages).filter((p) => p.live)).toHaveLength(MAX_LIVE_BROWSER_PAGES)
+    expect(pages.s0).toMatchObject({ live: false, url: 'https://0.example/' })
+  })
+
+  it('unloads a page hidden for longer than the idle limit, never a shown or visibly claimed one', () => {
+    const { open, claim } = useAgentBrowserStore.getState()
+    open('idle', 'https://idle.example/')
+    open('shown', 'https://shown.example/')
+    open('claimed', 'https://claimed.example/')
+    claim('claimed', document.createElement('div'), true)
+    useAgentBrowserStore.getState().evict(new Set(['shown']), Date.now() + BROWSER_PAGE_IDLE_MS + 1_000)
+    const { pages } = useAgentBrowserStore.getState()
+    expect(pages.idle.live).toBe(false)
+    expect(pages.shown.live).toBe(true)
+    expect(pages.claimed.live).toBe(true)
+  })
+
+  it('an unloaded page comes back at its last URL when its panel is shown again', () => {
+    const { open, setNav, claim } = useAgentBrowserStore.getState()
+    open('s1', 'https://a.example/')
+    setNav('s1', { url: 'https://a.example/next' })
+    useAgentBrowserStore.getState().evict(new Set(), Date.now() + BROWSER_PAGE_IDLE_MS + 1_000)
+    const evicted = useAgentBrowserStore.getState().pages.s1
+    expect(evicted.live).toBe(false)
+    const el = document.createElement('div')
+    claim('s1', el, false)
+    expect(useAgentBrowserStore.getState().pages.s1.live).toBe(false)
+    claim('s1', el, true)
+    const back = useAgentBrowserStore.getState().pages.s1
+    expect(back).toMatchObject({ live: true, url: 'https://a.example/next' })
+    expect(back.nonce).toBeGreaterThan(evicted.nonce)
   })
 
   it('keeps the split within bounds', () => {
@@ -152,6 +197,36 @@ describe('AgentBrowserSplit', () => {
       window.dispatchEvent(new MouseEvent('pointerup'))
     })
     expect(useAgentBrowserStore.getState().pages.s1.ratio).toBeCloseTo(0.7)
+  })
+})
+
+describe('AgentBrowserLayer', () => {
+  const sess = (id: string, projectId = 'p1') => ({ id, projectId, name: id, location: 'local' })
+
+  it("drops a deleted session's page, but keeps pages of another project's sessions", () => {
+    act(() => useSessionStore.setState({ sessions: [sess('s1'), sess('s2')], currentProjectId: 'p1' } as any))
+    render(<AgentBrowserLayer />)
+    act(() => {
+      useAgentBrowserStore.getState().open('s1', 'https://a.example/')
+      useAgentBrowserStore.getState().open('s2', 'https://b.example/')
+    })
+    expect(document.querySelectorAll('[data-testid="agent-browser-slot"]')).toHaveLength(2)
+
+    act(() => useSessionStore.setState({ sessions: [sess('s2')] } as any))
+    expect(useAgentBrowserStore.getState().pages.s1).toBeUndefined()
+    expect(useAgentBrowserStore.getState().pages.s2).toBeDefined()
+
+    // Another project opens: s2 is not in its list, but it is not deleted.
+    act(() => useSessionStore.setState({ sessions: [sess('o1', 'p2')], currentProjectId: 'p2' } as any))
+    expect(useAgentBrowserStore.getState().pages.s2).toBeDefined()
+  })
+
+  it('renders no webview for an unloaded page', () => {
+    render(<AgentBrowserLayer />)
+    act(() => useAgentBrowserStore.getState().open('s1', 'https://a.example/'))
+    expect(document.querySelector('[data-session-id="s1"] webview')).toBeTruthy()
+    act(() => useAgentBrowserStore.getState().evict(new Set(), Date.now() + BROWSER_PAGE_IDLE_MS + 1_000))
+    expect(document.querySelector('[data-session-id="s1"] webview')).toBeNull()
   })
 })
 
