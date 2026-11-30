@@ -411,6 +411,12 @@ async function onHello(hello: CloudHello): Promise<void> {
   const kp = await generateKeypair()
   const theirPub = await b64decode(hello.pubkey)
   const sharedKey = await deriveSharedKey(kp.privateKey, theirPub, salt)
+  // A new hello replaces the session: detach the old one's bridge first, or
+  // its subscriptions stay attached for the life of the app.
+  if (detachBridge) {
+    detachBridge()
+    detachBridge = null
+  }
   session = {
     sharedKey,
     myPriv: kp.privateKey,
@@ -498,6 +504,11 @@ async function onData(env: CloudData): Promise<void> {
 let bridgeIncoming: ((frame: string) => void) | null = null
 
 function attachBridgeForSession(): void {
+  // Never leave an earlier bridge attached behind this one.
+  if (detachBridge) {
+    detachBridge()
+    detachBridge = null
+  }
   const closeHandlers = new Set<() => void>()
   const transport: Transport = {
     send: (frame) => {

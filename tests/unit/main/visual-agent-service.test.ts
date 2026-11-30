@@ -578,4 +578,85 @@ describe('visual agent service', () => {
     svc.killAllVisualAgents()
     expect(vi.mocked(killChildTree)).toHaveBeenCalledTimes(2)
   })
+
+  describe('memory bounds', () => {
+    const toolResult = (id: string, text: string) => ({
+      type: 'user',
+      session_id: SID,
+      parent_tool_use_id: null,
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] },
+    })
+
+    it('disposing a session kills its agents and forks, clears their timers and forgets them', async () => {
+      const { killChildTree } = await import('../../../src/main/services/claude-headless.service')
+      vi.mocked(killChildTree).mockClear()
+      vi.useFakeTimers()
+      try {
+        await svc.startVisualAgent(baseOpts())
+        await svc.startVisualAgent(baseOpts({ agentId: 'other', sessionId: 'session-2' }))
+        const main = h.children[0]
+        main._line(init())
+        svc.forkVisualAgent('agent-1', 'q')
+        svc.interruptVisualAgent('agent-1') // leaves a pending control timer
+        expect(svc.__heldVisualAgentCountForTest()).toBe(2)
+        const framesBefore = h.frames.length
+
+        expect(svc.disposeVisualAgentsForSession('session-1')).toBe(1)
+        expect(svc.__heldVisualAgentCountForTest()).toBe(1)
+        expect(svc.getVisualAgentState('agent-1')).toBeNull()
+        expect(svc.getVisualAgentState('other')).not.toBeNull()
+        expect(vi.mocked(killChildTree)).toHaveBeenCalledTimes(2) // the agent and its fork
+        // The interrupt fallback never fires (no SIGINT to a dead agent), and nothing is reported.
+        vi.advanceTimersByTime(10_000)
+        expect(main.kill).not.toHaveBeenCalled()
+        expect(h.frames.length).toBe(framesBefore)
+        expect(svc.disposeVisualAgentsForSession('session-1')).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('a disposed agent comes back from its transcript on disk when started again', async () => {
+      await svc.startVisualAgent(baseOpts())
+      const c = lastChild()
+      svc.sendVisualAgentMessage('agent-1', 'remember me')
+      c._line(init())
+      c._line(result)
+      await flush()
+      svc.disposeVisualAgent('agent-1')
+      const snap = await svc.startVisualAgent(baseOpts({ resumeClaudeSessionId: SID }))
+      expect(snap.events.some((e) => e.kind === 'text' && (e as any).text === 'remember me')).toBe(true)
+      expect(h.spawnCalls.at(-1).args).toContain('--resume')
+    })
+
+    it('does not spawn when disposed while its transcript is being read', async () => {
+      const starting = svc.startVisualAgent(baseOpts({ resumeClaudeSessionId: SID }))
+      svc.disposeVisualAgent('agent-1')
+      await starting
+      expect(h.spawnCalls).toHaveLength(0)
+      expect(svc.getVisualAgentState('agent-1')).toBeNull()
+    })
+
+    it('cuts very large tool results down, saying how much was left out', async () => {
+      await svc.startVisualAgent(baseOpts())
+      lastChild()._line(init())
+      lastChild()._line(toolResult('toolu_big', 'x'.repeat(svc.MAX_TOOL_RESULT_CHARS + 100 * 1024)))
+      const held = svc.getVisualAgentState('agent-1')!.events.find((e) => e.kind === 'tool-result') as any
+      expect(held.text.length).toBeLessThan(svc.MAX_TOOL_RESULT_CHARS + 100)
+      expect(held.text).toMatch(/100 KB more not shown\)$/)
+      // What the renderer is sent is cut the same way.
+      expect((events().find((e: any) => e.kind === 'tool-result') as any).text).toBe(held.text)
+      const small = svc.boundedEvent({ uuid: 'u', seq: 0, threadId: 'main', at: '', kind: 'tool-result', id: 't', ok: true, text: 'ok' })
+      expect((small as any).text).toBe('ok')
+    })
+
+    it(`keeps only the newest ${svc.MAX_HELD_EVENTS} events in memory`, async () => {
+      await svc.startVisualAgent(baseOpts())
+      lastChild()._line(init())
+      for (let i = 0; i < svc.MAX_HELD_EVENTS + 10; i++) lastChild()._line(toolResult(`t${i}`, `r${i}`))
+      const held = svc.getVisualAgentState('agent-1')!.events
+      expect(held).toHaveLength(svc.MAX_HELD_EVENTS)
+      expect((held.at(-1) as any).text).toBe(`r${svc.MAX_HELD_EVENTS + 9}`)
+    })
+  })
 })

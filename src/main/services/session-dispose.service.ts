@@ -1,0 +1,33 @@
+/**
+ * Forget everything the main process holds for a session that was deleted:
+ * its visual agents (process, forks, in-memory transcript), its cloud create
+ * and teleport runs, its usage polling and its notification context. Each of
+ * these is otherwise kept for the life of the app, so a long-running app that
+ * creates and deletes many sessions grows without bound.
+ *
+ * Called by the renderer once a session is removed (SESSION_DISPOSE). Not for
+ * "close terminals": the session lives on after that.
+ */
+import { forgetCloudCreate } from './cloud-create.service'
+import { forgetTeleport } from './cloud-teleport.service'
+import { removeContextMapping } from './notification-server'
+import { unregisterSession } from './usage.service'
+import { disposeVisualAgentsForSession } from './visual-agent/visual-agent.service'
+
+export function disposeSession(sessionId: string): void {
+  if (typeof sessionId !== 'string' || !sessionId) return
+  const steps: [string, () => unknown][] = [
+    ['visual agents', () => disposeVisualAgentsForSession(sessionId)],
+    ['cloud create', () => forgetCloudCreate(sessionId)],
+    ['teleport', () => forgetTeleport(sessionId)],
+    ['usage', () => unregisterSession(sessionId)],
+    ['notifications', () => removeContextMapping(sessionId)],
+  ]
+  for (const [what, step] of steps) {
+    try {
+      step()
+    } catch (err) {
+      console.warn(`[session-dispose] ${what} for ${sessionId} failed:`, (err as Error)?.message ?? err)
+    }
+  }
+}

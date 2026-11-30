@@ -84,6 +84,13 @@ const INTERRUPT_FALLBACK_MS = 3000
 const SET_MODEL_FALLBACK_MS = 10000
 const RESTART_EXIT_WAIT_MS = 3000
 const INITIALIZE_WAIT_MS = 30000
+/**
+ * How many events an agent keeps in memory (live and replayed). Older ones
+ * are dropped from the snapshot; the full conversation stays on disk.
+ */
+export const MAX_HELD_EVENTS = 5000
+/** A tool result longer than this (file contents, command output) is cut down in memory. */
+export const MAX_TOOL_RESULT_CHARS = 32 * 1024
 
 type Child = ChildProcessWithoutNullStreams
 
@@ -192,11 +199,27 @@ function setState(held: LiveAgent, state: VisualAgentRunState): void {
   reportStatus(held, prev, state)
 }
 
+/** A tool result's text cut to MAX_TOOL_RESULT_CHARS, saying how much was left out. */
+export function boundedEvent(event: VisualAgentEvent): VisualAgentEvent {
+  if (event.kind !== 'tool-result' || event.text.length <= MAX_TOOL_RESULT_CHARS) return event
+  const omitted = event.text.length - MAX_TOOL_RESULT_CHARS
+  const kb = Math.max(1, Math.round(omitted / 1024))
+  return { ...event, text: `${event.text.slice(0, MAX_TOOL_RESULT_CHARS)}\n… (${kb} KB more not shown)` }
+}
+
+/** Keep the newest MAX_HELD_EVENTS events. */
+function trimEvents(held: LiveAgent): void {
+  const over = held.events.length - MAX_HELD_EVENTS
+  if (over > 0) held.events.splice(0, over)
+}
+
 function pushEvents(held: LiveAgent, events: VisualAgentEvent[]): void {
-  for (const event of events) {
+  for (const raw of events) {
+    const event = boundedEvent(raw)
     held.events.push(event)
     emit(held, { t: 'event', event })
   }
+  trimEvents(held)
 }
 
 function errorEvent(held: LiveAgent, message: string): void {
@@ -622,8 +645,10 @@ async function replayInto(held: LiveAgent, claudeSessionId: string): Promise<voi
       entry.dir === 'out' && parsed && typeof parsed === 'object'
         ? { ...(parsed as object), timestamp: at }
         : parsed
-    held.events.push(...normalise(stamped, ctx))
+    for (const event of normalise(stamped, ctx)) held.events.push(boundedEvent(event))
+    if (held.events.length > MAX_HELD_EVENTS * 2) trimEvents(held)
   }
+  trimEvents(held)
   held.ctx.seq = ctx.seq
   held.ctx.lastSession = ctx.lastSession
 }
@@ -700,6 +725,8 @@ export async function startVisualAgent(opts: VisualAgentStartOptions): Promise<V
       }
       held.writer.setSessionId(resumeId)
     }
+    // Disposed (its session was deleted) while the transcript was read: spawn nothing.
+    if (agents.get(opts.agentId) !== held) return snapshotOf(held)
     // An explicitly requested model wins over the one the transcript last ran.
     if (opts.model && isValidModel(opts.model)) held.model = opts.model
     prepWorktree(opts)
@@ -975,6 +1002,45 @@ export function killAllVisualAgents(): void {
       killChildTree(held.child)
     }
   }
+}
+
+/**
+ * Drop an agent for good (its session was deleted): kill its process and
+ * forks, clear its timers and forget everything it holds. Its conversation
+ * stays on disk, so starting the agent id again resumes it from there.
+ */
+export function disposeVisualAgent(agentId: string): void {
+  const held = agents.get(agentId)
+  if (!held) return
+  agents.delete(agentId)
+  for (const fork of held.forks) {
+    const child = fork.child
+    // Detach first so its exit handler reports nothing.
+    fork.child = null
+    if (child && isAlive(child)) killChildTree(child)
+  }
+  held.forks = []
+  const child = held.child
+  held.child = null
+  held.stopping = true
+  if (child && isAlive(child)) killChildTree(child)
+  for (const pending of held.pendingControl.values()) clearTimeout(pending.timer)
+  held.pendingControl.clear()
+  held.asks.clear()
+  held.partials.clear()
+  held.events = []
+}
+
+/** Dispose every agent of a deleted session. Returns how many there were. */
+export function disposeVisualAgentsForSession(sessionId: string): number {
+  const ids = [...agents.values()].filter((held) => held.opts.sessionId === sessionId).map((held) => held.agentId)
+  for (const id of ids) disposeVisualAgent(id)
+  return ids.length
+}
+
+/** Test-only: how many agents are held. */
+export function __heldVisualAgentCountForTest(): number {
+  return agents.size
 }
 
 /** Test-only: forget every agent without killing anything. */
