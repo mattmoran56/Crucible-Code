@@ -59,3 +59,20 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(screen.getByTestId('empty'))
   })
 })
+
+describe('useFocusTrap data-autofocus', () => {
+  function Marked() {
+    const ref = useFocusTrap(true)
+    return (
+      <div ref={ref}>
+        <button>first</button>
+        <textarea aria-label="task" data-autofocus />
+      </div>
+    )
+  }
+
+  it('focuses the element marked data-autofocus over the first focusable one', () => {
+    render(<Marked />)
+    expect(document.activeElement).toBe(screen.getByLabelText('task'))
+  })
+})

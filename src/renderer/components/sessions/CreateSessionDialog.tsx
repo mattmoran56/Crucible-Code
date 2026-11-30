@@ -347,6 +347,7 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
               <Input
                 label={selectedPrompt.inputLabel || 'Input'}
                 autoFocus
+                data-autofocus
                 value={promptInput}
                 onChange={(e) => {
                   setPromptInput(e.target.value)
@@ -392,6 +393,7 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
             <textarea
               id="session-task"
               autoFocus
+              data-autofocus
               value={task}
               onChange={onTaskChange}
               onPaste={onTaskPaste}

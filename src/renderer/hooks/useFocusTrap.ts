@@ -16,8 +16,8 @@ export function useFocusTrap(active: boolean) {
     const focusables = () =>
       Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
 
-    // Focus first focusable element
-    const first = focusables()[0]
+    // Focus the element marked data-autofocus, else the first focusable one
+    const first = container.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0]
     if (first) first.focus()
     else container.focus()
 

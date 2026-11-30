@@ -276,6 +276,8 @@ Each session creates a git worktree at `<repo-parent>/.codecrucible-worktrees/<r
 
 ![A session starting in the background](docs/screenshots/creating-session-card.png)
 
+![New session defaults in Settings → Project Defaults](docs/screenshots/settings-project-defaults.png)
+
 ![A local session started from a typed task](docs/screenshots/new-session-dialog-local-task.png)
 
 ![Rename session dialog](docs/screenshots/rename-session-dialog.png)

@@ -105,8 +105,8 @@ function cloudSessionTargets(): Target[] {
     { name: 'cloud-panel-error', storyId: 'cloud-cloudagentpanel--error-state', viewport: panel, delay: 300 },
     { name: 'create-session-dialog-cloud', storyId: 'sessions-createsessiondialog--cloud-default', viewport: dialog, delay: 600 },
     { name: 'create-session-dialog-local', storyId: 'sessions-createsessiondialog--local', viewport: dialog, delay: 600 },
-    { name: 'create-session-dialog-advanced', storyId: 'sessions-createsessiondialog--advanced-open', viewport: dialog, delay: 600 },
-    { name: 'create-session-dialog-project-defaults', storyId: 'sessions-createsessiondialog--project-defaults', viewport: dialog, delay: 600 },
+    { name: 'create-session-dialog-advanced', storyId: 'sessions-createsessiondialog--advanced-open', viewport: { width: 900, height: 1040 }, delay: 600 },
+    { name: 'create-session-dialog-project-defaults', storyId: 'sessions-createsessiondialog--project-defaults', viewport: { width: 900, height: 1040 }, delay: 600 },
     { name: 'app-cloud-session', storyId: 'app-full-layout--cloud-session', viewport: app, delay: 2000 },
   ]
 }

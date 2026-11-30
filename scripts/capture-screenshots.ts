@@ -209,20 +209,20 @@ const targets: ScreenshotTarget[] = [
     name: 'new-session-dialog-orchestrator',
     storyId: 'sessions-createsessiondialog--advanced-open',
     delay: 1000,
-    viewport: { width: 900, height: 900 },
+    viewport: { width: 900, height: 1040 },
     clickSelector: '[role="radio"]:has-text("Orchestrator")',
   },
   {
     name: 'new-session-dialog-local-orchestrator',
     storyId: 'sessions-createsessiondialog--project-defaults',
     delay: 1000,
-    viewport: { width: 900, height: 900 },
+    viewport: { width: 900, height: 1040 },
   },
   {
     name: 'new-session-dialog-advanced',
     storyId: 'sessions-createsessiondialog--advanced-open',
     delay: 1000,
-    viewport: { width: 900, height: 900 },
+    viewport: { width: 900, height: 1040 },
   },
   {
     name: 'creating-session-card',
