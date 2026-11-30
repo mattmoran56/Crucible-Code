@@ -18,7 +18,5 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react(), tailwindcss()],
-    // The TTS worker (audio out) imports kokoro-js, which code-splits.
-    worker: { format: 'es' },
   }
 })
