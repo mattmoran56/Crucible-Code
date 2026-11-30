@@ -32,7 +32,6 @@ describe('SettingsSidebar', () => {
       'Cleanup & Limits',
       'Claude Accounts',
       'Dictation',
-      'Audio',
       'Buttons',
       'Projects',
       'Project Defaults',
@@ -48,9 +47,9 @@ describe('SettingsSidebar', () => {
     }
   })
 
-  it('renders exactly fourteen nav buttons when projects exist', () => {
+  it('renders exactly thirteen nav buttons when projects exist', () => {
     renderSidebar({ hasProjects: true })
-    expect(screen.getAllByRole('button')).toHaveLength(14)
+    expect(screen.getAllByRole('button')).toHaveLength(13)
   })
 
   it('hides project-requiring items when there are no projects', () => {
@@ -121,7 +120,6 @@ describe('SettingsSidebar', () => {
       'Cleanup & Limits',
       'Claude Accounts',
       'Dictation',
-      'Audio',
       'Buttons',
       'Projects',
       'Project Defaults',
