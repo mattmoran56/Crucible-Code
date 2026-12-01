@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { join, dirname, basename, resolve as resolvePath, relative, isAbsolute, sep } from 'path'
 import { mkdir, access, realpath, rm } from 'fs/promises'
 import type { WorktreeInfo } from '../../shared/types'
-import { getDefaultBranch } from './git.service'
+import { fastForwardLocalBranch, getDefaultBranch } from './git.service'
 import { defaultSessionBranch, sessionNameSlug, validateBranchName } from '../../shared/branch-name'
 
 const execFileAsync = promisify(execFile)
@@ -12,10 +12,6 @@ const execFileAsync = promisify(execFile)
 function worktreeDir(repoPath: string): string {
   const repoName = basename(repoPath)
   return join(dirname(repoPath), '.codecrucible-worktrees', repoName)
-}
-
-function prWorktreePath(repoPath: string, prNumber: number): string {
-  return join(worktreeDir(repoPath), `pr-${prNumber}`)
 }
 
 function isPRWorktreeBasename(name: string): number | null {
@@ -215,13 +211,10 @@ export async function createWorktree(
   try {
     await g.raw(['fetch', 'origin', base])
     fetchedRemote = true
-    // Fast-forward the local ref so subsequent local operations see the latest.
-    try {
-      await g.raw(['update-ref', `refs/heads/${base}`, `origin/${base}`])
-    } catch {
-      // Local ref may be checked out elsewhere; the worktree below still
-      // branches off origin/<base> so we're fine.
-    }
+    // Fast-forward the local branch so later local operations see the latest.
+    // This is checkout-safe: if <base> is checked out (usually in the main
+    // repo) it fast-forwards that working tree, never just the ref.
+    await fastForwardLocalBranch(repoPath, base)
   } catch {
     // Fetch may fail if offline or branch doesn't exist on remote — continue
   }
@@ -546,69 +539,6 @@ export interface PRWorktreeInfo {
   branch: string | null
 }
 
-/**
- * Create (or return existing) worktree for a PR. The worktree is placed at
- * `<wtBase>/pr-<num>` and uses `gh pr checkout` so forks and same-repo PRs are
- * handled uniformly. If a worktree already exists at the expected path it's
- * reused — clicking a PR repeatedly should be cheap.
- */
-export async function createPRWorktree(
-  repoPath: string,
-  prNumber: number,
-  headRefName: string
-): Promise<PRWorktreeInfo> {
-  const g = simpleGit(repoPath)
-  const wtBase = worktreeDir(repoPath)
-  const wtPath = prWorktreePath(repoPath, prNumber)
-
-  await mkdir(wtBase, { recursive: true })
-  await pruneWorktrees(repoPath)
-
-  // If the worktree already exists, return it.
-  const existing = await findPRWorktree(repoPath, prNumber)
-  if (existing) return existing
-
-  // If headRefName is checked out somewhere (e.g. the main repo from the old
-  // openPR flow), detach it so gh pr checkout can claim it in our new worktree.
-  await detachConflictingWorktree(repoPath, headRefName)
-
-  // Create a detached worktree at the current HEAD, then run `gh pr checkout`
-  // inside it. gh handles both fork and same-repo PRs and creates/updates the
-  // local branch.
-  try {
-    await g.raw(['worktree', 'add', '--detach', wtPath, 'HEAD'])
-  } catch (err) {
-    try {
-      await access(wtPath)
-    } catch {
-      throw new Error(`git worktree add failed: ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }
-
-  try {
-    await execFileAsync('gh', ['pr', 'checkout', String(prNumber), '--force'], {
-      cwd: wtPath,
-      env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' },
-    })
-  } catch (err) {
-    // Roll back the detached worktree so we don't leave a half-broken one behind.
-    try { await g.raw(['worktree', 'remove', wtPath, '--force']) } catch {}
-    await forceRemoveWorktreeDir(repoPath, wtPath)
-    await pruneWorktrees(repoPath)
-    throw new Error(`gh pr checkout failed: ${err instanceof Error ? err.message : String(err)}`)
-  }
-
-  // Look up the branch gh checked out so we can report it.
-  let branch: string | null = null
-  try {
-    branch = (await simpleGit(wtPath).raw(['symbolic-ref', '--short', 'HEAD'])).trim() || null
-  } catch {
-    // Detached — unusual after gh pr checkout but not fatal.
-  }
-
-  return { prNumber, path: wtPath, branch }
-}
-
 /** Find an existing PR worktree by PR number, if registered with git. */
 async function findPRWorktree(
   repoPath: string,
@@ -618,7 +548,11 @@ async function findPRWorktree(
   return all.find((w) => w.prNumber === prNumber) ?? null
 }
 
-/** List all PR worktrees registered for this repo (path basename matches `pr-<n>`). */
+/**
+ * List leftover PR worktrees for this repo (path basename matches `pr-<n>`).
+ * PRs no longer open in worktrees; this only exists so ones created by older
+ * versions get cleaned up once their PR closes.
+ */
 export async function listPRWorktrees(repoPath: string): Promise<PRWorktreeInfo[]> {
   const g = simpleGit(repoPath)
   await pruneWorktrees(repoPath)

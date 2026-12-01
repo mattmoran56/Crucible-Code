@@ -442,7 +442,7 @@ Built-in git panel with commit history, changed files, and a GitHub-style diff v
 
 Full pull request review without leaving the IDE — comparable to GitHub's web UI for the day-to-day review loop.
 
-- **Opens in its own worktree** — Clicking a PR creates a worktree at `<repo-parent>/.codecrucible-worktrees/<repo>/pr-<n>/` (via `gh pr checkout`, so forks work too) rather than swapping the main repo onto the PR branch. The main repo's branch is left alone. The worktree is reused if you click the same PR again, and torn down automatically once the PR is merged, closed, or disappears upstream
+- **View-only, no checkout** — Clicking a PR just opens it: everything is read from GitHub, so no worktree is created and the main repo's branch and files are left alone. (Older versions opened each PR in a `pr-<n>` worktree; any left over are removed automatically once their PR is merged or closed.)
 - **Conversation tab** — PR description, timeline, and CI checks with markdown rendering
 - **Reviewers** — Approved / Changes requested / Awaiting review groupings, plus a typeahead "Request review" picker
 - **Header summary** — At-a-glance "X approved · Y changes requested · Z pending" pill in the toolbar
@@ -454,7 +454,7 @@ Full pull request review without leaving the IDE — comparable to GitHub's web 
 - **Inline threads** — Reply to and resolve / unresolve review threads inline; resolved threads collapse to one line
 - **Suggestion blocks** — `` ```suggestion `` blocks render as a side-by-side preview with an Apply button that writes to the worktree and creates a commit
 - **Submit reviews** — Approve, request changes, or leave a comment
-- **Merge** — Merge / squash / rebase with mergeability checks
+- **Merge** — Merge / squash / rebase with mergeability checks. Afterwards the base branch is fetched and fast-forwarded locally. Where it's checked out (usually the main repo) the files move with it via `git merge --ff-only`, so the merged changes never show up as reversed uncommitted edits. If you have local edits that would clash, or local commits on the base branch, it's left as it was
 - **Sidebar sort & filter** — Per-repo sort (PR number, recently updated, recently created) and filters (status, assignee, author, review-requested, CI status, unseen-only). "Me" pinned at the top of every person picker so the common case is one click
 - **Sidebar display options** — Per-project control over which fields each PR card shows. Toggle the existing fields (state, CI, badges, branches, author) plus labels (with all/only-selected filter), requested reviewers, reviewer states, assignees, comments count, and updated time. An editable default applies to projects without overrides; per-project cards show a "Customized" pill and a Reset to default button
 
@@ -521,7 +521,7 @@ Poll a Notion database for new tasks and auto-spawn a session per task. Sessions
 - **Sandbox panel** — A box icon in the right activity bar (only for enabled projects) shows the active session's sandbox: its state, a link per app, and **Stop** / **Start**, **Logs**, **Shell** and **Destroy**
 - **Progress in the panel** — **Start sandbox** runs `sandboxer up` in the background and the panel shows it: the current step, elapsed time, the full output on demand, and **Cancel**. A failed run opens its output so you can see why
 - **Is it up yet?** — Every link has a dot: green when the app answers, pulsing amber while it is still starting, grey when it is a front-end sandboxer has not built in this sandbox (with a **Build** button that runs `sandboxer reload --web <app>` as a job). A count shows how many are ready, and the panel checks every few seconds until they all are
-- **Destroyed with the session** — Deleting a session, whether by hand or by cleanup (including PR review worktrees), runs `sandboxer down` for every sandbox built from the worktree, before the worktree is removed. That removes the container, database, uploads and its generated files. Anything that survives is reaped with `sandboxer gc` once the worktree is gone, and the app warns you if a sandbox still could not be destroyed
+- **Destroyed with the session** — Deleting a session, whether by hand or by cleanup (including leftover PR review worktrees), runs `sandboxer down` for every sandbox built from the worktree, before the worktree is removed. That removes the container, database, uploads and its generated files. Anything that survives is reaped with `sandboxer gc` once the worktree is gone, and the app warns you if a sandbox still could not be destroyed
 - **Startup sweep** — On launch, sandboxes whose session worktree no longer exists (e.g. deleted while Docker was down) are reaped with `sandboxer gc`
 
 ![Sandbox panel with link readiness](docs/screenshots/sandbox-panel-links.png)

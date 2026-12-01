@@ -354,6 +354,72 @@ describe('git.service push/fetch', () => {
 
     await fetchAndPull(repo, 'main')
     expect((await g.revparse(['main'])).trim()).toBe(aheadSha)
+    // Regression: main is checked out here, so the working tree must move with
+    // the ref. A bare update-ref left the merged changes showing up reversed
+    // as uncommitted edits (f.txt "deleted").
+    expect(existsSync(join(repo, 'f.txt'))).toBe(true)
+    expect((await g.status()).isClean()).toBe(true)
+  })
+
+  it('fetchAndPull fast-forwards a branch checked out in another worktree without dirtying it', async () => {
+    await addOrigin()
+    const g = simpleGit(repo)
+    const aheadSha = await commitFile('f.txt', 'f\n', 'ahead commit')
+    await g.raw(['push', 'origin', 'main'])
+    await g.raw(['reset', '--hard', 'HEAD~1'])
+    // Move main into a separate worktree; the main repo goes to another branch.
+    await g.raw(['checkout', '-b', 'other'])
+    const wt = join(tmpRoot, 'wt-main')
+    await g.raw(['worktree', 'add', wt, 'main'])
+
+    await fetchAndPull(repo, 'main')
+    const wg = simpleGit(wt)
+    expect((await wg.revparse(['HEAD'])).trim()).toBe(aheadSha)
+    expect(existsSync(join(wt, 'f.txt'))).toBe(true)
+    expect((await wg.status()).isClean()).toBe(true)
+  })
+
+  it('fetchAndPull keeps uncommitted edits and leaves the branch if they would be overwritten', async () => {
+    await addOrigin()
+    const g = simpleGit(repo)
+    await writeFile(join(repo, 'README.md'), 'upstream\n')
+    await g.add('README.md')
+    await g.commit('upstream edit')
+    await g.raw(['push', 'origin', 'main'])
+    await g.raw(['reset', '--hard', 'HEAD~1'])
+    const before = (await g.revparse(['main'])).trim()
+    await writeFile(join(repo, 'README.md'), 'my local edit\n')
+
+    await fetchAndPull(repo, 'main')
+    expect((await g.revparse(['main'])).trim()).toBe(before)
+    const { readFile } = await import('fs/promises')
+    expect(await readFile(join(repo, 'README.md'), 'utf8')).toBe('my local edit\n')
+  })
+
+  it('fetchAndPull fast-forwards a branch that is not checked out anywhere', async () => {
+    await addOrigin()
+    const g = simpleGit(repo)
+    const aheadSha = await commitFile('f.txt', 'f\n', 'ahead commit')
+    await g.raw(['push', 'origin', 'main'])
+    await g.raw(['reset', '--hard', 'HEAD~1'])
+    await g.raw(['checkout', '-b', 'other'])
+
+    await fetchAndPull(repo, 'main')
+    expect((await g.revparse(['main'])).trim()).toBe(aheadSha)
+    expect((await g.status()).isClean()).toBe(true)
+  })
+
+  it('fetchAndPull never drops unpushed local commits on a branch that is not checked out', async () => {
+    await addOrigin()
+    const g = simpleGit(repo)
+    await commitFile('f.txt', 'f\n', 'upstream commit')
+    await g.raw(['push', 'origin', 'main'])
+    await g.raw(['reset', '--hard', 'HEAD~1'])
+    const localOnly = await commitFile('g.txt', 'g\n', 'local-only commit')
+    await g.raw(['checkout', '-b', 'other'])
+
+    await fetchAndPull(repo, 'main')
+    expect((await g.revparse(['main'])).trim()).toBe(localOnly)
   })
 })
 
