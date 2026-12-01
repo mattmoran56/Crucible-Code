@@ -1191,6 +1191,24 @@ describe('sessionStore — naming a worktree session from its first prompt', () 
     expect(useSessionStore.getState().pendingStartup?.command).toBe('add a dark mode toggle')
   })
 
+  it('creates the worktree on the named branch before the agent starts, never renaming it later', async () => {
+    // Renaming after the agent starts races it (it branches or pushes first).
+    sessionApi.suggestName.mockResolvedValue({ name: 'Add dark mode', branch: 'feat/dark-mode' })
+    await useSessionStore.getState().createSession('p1', '/repo', '', undefined, 'add a dark mode toggle', undefined, { autoBranch: true })
+    expect(worktreeApi.create).toHaveBeenCalledWith('/repo', 'Add dark mode', undefined, 'feat/dark-mode')
+    expect(worktreeApi.renameBranch).not.toHaveBeenCalled()
+    expect(sessionApi.suggestName).toHaveBeenCalledTimes(1)
+    expect(only()).not.toHaveProperty('namePending')
+    expect(only()).not.toHaveProperty('branchPending')
+  })
+
+  it('names the branch up front even when the user typed a name', async () => {
+    sessionApi.suggestName.mockResolvedValue({ name: 'Ignored', branch: 'fix/login' })
+    await useSessionStore.getState().createSession('p1', '/repo', 'login', undefined, 'fix the login redirect', undefined, { autoBranch: true })
+    expect(worktreeApi.create).toHaveBeenCalledWith('/repo', 'login', undefined, 'fix/login')
+    expect(only()).toMatchObject({ name: 'login', branchName: 'fix/login' })
+  })
+
   it('keeps a typed name and only names the branch', async () => {
     await useSessionStore.getState().createSession('p1', '/repo', 'login', undefined, undefined, undefined, { autoBranch: true })
     expect(only().name).toBe('login')
@@ -1359,5 +1377,61 @@ describe('sessionStore.startSession (background create)', () => {
     void bg().startSession({ projectId: 'p1', repoPath: '/repo', name: '', baseBranch: 'main', startupCommand: 'Fix the login redirect\nand more' })
     await vi.waitFor(() => expect(bg().creatingSessions).toHaveLength(1))
     expect(bg().creatingSessions[0].label).toBe('Fix the login redirect')
+  })
+})
+
+describe('sessionStore.followWorktreeBranches', () => {
+  const base = {
+    projectId: 'p1',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    lastActiveAt: '2026-01-01T00:00:00.000Z',
+  }
+  beforeEach(() => {
+    ;(worktreeApi as any).currentBranch = vi.fn()
+  })
+
+  it('points a local session at the branch the agent switched its worktree to', async () => {
+    useSessionStore.setState({
+      currentProjectId: 'p1',
+      sessions: [{ ...base, id: 's1', name: 'Fix login', branchName: 'session/new-session-abc123', worktreePath: '/wt/s1', ownsBranch: true, branchPending: true }],
+    } as any)
+    ;(worktreeApi as any).currentBranch.mockResolvedValue('fix/login-redirect')
+    await useSessionStore.getState().followWorktreeBranches('p1')
+    const s = useSessionStore.getState().sessions[0]
+    expect(s).toMatchObject({ branchName: 'fix/login-redirect', ownsBranch: false })
+    expect(s).not.toHaveProperty('branchPending')
+    expect(sessionApi.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves sessions alone when the worktree is on their branch, detached, or unreadable', async () => {
+    useSessionStore.setState({
+      currentProjectId: 'p1',
+      sessions: [
+        { ...base, id: 'same', name: 'a', branchName: 'fix/a', worktreePath: '/wt/a' },
+        { ...base, id: 'detached', name: 'b', branchName: 'fix/b', worktreePath: '/wt/b' },
+        { ...base, id: 'gone', name: 'c', branchName: 'fix/c', worktreePath: '/wt/c' },
+      ],
+    } as any)
+    ;(worktreeApi as any).currentBranch.mockImplementation(async (p: string) => {
+      if (p === '/wt/a') return 'fix/a'
+      if (p === '/wt/b') return null
+      throw new Error('not a git repo')
+    })
+    await useSessionStore.getState().followWorktreeBranches('p1')
+    expect(sessionApi.save).not.toHaveBeenCalled()
+  })
+
+  it('skips repo-root agents and cloud sessions', async () => {
+    useSessionStore.setState({
+      currentProjectId: 'p1',
+      sessions: [
+        { ...base, id: 'root', name: 'agent-1', branchName: '', worktreePath: '/repo', repoRoot: true },
+        { ...base, id: 'cloud', name: 'c', branchName: 'session/c', worktreePath: '/wt/c', location: 'cloud', cloud: { sessionId: 'session_x', url: 'u', branch: 'session/c' } },
+      ],
+    } as any)
+    ;(worktreeApi as any).currentBranch.mockResolvedValue('something/else')
+    await useSessionStore.getState().followWorktreeBranches('p1')
+    expect((worktreeApi as any).currentBranch).not.toHaveBeenCalled()
+    expect(sessionApi.save).not.toHaveBeenCalled()
   })
 })

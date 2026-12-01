@@ -46,7 +46,7 @@ const NewRepoAgentIcon = () => (
 
 export function SessionSidebar() {
   const { projects, activeProjectId } = useProjectStore()
-  const { sessions, activeSessionId, activePRNumber, openedAsMainBranch, loadSessions, setActiveSession, removeSession, renameSession, assignSessionPR, openPR, openAsMainBranch, reconcilePRWorktrees, createRepoAgent } =
+  const { sessions, activeSessionId, activePRNumber, openedAsMainBranch, loadSessions, setActiveSession, removeSession, renameSession, assignSessionPR, openPR, openAsMainBranch, reconcilePRWorktrees, createRepoAgent, followWorktreeBranches } =
     useSessionStore()
   const { pullRequests, seenPRs, loading: prsLoading, loadPRs, loadSeenPRs, loadCurrentUser, markSeen, clear: clearPRs, currentUser } =
     usePRStore()
@@ -159,6 +159,9 @@ export function SessionSidebar() {
     // includes merged PRs for the merged-tab UI, so we filter on state === 'OPEN'
     // before passing to reconcile.
     const refresh = async () => {
+      // An agent that switched its worktree to a branch of its own still finds
+      // its PR: the session follows the branch the worktree is really on.
+      await followWorktreeBranches(activeProject.id).catch(() => {})
       await loadPRs(activeProject.repoPath)
       const openNumbers = usePRStore.getState()
         .pullRequests.filter((pr) => pr.state === 'OPEN')

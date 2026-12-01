@@ -40,6 +40,7 @@ import type {
   VisualAgentStartOptions,
 } from '../src/shared/visual-agent'
 import { DEFAULT_VISUAL_AGENT_MODEL } from '../src/shared/visual-agent'
+import type { Session } from '../src/shared/types'
 
 // Collect terminal.onData callbacks so we can push fake output
 const terminalDataCallbacks: Array<(terminalId: string, data: string) => void> = []
@@ -238,7 +239,15 @@ export const mockApi = {
     list: async () => [],
     remove: async () => ({ removed: [], failed: [] }),
     createFromBranch: async () => ({ path: '/mock/worktree', branch: 'session/new' }),
-    currentBranch: async () => 'session/new',
+    // A mock worktree is on its session's own branch, as a real one is unless
+    // the agent switched it (which the sidebar's PR poll would then follow).
+    currentBranch: async (worktreePath: string) => {
+      const all = [
+        ...Object.values(((globalThis as any).__mockSessions ?? {}) as Record<string, Session[]>),
+        ...Object.values(mockSessions as Record<string, Session[]>),
+      ].flat()
+      return all.find((s) => s.worktreePath === worktreePath)?.branchName || null
+    },
     deleteLocalBranch: async () => {},
     deleteRemoteBranch: async () => {},
     renameBranch: async (_repoPath: string, _worktreePath: string, oldBranch: string, newBranch: string) => ({ oldBranch, newBranch }),
