@@ -66,6 +66,8 @@ function remotePopoverTargets(): Target[] {
 function sessionCardExtraTargets(): Target[] {
   return [
     { name: 'session-card-notion-ticket', storyId: 'sessions-sessioncard--with-notion-ticket', viewport: { width: 280, height: 130 } },
+    { name: 'creating-session-card', storyId: 'sessions-creatingsessioncard--creating-branch', viewport: { width: 320, height: 160 } },
+    { name: 'creating-session-card-failed', storyId: 'sessions-creatingsessioncard--failed', viewport: { width: 320, height: 160 } },
   ]
 }
 
@@ -103,6 +105,8 @@ function cloudSessionTargets(): Target[] {
     { name: 'cloud-panel-error', storyId: 'cloud-cloudagentpanel--error-state', viewport: panel, delay: 300 },
     { name: 'create-session-dialog-cloud', storyId: 'sessions-createsessiondialog--cloud-default', viewport: dialog, delay: 600 },
     { name: 'create-session-dialog-local', storyId: 'sessions-createsessiondialog--local', viewport: dialog, delay: 600 },
+    { name: 'create-session-dialog-advanced', storyId: 'sessions-createsessiondialog--advanced-open', viewport: { width: 900, height: 1040 }, delay: 600 },
+    { name: 'create-session-dialog-project-defaults', storyId: 'sessions-createsessiondialog--project-defaults', viewport: { width: 900, height: 1040 }, delay: 600 },
     { name: 'app-cloud-session', storyId: 'app-full-layout--cloud-session', viewport: app, delay: 2000 },
   ]
 }

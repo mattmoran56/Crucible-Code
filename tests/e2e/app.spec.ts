@@ -72,6 +72,10 @@ test.describe('Session sidebar', () => {
   test('opens the New Session dialog when clicking +', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
     await expect(page.getByRole('dialog', { name: 'New Session' })).toBeVisible()
+    // Task first; the name and the rest sit under Advanced.
+    await expect(page.getByLabel('Task')).toBeVisible()
+    await expect(page.getByPlaceholder('e.g. fix-auth-bug')).toHaveCount(0)
+    await page.getByRole('button', { name: /Advanced/ }).click()
     await expect(page.getByPlaceholder('e.g. fix-auth-bug')).toBeVisible()
   })
 
@@ -87,6 +91,24 @@ test.describe('Session sidebar', () => {
     await expect(page.getByRole('dialog', { name: 'New Session' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog', { name: 'New Session' })).toHaveCount(0)
+  })
+
+  test('sending a task closes the dialog and starts the session in the background', async ({ page }) => {
+    // Open an existing session first: the new one must not take focus from it.
+    await page.getByText('fix-terminal-resize').first().click()
+    await page.getByRole('button', { name: 'New session' }).click()
+    await page.getByRole('button', { name: /Advanced/ }).click()
+    await page.getByRole('radio', { name: 'Local' }).click()
+    await page.getByPlaceholder('e.g. fix-auth-bug').fill('bg-e2e-session')
+    await page.getByLabel('Task').fill('Add a dark mode toggle')
+    await page.getByLabel('Task').press('Enter')
+    await expect(page.getByRole('dialog', { name: 'New Session' })).toHaveCount(0)
+    const card = page.getByRole('button', { name: /bg-e2e-session/ }).first()
+    await expect(card).toBeVisible({ timeout: 5_000 })
+    // Still on the session we were on.
+    const active = page.getByRole('button', { name: /fix-terminal-resize/ }).first()
+    await expect(active).toHaveClass(/bg-accent\/15/)
+    await expect(card).not.toHaveClass(/bg-accent\/15/)
   })
 
   test('Session options menu offers "Open existing branch" and "Import existing worktree"', async ({ page }) => {

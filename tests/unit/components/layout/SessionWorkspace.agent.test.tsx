@@ -60,6 +60,8 @@ beforeEach(() => {
     openedAsMainBranch: null,
     didStash: false,
     pendingStartup: { sessionId: 's1', command: 'fix the bug' },
+    backgroundSessionIds: [],
+    backgroundStartups: {},
   } as any)
   useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: {} })
 })
@@ -133,5 +135,23 @@ describe('<SessionWorkspace> agent tabs', () => {
     render(<SessionWorkspace />)
     const resume = Object.fromEntries(agents().map((el) => [el.dataset.agent, el.dataset.resume]))
     expect(resume).toEqual({ 's1:agent': 'cs-core', 's1:agent:3': 'cs-three' })
+  })
+
+  it('runs a session started in the background hidden, with its own first message', () => {
+    const started = { ...session, id: 's2', name: 'dark-mode', branchName: 'feat/dark-mode', worktreePath: '/wt/dark' }
+    useSessionStore.setState({
+      sessions: [session, started],
+      backgroundSessionIds: ['s2'],
+      backgroundStartups: { s2: 'add dark mode' },
+    } as any)
+    render(<SessionWorkspace />)
+    const hidden = agents().find((el) => el.dataset.agent === 's2:agent')
+    expect(hidden).toBeDefined()
+    expect(hidden!.dataset.visible).toBe('false')
+    expect(hidden!.dataset.prompt).toBe('add dark mode')
+    expect(useSessionStore.getState().backgroundStartups).toEqual({})
+    // The open session is untouched.
+    expect(agents().find((el) => el.dataset.agent === 's1:agent')!.dataset.visible).toBe('true')
+    expect(useSessionStore.getState().activeSessionId).toBe('s1')
   })
 })

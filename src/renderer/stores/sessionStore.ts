@@ -62,6 +62,20 @@ interface SessionState {
   pendingStartup: { sessionId: string; command: string } | null
   /** A session whose agent xterm should auto-focus on first attach, consumed by useTerminal. */
   pendingFocusSessionId: string | null
+  /**
+   * Startup prompts of sessions created in the background (startSession), by
+   * session id. A map rather than the single pendingStartup slot, so several
+   * sessions started back to back each keep their own first message.
+   */
+  backgroundStartups: Record<string, string>
+  /**
+   * Sessions created in the background whose agent should start without
+   * being opened. The workspace mounts their Agent tab hidden, so the agent
+   * (or the cloud create) runs while the user works elsewhere.
+   */
+  backgroundSessionIds: string[]
+  /** Sessions still being set up by startSession, shown as loading cards. */
+  creatingSessions: CreatingSession[]
   loadSessions: (projectId: string) => Promise<void>
   /**
    * Create a worktree session and open it. A blank `name` gets a placeholder
@@ -82,6 +96,17 @@ interface SessionState {
    * its agent in the project's main checkout, and open it.
    */
   createRepoAgent: (projectId: string, repoPath: string) => Promise<void>
+  /**
+   * Create a session in the background: a loading card shows at once while
+   * the branch and worktree are made, then the session starts its agent
+   * without taking focus (unless the user clicked the card meanwhile, or no
+   * session is open). Failures stay on the card. Resolves when done; never throws.
+   */
+  startSession: (request: StartSessionRequest) => Promise<void>
+  /** Open a loading card's session as soon as it is ready. */
+  openWhenReady: (pendingId: string) => void
+  /** Drop a failed loading card. */
+  dismissCreatingSession: (pendingId: string) => void
   /** Merge `patch` into one session and persist it (location, cloud link, …). */
   patchSession: (projectId: string, sessionId: string, patch: Partial<Omit<Session, 'id' | 'projectId'>>) => Promise<void>
   /**
@@ -135,7 +160,35 @@ interface SessionState {
   queuePendingStartup: (sessionId: string, command: string) => void
 }
 
+/** A session startSession is still setting up (or failed to). */
+export interface CreatingSession {
+  id: string
+  projectId: string
+  /** What the card shows: the name if given, else the start of the task. */
+  label: string
+  location: SessionLocation
+  phase: 'naming' | 'branch' | 'starting'
+  /** Open the session once it exists (the user clicked the card). */
+  openWhenReady?: boolean
+  error?: string
+}
+
+export interface StartSessionRequest {
+  projectId: string
+  repoPath: string
+  name: string
+  /** Blank: the repo's default branch, looked up in the background. */
+  baseBranch?: string
+  startupCommand?: string
+  options?: Omit<CreateSessionOptions, 'background'>
+}
+
 export interface CreateSessionOptions {
+  /**
+   * Set by startSession: create without opening the session (unless its card
+   * asks to be opened), reporting progress to the loading card `pendingId`.
+   */
+  background?: { pendingId: string }
   /**
    * 'cloud' runs the agent in Claude Code on the web: the worktree is created
    * as usual and the session saved with `cloudPending` (the startup command is
@@ -251,6 +304,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   previousMainBranch: null,
   pendingStartup: null,
   pendingFocusSessionId: null,
+  backgroundStartups: {},
+  backgroundSessionIds: [],
+  creatingSessions: [],
 
   loadSessions: async (projectId: string) => {
     // Save current context for the project we're leaving
@@ -355,11 +411,17 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     let namePending = !sessionName
     let branchPending = !branchName && !!options?.autoBranch
     const task = startupCommand?.trim() ?? ''
+    const pendingId = options?.background?.pendingId
+    const setPhase = (phase: CreatingSession['phase']) => {
+      if (!pendingId) return
+      set({ creatingSessions: get().creatingSessions.map((c) => (c.id === pendingId ? { ...c, phase } : c)) })
+    }
 
     // A cloud session or orchestrator is handed its branch when it starts, so
     // renaming it later would pull the branch out from under it: name it from
     // the task now, before the worktree exists.
     if ((cloud || orchestrator) && (namePending || branchPending)) {
+      setPhase('naming')
       const suggested = namesTask(task) ? await suggestNaming(projectId, task) : null
       if (suggested && namePending) {
         sessionName = uniqueSessionName(suggested.name, takenNames())
@@ -376,7 +438,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     // Handed its branch at start: a placeholder it still has stays put.
     if (cloud || orchestrator) branchPending = false
 
+    setPhase('branch')
     const worktreeInfo = await window.api.worktree.create(repoPath, sessionName, baseBranch, branchName)
+    setPhase('starting')
     const session: Session = {
       id: crypto.randomUUID(),
       name: sessionName,
@@ -408,20 +472,41 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     }
 
     const sessions = sortByCreatedAtDesc([...get().sessions, session])
+    // Background creates can overlap: put the session in state before saving,
+    // so the next one's list includes it rather than overwriting it.
+    if (pendingId && get().currentProjectId === projectId) set({ sessions })
     await window.api.session.save(projectId, sessions)
     // Its Agent tab starts the interactive create on first mount.
     if (cloud) useCloudSessionStore.getState().requestAutoStart(session.id)
+    // Kept per session, so the first message still goes out if the user has
+    // switched project meanwhile and opens this session later.
+    if (pendingId && startupCommand && !cloud) {
+      set({ backgroundStartups: { ...get().backgroundStartups, [session.id]: startupCommand } })
+    }
     if (get().currentProjectId !== projectId) return
+    const card = pendingId ? get().creatingSessions.find((c) => c.id === pendingId) : undefined
+    // In the background, stay where the user is: mount the new session's agent
+    // hidden so it starts working, and leave the active session alone — unless
+    // they asked for it (clicked its loading card) or nothing is open.
+    if (pendingId && !card?.openWhenReady && get().activeSessionId) {
+      set({ backgroundSessionIds: [...get().backgroundSessionIds, session.id] })
+      if ((namePending || branchPending) && !cloud && namesTask(task)) {
+        void get().nameFromFirstMessage(session.id, task)
+      }
+      return
+    }
     await restoreDetachedWorktree(get().detachedWorktree)
     set({
-      sessions,
+      // In the background, other sessions may have landed since the save.
+      sessions: pendingId ? get().sessions : sessions,
       activeSessionId: session.id,
       activePRNumber: null,
       activePRWorktreePath: null,
       activeWorkspaceTab: 'agent',
       detachedWorktree: null,
       // A cloud session already has its task; only a local agent consumes the prompt.
-      pendingStartup: startupCommand && !cloud ? { sessionId: session.id, command: startupCommand } : null,
+      // (A background create's prompt is already in backgroundStartups.)
+      ...(pendingId ? {} : { pendingStartup: startupCommand && !cloud ? { sessionId: session.id, command: startupCommand } : null }),
       pendingFocusSessionId: session.id,
     })
     saveLastActiveContext(projectId, { sessionId: session.id, prNumber: null, prWorktreePath: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
@@ -460,6 +545,56 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     saveLastActiveContext(projectId, { sessionId: session.id, prNumber: null, prWorktreePath: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
   },
 
+  startSession: async ({ projectId, repoPath, name, baseBranch, startupCommand, options }) => {
+    const pendingId = crypto.randomUUID()
+    const label = name.trim() || startupCommand?.trim().split('\n')[0].slice(0, 60) || 'New session'
+    set({
+      creatingSessions: [
+        {
+          id: pendingId,
+          projectId,
+          label,
+          location: options?.location === 'cloud' ? 'cloud' : 'local',
+          phase: 'branch',
+          // Nothing open to stay on: open the new session when it is ready.
+          ...(get().activeSessionId ? {} : { openWhenReady: true }),
+        },
+        ...get().creatingSessions,
+      ],
+    })
+    try {
+      let base = baseBranch?.trim() || undefined
+      if (!base) {
+        try {
+          base = (await window.api.git.defaultBranch(repoPath)) || undefined
+        } catch {
+          base = undefined
+        }
+      }
+      await get().createSession(projectId, repoPath, name, base, startupCommand, undefined, {
+        ...options,
+        background: { pendingId },
+      })
+      set({ creatingSessions: get().creatingSessions.filter((c) => c.id !== pendingId) })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      set({
+        creatingSessions: get().creatingSessions.map((c) => (c.id === pendingId ? { ...c, error: message } : c)),
+      })
+      useToastStore.getState().addToast('error', `Couldn't start ${label}: ${message}`)
+    }
+  },
+
+  openWhenReady: (pendingId) => {
+    set({
+      creatingSessions: get().creatingSessions.map((c) => (c.id === pendingId ? { ...c, openWhenReady: true } : c)),
+    })
+  },
+
+  dismissCreatingSession: (pendingId) => {
+    set({ creatingSessions: get().creatingSessions.filter((c) => c.id !== pendingId) })
+  },
+
   patchSession: async (projectId, sessionId, patch) => {
     if (!get().sessions.some((s) => s.id === sessionId)) return
     const sessions = get().sessions.map((s) => (s.id === sessionId ? { ...s, ...patch } : s))
@@ -468,6 +603,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   consumePendingStartup: (sessionId: string) => {
+    const background = get().backgroundStartups[sessionId]
+    if (background !== undefined) {
+      const { [sessionId]: _, ...rest } = get().backgroundStartups
+      set({ backgroundStartups: rest })
+      return background
+    }
     const pending = get().pendingStartup
     if (!pending || pending.sessionId !== sessionId) return null
     set({ pendingStartup: null })

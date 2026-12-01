@@ -11,6 +11,7 @@ import { useSessionViewStore } from '../../stores/sessionViewStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useTerminalStore } from '../../stores/terminalStore'
 import { SessionCard } from '../sessions/SessionCard'
+import { CreatingSessionCard } from '../sessions/CreatingSessionCard'
 import { ScheduledSessionsPanel } from '../sessions/ScheduledSessionsPanel'
 import { SessionSortMenu } from '../sessions/SessionSortMenu'
 import { CreateSessionDialog } from '../sessions/CreateSessionDialog'
@@ -55,6 +56,9 @@ export function SessionSidebar() {
   const prListDisplayByRepo = usePRListDisplayStore((s) => s.byRepo)
   const { clearContextStatuses, getContextStatus, registerSessions } = useNotificationStore()
   const cloudNotices = useCloudNoticeStore((s) => s.notices)
+  const creatingSessions = useSessionStore((s) => s.creatingSessions)
+  const openWhenReady = useSessionStore((s) => s.openWhenReady)
+  const dismissCreatingSession = useSessionStore((s) => s.dismissCreatingSession)
   const [showCreate, setShowCreate] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [showOpenBranch, setShowOpenBranch] = useState(false)
@@ -614,6 +618,19 @@ export function SessionSidebar() {
               </div>
             }
           >
+            {(creatingSessions ?? [])
+              .filter((c) => c.projectId === activeProject.id)
+              .map((c) => (
+                <CreatingSessionCard
+                  key={c.id}
+                  creating={c}
+                  onOpen={() => {
+                    setEditorMode(false)
+                    openWhenReady(c.id)
+                  }}
+                  onDismiss={() => dismissCreatingSession(c.id)}
+                />
+              ))}
             {groupedSessions.map((group) => {
               const isCollapsed = group.label ? collapsedGroups[group.label] : false
               return (
@@ -684,7 +701,7 @@ export function SessionSidebar() {
                 </React.Fragment>
               )
             })}
-            {sessions.length === 0 && (
+            {sessions.length === 0 && !(creatingSessions ?? []).some((c) => c.projectId === activeProject.id) && (
               <p className="text-text-muted text-xs text-center py-4">No sessions yet</p>
             )}
           </SidebarSection>
