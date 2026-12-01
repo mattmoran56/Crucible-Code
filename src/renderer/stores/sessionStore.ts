@@ -132,6 +132,12 @@ interface SessionState {
    */
   nameFromFirstMessage: (sessionId: string, message: string) => Promise<void>
   /**
+   * Point each local worktree session at the branch its worktree is actually
+   * on, when the agent switched to (or created) another branch, so its PR is
+   * still found. Detached or unreadable worktrees are left alone.
+   */
+  followWorktreeBranches: (projectId: string) => Promise<void>
+  /**
    * Record (or with `null`, forget) the Claude session + model a visual agent
    * tab is on, so the next app launch resumes the same conversation.
    */
@@ -281,6 +287,13 @@ async function freeBranchName(repoPath: string, branch: string, ignore?: string)
   return uniqueBranchName(branch, taken.filter((b) => b !== ignore))
 }
 
+/**
+ * A session whose branch should follow whatever its worktree has checked out:
+ * a local session with its own worktree. Cloud sessions reconcile on teleport.
+ */
+const followsWorktreeBranch = (s: Session): boolean =>
+  !s.repoRoot && !!s.branchName && !!s.worktreePath && !s.cloud && !s.cloudPending && s.location !== 'cloud'
+
 /** A message worth naming a session from: not empty and not a slash command. */
 const namesTask = (text: string): boolean => !!text && !text.startsWith('/')
 
@@ -412,12 +425,15 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       set({ creatingSessions: get().creatingSessions.map((c) => (c.id === pendingId ? { ...c, phase } : c)) })
     }
 
-    // A cloud session or orchestrator is handed its branch when it starts, so
-    // renaming it later would pull the branch out from under it: name it from
-    // the task now, before the worktree exists.
-    if ((cloud || orchestrator) && (namePending || branchPending)) {
+    // Name it from the task now, before the worktree exists, so the agent
+    // starts on its real branch. Renaming the branch after the agent has
+    // started races it: by the time Haiku replies the agent has often made a
+    // branch of its own or pushed, the rename is skipped, and the session is
+    // left on a placeholder no PR will ever match. (A cloud session or
+    // orchestrator is also handed its branch when it starts.)
+    if (namesTask(task) && (namePending || branchPending)) {
       setPhase('naming')
-      const suggested = namesTask(task) ? await suggestNaming(projectId, task) : null
+      const suggested = await suggestNaming(projectId, task)
       if (suggested && namePending) {
         sessionName = uniqueSessionName(suggested.name, takenNames())
         namePending = false
@@ -818,6 +834,37 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     } finally {
       naming.delete(sessionId)
     }
+  },
+
+  followWorktreeBranches: async (projectId) => {
+    const candidates = get().sessions.filter(
+      (s) => s.projectId === projectId && followsWorktreeBranch(s) && !naming.has(s.id)
+    )
+    if (candidates.length === 0) return
+    const actual = new Map<string, string>()
+    await Promise.all(
+      candidates.map(async (s) => {
+        try {
+          const branch = await window.api.worktree.currentBranch(s.worktreePath)
+          if (branch && branch !== s.branchName) actual.set(s.id, branch)
+        } catch {
+          // Worktree missing or unreadable: leave the session as it is.
+        }
+      })
+    )
+    if (actual.size === 0 || get().currentProjectId !== projectId) return
+    const sessions = get().sessions.map((s) => {
+      const branch = actual.get(s.id)
+      // Re-check against the live session: it may have moved meanwhile.
+      const original = candidates.find((c) => c.id === s.id)
+      if (!branch || !original || s.branchName !== original.branchName) return s
+      // The agent made this branch, not the app: deleting the session must not
+      // delete it as if the app owned it (a session/* placeholder still goes).
+      const { branchPending: _b, ...rest } = s
+      return { ...rest, branchName: branch, ownsBranch: false }
+    })
+    await window.api.session.save(projectId, sessions)
+    if (get().currentProjectId === projectId) set({ sessions })
   },
 
   setSessionVisualAgent: async (projectId, sessionId, tabKey, entry) => {
