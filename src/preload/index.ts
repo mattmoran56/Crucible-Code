@@ -135,12 +135,6 @@ const api = {
       opts?: { placeholder?: boolean }
     ): Promise<{ oldBranch: string; newBranch: string }> =>
       ipcRenderer.invoke(IPC.WORKTREE_RENAME_BRANCH, repoPath, worktreePath, fallbackBranch, newBranch, opts),
-    createForPR: (
-      repoPath: string,
-      prNumber: number,
-      headRefName: string
-    ): Promise<{ prNumber: number; path: string; branch: string | null }> =>
-      ipcRenderer.invoke(IPC.WORKTREE_CREATE_FOR_PR, repoPath, prNumber, headRefName),
     listPR: (
       repoPath: string
     ): Promise<Array<{ prNumber: number; path: string; branch: string | null }>> =>

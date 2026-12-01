@@ -89,13 +89,6 @@ export function registerWorktreeHandlers() {
     }
   )
 
-  handle(
-    IPC.WORKTREE_CREATE_FOR_PR,
-    async (_e, repoPath: string, prNumber: number, headRefName: string) => {
-      return worktreeService.createPRWorktree(repoPath, prNumber, headRefName)
-    }
-  )
-
   handle(IPC.WORKTREE_LIST_PR, async (_e, repoPath: string) => {
     return worktreeService.listPRWorktrees(repoPath)
   })

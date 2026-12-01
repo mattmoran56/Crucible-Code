@@ -1,8 +1,11 @@
 import { readFile, unlink } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import simpleGit, { SimpleGit } from 'simple-git'
 import type { Commit, FileDiff, PRFile } from '../../shared/types'
+
+const execFileAsync = promisify(execFile)
 
 function git(repoPath: string): SimpleGit {
   return simpleGit(repoPath)
@@ -169,15 +172,71 @@ export async function restoreWorktreeBranch(worktreePath: string, branch: string
 }
 
 /** Fetch a branch from origin and fast-forward the local ref if possible. */
+/** Path of the worktree (main repo included) that has `branch` checked out, if any. */
+async function worktreeWithBranch(repoPath: string, branch: string): Promise<string | null> {
+  let output: string
+  try {
+    output = await git(repoPath).raw(['worktree', 'list', '--porcelain'])
+  } catch {
+    return null
+  }
+  let curPath = ''
+  for (const line of output.split('\n')) {
+    if (line.startsWith('worktree ')) curPath = line.slice('worktree '.length)
+    else if (line === `branch refs/heads/${branch}`) return curPath
+  }
+  return null
+}
+
+/**
+ * Fast-forward local `branch` to `origin/<branch>` (which must already be
+ * fetched). Never moves a ref behind a checked-out working tree:
+ *
+ * - Checked out in a worktree (or the main repo) → `git merge --ff-only` there,
+ *   so the index and files move with the ref. Git refuses if local edits would
+ *   be overwritten, which leaves everything untouched.
+ * - Not checked out → move the ref directly, but only when it's a true
+ *   fast-forward, so unpushed local commits are never dropped.
+ *
+ * A bare `update-ref` on a checked-out branch is what used to make a merged
+ * PR's changes reappear, reversed, as uncommitted edits.
+ * Best-effort: any failure leaves the branch where it was.
+ */
+export async function fastForwardLocalBranch(repoPath: string, branch: string): Promise<void> {
+  const remoteRef = `refs/remotes/origin/${branch}`
+  const localRef = `refs/heads/${branch}`
+  // Plain execFile (not simple-git) for probes: we need the exit code, and
+  // simple-git doesn't reject on a silent non-zero exit.
+  const run = (cwd: string, args: string[]) =>
+    execFileAsync('git', args, { cwd, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' } })
+  const ok = (cwd: string, args: string[]) => run(cwd, args).then(() => true, () => false)
+
+  if (!(await ok(repoPath, ['rev-parse', '--verify', '--quiet', remoteRef]))) return
+
+  const checkedOutAt = await worktreeWithBranch(repoPath, branch)
+  if (checkedOutAt) {
+    // Diverged or dirty → git refuses and nothing changes.
+    await ok(checkedOutAt, ['merge', '--ff-only', '--quiet', remoteRef])
+    return
+  }
+
+  let localSha: string
+  try {
+    localSha = (await run(repoPath, ['rev-parse', '--verify', '--quiet', localRef])).stdout.trim()
+  } catch {
+    return // No local branch — nothing to update.
+  }
+  if (!localSha) return
+  // Not a fast-forward (local has commits origin lacks) → leave it alone.
+  if (!(await ok(repoPath, ['merge-base', '--is-ancestor', localRef, remoteRef]))) return
+  // Pass the old value so a concurrent change makes this a no-op.
+  await ok(repoPath, ['update-ref', localRef, remoteRef, localSha])
+}
+
 export async function fetchAndPull(repoPath: string, branch: string): Promise<void> {
   const g = git(repoPath)
   await g.raw(['fetch', 'origin', branch])
-  // Try to update the local branch ref — only works if it's a fast-forward
-  try {
-    await g.raw(['update-ref', `refs/heads/${branch}`, `origin/${branch}`])
-  } catch {
-    // Branch may not exist locally or can't fast-forward — that's fine
-  }
+  await fastForwardLocalBranch(repoPath, branch)
 }
 
 export async function pushBranch(repoPath: string): Promise<void> {
