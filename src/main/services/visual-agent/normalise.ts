@@ -76,8 +76,12 @@ const contentText = (value: unknown): string => {
 
 /** When a line was written, if it says. */
 export const stampOf = (line: unknown): string | null => {
-  const at = str(obj(line)?.timestamp)
-  return at !== null && Number.isFinite(Date.parse(at)) ? at : null
+  const held = obj(line)
+  // stream-json lines carry `written_at` (when the CLI wrote them); transcript rows carry `timestamp`.
+  for (const at of [str(held?.timestamp), str(held?.written_at)]) {
+    if (at !== null && Number.isFinite(Date.parse(at))) return at
+  }
+  return null
 }
 
 /** Usage an assistant message reports (cumulative for the turn — take the latest). */

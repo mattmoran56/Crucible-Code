@@ -232,6 +232,14 @@ describe('normalise', () => {
       expect(events[0]!.uuid).not.toBe(events[1]!.uuid)
     })
 
+    it('dates a line by when the CLI wrote it', () => {
+      const [e] = normalise(
+        { type: 'system', subtype: 'task_notification', task_id: 'a70', tool_use_id: 'toolu_n', status: 'completed', written_at: '2026-12-02T14:56:41.914Z' },
+        ctx()
+      )
+      expect(e!.at).toBe('2026-12-02T14:56:41.914Z')
+    })
+
     it('reads running totals and the last tool from task_progress', () => {
       const [e] = normalise(
         {
