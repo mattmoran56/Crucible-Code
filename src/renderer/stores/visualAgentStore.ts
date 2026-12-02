@@ -8,6 +8,7 @@ import type {
   VisualAgentSnapshot,
   VisualAgentStartOptions,
 } from '../../shared/visual-agent'
+import type { ClaudeEffort } from '../../shared/types'
 import { DEFAULT_VISUAL_AGENT_MODEL, splitAttachmentLines, withAttachmentLines } from '../../shared/visual-agent'
 
 /**
@@ -27,6 +28,7 @@ export interface VisualAgentApi {
     answers?: Record<string, string>,
   ): Promise<unknown> | void
   setModel(agentId: string, model: string): Promise<unknown> | void
+  setEffort(agentId: string, effort: ClaudeEffort | null): Promise<unknown> | void
   fork(agentId: string, question: string): Promise<{ forkId: string }>
   forkSend(agentId: string, forkId: string, text: string): Promise<unknown> | void
   forkStop(agentId: string, forkId: string): Promise<unknown> | void
@@ -152,6 +154,8 @@ export const reduceFrame = (snap: VisualAgentSnapshot, frame: VisualAgentFrame):
       return { ...snap, commands: frame.commands }
     case 'models':
       return { ...snap, models: frame.models }
+    case 'effort':
+      return { ...snap, effort: frame.effort }
     case 'forks':
       return { ...snap, forks: mergeForks(snap.forks, frame.forks) }
     case 'fork-event': {
@@ -251,6 +255,8 @@ interface VisualAgentStoreState {
     answers?: Record<string, string>,
   ) => Promise<void>
   setModel: (agentId: string, model: string) => Promise<void>
+  /** Change the model effort (null: the account default); restarts the process between turns. */
+  setEffort: (agentId: string, effort: ClaudeEffort | null) => Promise<void>
   fork: (agentId: string, question: string) => Promise<string | null>
   /** A follow-up in an open aside: carries that side conversation on, never the main one. */
   forkSend: (agentId: string, forkId: string, text: string) => Promise<void>
@@ -302,7 +308,11 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       // on its conversation rather than as an ended transcript.
       const revive = existing !== null && released.has(opts.agentId) && (existing.state === 'done' || existing.state === 'failed')
       released.delete(opts.agentId)
-      const snap = existing && !revive ? existing : await bridge.start(opts)
+      const snap =
+        existing && !revive
+          ? existing
+          : // A revived agent keeps the effort it was last switched to.
+            await bridge.start(existing ? { ...opts, effort: existing.effort ?? null } : opts)
       started.add(opts.agentId)
       set((s) => ({ agents: { ...s.agents, [opts.agentId]: mergeSnapshot(s.agents[opts.agentId], snap) } }))
     } catch (error) {
@@ -418,6 +428,7 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
         const next = await bridge.start({
           ...opts,
           model: snap?.model ?? opts.model,
+          effort: snap ? (snap.effort ?? null) : opts.effort,
           resumeClaudeSessionId: resume,
           initialPrompt: null,
           fresh,
@@ -464,6 +475,17 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       try {
         await api()?.setModel(agentId, model)
       } catch (error) {
+        fail(agentId, error)
+      }
+    },
+
+    setEffort: async (agentId, effort) => {
+      const before = get().agents[agentId]?.effort ?? null
+      patchSnap(agentId, (snap) => ({ ...snap, effort }))
+      try {
+        await api()?.setEffort(agentId, effort)
+      } catch (error) {
+        patchSnap(agentId, (snap) => ({ ...snap, effort: before }))
         fail(agentId, error)
       }
     },

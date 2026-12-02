@@ -6,6 +6,8 @@
  * pushes `VisualAgentFrame`s to the renderer over `visualAgent:frame`.
  */
 
+import type { ClaudeEffort } from './types'
+
 export interface VisualAgentModel { id: string; label: string; hint: string }
 /**
  * The fallback model menu. A running session replaces it with what its own
@@ -106,6 +108,8 @@ export interface VisualAgentSnapshot {
   commands?: VisualAgentCommand[]
   /** The models the CLI reported this account can use; absent until it has said. */
   models?: VisualAgentModel[]
+  /** The model effort the process runs on (`--effort`); null or absent: the account default. */
+  effort?: ClaudeEffort | null
 }
 
 export type VisualAgentFrame =
@@ -118,6 +122,7 @@ export type VisualAgentFrame =
   | { t: 'fork-event'; forkId: string; event: VisualAgentEvent }
   | { t: 'commands'; commands: VisualAgentCommand[] }
   | { t: 'models'; models: VisualAgentModel[] }
+  | { t: 'effort'; effort: ClaudeEffort | null }
   | { t: 'error'; message: string }
 
 export interface VisualAgentStartOptions {
@@ -126,6 +131,8 @@ export interface VisualAgentStartOptions {
   cwd: string
   repoPath?: string
   model?: string
+  /** Model effort (`--effort`). Null or absent: the account default (no flag). */
+  effort?: ClaudeEffort | null
   resumeClaudeSessionId?: string | null
   claudeConfigDir?: string | null
   initialPrompt?: string | null

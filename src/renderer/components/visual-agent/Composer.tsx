@@ -13,6 +13,8 @@ import { CommandMenu, useCommandMenu } from './CommandMenu'
 import { composerKeyAction } from './composerKeys'
 import { Close, FileIcon, Mic, Plus, SendArrow, StopSquare } from './icons'
 import { ModelPicker, type ModelPickerHandle } from './ModelPicker'
+import { EffortPicker } from './EffortPicker'
+import type { ClaudeEffort } from '../../../shared/types'
 
 const MAX_HEIGHT = 220
 
@@ -30,6 +32,9 @@ export interface ComposerProps {
   model: string
   models?: readonly VisualAgentModel[]
   onModel: (model: string) => void
+  /** Model effort (null: the account default). The effort pill shows only with `onEffort`. */
+  effort?: ClaudeEffort | null
+  onEffort?: (effort: ClaudeEffort | null) => void
   onSend: (text: string, attachments: VisualAgentAttachment[]) => void
   onFork: (question: string) => void
   onInterrupt: () => void
@@ -62,6 +67,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     model,
     models,
     onModel,
+    effort = null,
+    onEffort,
     onSend,
     onFork,
     onInterrupt,
@@ -81,6 +88,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const box = useRef<HTMLTextAreaElement | null>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const picker = useRef<ModelPickerHandle>(null)
+  const effortPicker = useRef<ModelPickerHandle>(null)
   const [ownNotice, setNotice] = useState<string | null>(null)
   // Set by a text paste so the change it causes can send in dictation mode.
   const pasted = useRef(false)
@@ -133,6 +141,10 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         break
       case 'model':
         picker.current?.open()
+        break
+      case 'effort':
+        if (effortPicker.current) effortPicker.current.open()
+        else onSend(intent.text, [...attachments])
         break
       case 'send':
         onSend(intent.text, [...attachments])
@@ -305,6 +317,15 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           disabled={running || disabled}
           disabledReason={running ? 'The model can be changed between turns' : 'Session is not running'}
         />
+        {onEffort ? (
+          <EffortPicker
+            ref={effortPicker}
+            effort={effort}
+            onChange={onEffort}
+            disabled={running || disabled}
+            disabledReason={running ? 'The effort can be changed between turns' : 'Session is not running'}
+          />
+        ) : null}
         {onDictation ? (
           <button
             type="button"

@@ -33,6 +33,8 @@ export function buildVisualAgentStartOptions(args: {
     cwd: session.worktreePath,
     repoPath: project?.repoPath,
     model: saved?.model ?? DEFAULT_VISUAL_AGENT_MODEL,
+    // An agent switched to its own effort keeps it; otherwise the session's (New Session dialog).
+    effort: saved && saved.effort !== undefined ? saved.effort : (session.effort ?? null),
     resumeClaudeSessionId: saved?.claudeSessionId ?? null,
     claudeConfigDir: projectConfigDir(project, accounts),
     initialPrompt: initialPrompt?.trim() ? initialPrompt.trim() : null,

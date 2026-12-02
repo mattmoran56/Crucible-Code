@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron'
 import { handle } from './handle'
 import { IPC } from '../../shared/constants'
+import type { ClaudeEffort } from '../../shared/types'
 import type { VisualAgentAskDecision, VisualAgentAttachment, VisualAgentStartOptions } from '../../shared/visual-agent'
 import {
   answerVisualAgent,
@@ -9,6 +10,7 @@ import {
   interruptVisualAgent,
   sendVisualAgentFork,
   sendVisualAgentMessage,
+  setVisualAgentEffort,
   setVisualAgentModel,
   setVisualAgentWindow,
   startVisualAgent,
@@ -39,6 +41,9 @@ export function registerVisualAgentHandlers(window: BrowserWindow): void {
   )
   handle(IPC.VISUAL_AGENT_SET_MODEL, async (_e, agentId: string, model: string) =>
     setVisualAgentModel(agentId, model)
+  )
+  handle(IPC.VISUAL_AGENT_SET_EFFORT, async (_e, agentId: string, effort: ClaudeEffort | null) =>
+    setVisualAgentEffort(agentId, effort)
   )
   handle(IPC.VISUAL_AGENT_FORK, async (_e, agentId: string, question: string) =>
     forkVisualAgent(agentId, question)

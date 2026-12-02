@@ -39,7 +39,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CLAUDE_EFFORTS, type ClaudeEffort, type CloudSessionResult } from '../../shared/types'
+import { isClaudeEffort, type ClaudeEffort, type CloudSessionResult } from '../../shared/types'
 import { validateBranchName } from '../../shared/branch-name'
 import { AUTO_PERMISSION_MODE_ARGS, shellQuote } from './terminal.service'
 import { scrubInheritedClaudeSession } from './claude-env'
@@ -81,8 +81,7 @@ const assertBranch = (branch: string): void => {
  */
 export const CLOUD_AUTO_PERMISSION_MODE_ARGS: readonly string[] = ['--permission-mode', 'auto']
 
-export const isClaudeEffort = (value: unknown): value is ClaudeEffort =>
-  typeof value === 'string' && (CLAUDE_EFFORTS as readonly string[]).includes(value)
+export { isClaudeEffort }
 
 export interface CloudStartOptions {
   /** `--permission-mode auto`. Default true; false inherits the account default. */

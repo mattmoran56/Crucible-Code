@@ -9,7 +9,7 @@ import {
   resolveStartupCommand,
   useStartupPromptStore,
 } from '../../stores/startupPromptStore'
-import { CLAUDE_EFFORTS, type ClaudeEffort, type SessionMode, type Project, type QueuedSession, type SessionLocation } from '../../../shared/types'
+import { CLAUDE_EFFORTS, EFFORT_LABELS, type ClaudeEffort, type SessionMode, type Project, type QueuedSession, type SessionLocation } from '../../../shared/types'
 import { resolveDefaultSessionLocation } from '../../../shared/cloud-session'
 import { validateBranchName } from '../../../shared/branch-name'
 import { ToggleGroup } from '../ui/ToggleGroup'
@@ -30,14 +30,6 @@ interface Props {
   defaultAdvancedOpen?: boolean
   /** Open with Advanced → Cloud options expanded too (stories and screenshots). */
   defaultCloudOptionsOpen?: boolean
-}
-
-const EFFORT_LABELS: Record<ClaudeEffort, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-  max: 'Max',
 }
 
 const NONE = '__none__'
@@ -89,6 +81,8 @@ export function CreateSessionDialog({
   const [cloudOptionsOpen, setCloudOptionsOpen] = useState(defaultCloudOptionsOpen)
   const [cloudAutoMode, setCloudAutoMode] = useState(true)
   const [cloudEffort, setCloudEffort] = useState<ClaudeEffort | ''>('')
+  // Local sessions start on the project's default local effort ('' = the account default).
+  const [localEffort, setLocalEffort] = useState<ClaudeEffort | ''>(() => project.defaultLocalEffort ?? '')
   const startSession = useSessionStore((s) => s.startSession)
   const addQueuedSession = useSchedulerStore((s) => s.addQueuedSession)
   const usageResetDelayMinutes = useSettingsStore((s) => s.usageResetDelayMinutes)
@@ -129,6 +123,7 @@ export function CreateSessionDialog({
     setCloudOptionsOpen(defaultCloudOptionsOpen)
     setCloudAutoMode(true)
     setCloudEffort('')
+    setLocalEffort(project.defaultLocalEffort ?? '')
     setBaseBranch('')
     setBranchesLoading(true)
     Promise.all([
@@ -299,7 +294,7 @@ export function CreateSessionDialog({
               ...(cloudAutoMode ? {} : { cloudAutoMode: false }),
               ...(cloudEffort ? { cloudEffort } : {}),
             }
-          : {}),
+          : { localEffort: localEffort || null }),
       },
     })
     onClose()
@@ -357,7 +352,9 @@ export function CreateSessionDialog({
     ? 'Scheduled · runs locally'
     : `${cloud ? 'Cloud' : 'Local'} · ${mode === 'orchestrator' ? 'Orchestrator' : 'Single branch'}${
         baseBranch ? ` · from ${baseBranch}` : ''
-      }${cloud && (!cloudAutoMode || cloudEffort) ? ` · ${cloudOptionsSummary}` : ''}`
+      }${cloud && (!cloudAutoMode || cloudEffort) ? ` · ${cloudOptionsSummary}` : ''}${
+        !cloud && localEffort ? ` · ${EFFORT_LABELS[localEffort]} effort` : ''
+      }`
 
   const submitLabel = scheduleEnabled ? 'Schedule' : cloud ? 'Start in cloud' : 'Start'
 
@@ -573,6 +570,32 @@ export function CreateSessionDialog({
                 placeholder="main"
               />
 
+              {!cloud && !scheduleEnabled && (
+                <div>
+                  <label htmlFor="local-effort" className="block text-xs text-text-muted mb-1">
+                    Model effort
+                  </label>
+                  <select
+                    id="local-effort"
+                    value={localEffort}
+                    onChange={(e) => setLocalEffort(e.target.value as ClaudeEffort | '')}
+                    className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                    style={{ padding: '5px 8px' }}
+                  >
+                    <option value="">Default</option>
+                    {CLAUDE_EFFORTS.map((level) => (
+                      <option key={level} value={level}>
+                        {EFFORT_LABELS[level]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-text-muted mt-1">
+                    Higher effort thinks longer and uses more of your plan. Change it any time from the
+                    effort pill under the Agent tab&apos;s composer.
+                  </p>
+                </div>
+              )}
+
               <div>
                 <label className="flex items-center gap-2 text-xs text-text cursor-pointer select-none">
                   <input
@@ -696,7 +719,7 @@ export function CreateSessionDialog({
               )}
 
               <p className="text-[10px] text-text-muted">
-                Defaults for Run in and Session type are set per project in Settings → Project Defaults.
+                Defaults for Run in, Session type and local Model effort are set per project in Settings → Project Defaults.
               </p>
             </div>
           )}

@@ -17,6 +17,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   { name: '/compact', args: '[instructions]', description: 'Summarise the conversation so far to free up context', handledBy: 'session' },
   { name: '/clear', description: 'Start a fresh conversation (ends this Claude session)', handledBy: 'panel' },
   { name: '/model', description: 'Switch the model for the next turn', handledBy: 'panel' },
+  { name: '/effort', description: 'Switch the model effort (restarts the session between turns)', handledBy: 'panel' },
   { name: '/init', description: 'Write a CLAUDE.md describing this codebase', handledBy: 'session' },
   { name: '/review', description: 'Review the current changes', handledBy: 'session' },
   { name: '/security-review', description: 'Security review of the pending changes', handledBy: 'session' },
@@ -87,6 +88,7 @@ export type DraftIntent =
   | { kind: 'fork'; question: string }
   | { kind: 'clear' }
   | { kind: 'model' }
+  | { kind: 'effort'; text: string }
   | { kind: 'empty' }
   | { kind: 'invalid'; message: string }
 
@@ -101,5 +103,6 @@ export const intentOf = (draft: string): DraftIntent => {
   }
   if (head === '/clear') return { kind: 'clear' }
   if (head === '/model') return { kind: 'model' }
+  if (head === '/effort') return { kind: 'effort', text: draft }
   return { kind: 'send', text: draft }
 }

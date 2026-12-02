@@ -357,6 +357,22 @@ describe('sessionStore.createSession', () => {
     expect(s.cloudPending).toBeUndefined()
   })
 
+  it("saves a local session on the project's default effort unless the dialog picked one", async () => {
+    const projects = useProjectStore.getState().projects
+    useProjectStore.setState({ projects: [{ id: 'p1', name: 'acme', repoPath: '/repo', defaultLocalEffort: 'high' }] } as any)
+    try {
+      await useSessionStore.getState().createSession('p1', '/repo', 'a', 'main')
+      expect(useSessionStore.getState().sessions.find((x) => x.name === 'a')!.effort).toBe('high')
+      await useSessionStore.getState().createSession('p1', '/repo', 'b', 'main', undefined, undefined, { localEffort: 'low' })
+      expect(useSessionStore.getState().sessions.find((x) => x.name === 'b')!.effort).toBe('low')
+      // Explicitly the account default: no effort saved, whatever the project says.
+      await useSessionStore.getState().createSession('p1', '/repo', 'c', 'main', undefined, undefined, { localEffort: null })
+      expect(useSessionStore.getState().sessions.find((x) => x.name === 'c')!.effort).toBeUndefined()
+    } finally {
+      useProjectStore.setState({ projects } as any)
+    }
+  })
+
   it('leaves a single-branch local session without a mode', async () => {
     await useSessionStore.getState().createSession('p1', '/repo', 'feat', 'main', undefined, undefined, { mode: 'single-branch' })
     expect(useSessionStore.getState().sessions[0].mode).toBeUndefined()

@@ -36,6 +36,12 @@ export interface Project {
    * 'single-branch'. Changed per session under the dialog's Advanced section.
    */
   defaultSessionMode?: SessionMode
+  /**
+   * The model effort (`--effort`) new LOCAL sessions start on. Unset means the
+   * account's own default (no flag). The New Session dialog starts on it, and
+   * each agent can change it from the effort pill under its composer.
+   */
+  defaultLocalEffort?: ClaudeEffort
   /** Sandboxer integration (one container per worktree). Off unless set. */
   sandboxer?: SandboxerProjectConfig
   /**
@@ -178,6 +184,18 @@ export type SessionMode = 'single-branch' | 'orchestrator'
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number]
 
+export const isClaudeEffort = (value: unknown): value is ClaudeEffort =>
+  typeof value === 'string' && (CLAUDE_EFFORTS as readonly string[]).includes(value)
+
+/** Display labels for each effort level. */
+export const EFFORT_LABELS: Record<ClaudeEffort, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+}
+
 /** How a cloud session treats branches (see SessionMode). */
 export type CloudSessionMode = SessionMode
 
@@ -301,7 +319,13 @@ export interface Session {
    * before agents were always visual). Persisted so a restart of the
    * app resumes the same Claude conversation on the same model.
    */
-  visualAgents?: Record<string, { claudeSessionId: string; model: string }>
+  visualAgents?: Record<string, { claudeSessionId: string; model: string; effort?: ClaudeEffort | null }>
+  /**
+   * Local only: the model effort the session's agents start on (`--effort`),
+   * chosen in the New Session dialog. Missing: the account default. An agent
+   * that changed its own effort keeps that instead (`visualAgents[tab].effort`).
+   */
+  effort?: ClaudeEffort
   /** Where the agent runs. Missing means local (every session before cloud sessions). */
   location?: SessionLocation
   /** The cloud session behind this session, kept after a teleport for reference. */

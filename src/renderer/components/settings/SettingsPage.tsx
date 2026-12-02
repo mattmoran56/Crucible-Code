@@ -20,6 +20,7 @@ import { SettingsSidebar, type SettingsSection } from './SettingsSidebar'
 import { ProjectPicker } from './ProjectPicker'
 import { SessionLocationSetting } from './SessionLocationSetting'
 import { SessionModeSetting } from './SessionModeSetting'
+import { LocalEffortSetting } from './LocalEffortSetting'
 import { SandboxerSettings } from './SandboxerSettings'
 import { ProjectVisibilitySettings } from './ProjectVisibilitySettings'
 
@@ -733,7 +734,7 @@ export function SettingsPage() {
             <Panel visible={activeSection === 'project-defaults'}>
               <SectionHeader
                 title="Project Defaults"
-                description="Per-project defaults for new sessions (where they run and their type) and the Claude account. The New Session dialog starts on these; change them for one session under its Advanced section."
+                description="Per-project defaults for new sessions (where they run, their type and local model effort) and the Claude account. The New Session dialog starts on these; change them for one session under its Advanced section."
               />
 
               {hasProjects && (
@@ -748,6 +749,7 @@ export function SettingsPage() {
                     <div className="flex flex-col gap-4">
                       <SessionLocationSetting project={selectedDefaultsProject} />
                       <SessionModeSetting project={selectedDefaultsProject} />
+                      <LocalEffortSetting project={selectedDefaultsProject} />
 
                       <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
                         <p className="text-xs font-medium text-text" style={{ marginBottom: 4 }}>

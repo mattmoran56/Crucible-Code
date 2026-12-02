@@ -385,6 +385,45 @@ describe('visual agent service', () => {
     await expect(svc.setVisualAgentModel('agent-1', 'gpt-4')).rejects.toThrow(/Invalid model/)
   })
 
+  it('starts on the requested effort and restarts with --resume on a new one between turns', async () => {
+    const snap = await svc.startVisualAgent(baseOpts({ effort: 'high' }))
+    expect(snap.effort).toBe('high')
+    let args = h.spawnCalls[0].args
+    expect(args[args.indexOf('--effort') + 1]).toBe('high')
+    const c = lastChild()
+    c._line(init())
+    c._line(result)
+
+    await svc.setVisualAgentEffort('agent-1', 'max')
+    await flush()
+    expect(h.spawnCalls).toHaveLength(2)
+    args = h.spawnCalls[1].args
+    expect(args[args.indexOf('--effort') + 1]).toBe('max')
+    expect(args[args.indexOf('--resume') + 1]).toBe(SID)
+    expect(frames('effort').at(-1)).toEqual({ t: 'effort', effort: 'max' })
+    expect(svc.getVisualAgentState('agent-1')!.effort).toBe('max')
+    expect(svc.getVisualAgentState('agent-1')!.state).not.toBe('failed')
+
+    // Back to the account default: no flag at all.
+    await svc.setVisualAgentEffort('agent-1', null)
+    await flush()
+    expect(h.spawnCalls.at(-1).args).not.toContain('--effort')
+    // Same value again: nothing restarts.
+    const spawned = h.spawnCalls.length
+    await svc.setVisualAgentEffort('agent-1', null)
+    expect(h.spawnCalls).toHaveLength(spawned)
+    await expect(svc.setVisualAgentEffort('agent-1', 'turbo' as any)).rejects.toThrow(/Invalid effort/)
+  })
+
+  it('refuses an effort change mid-turn', async () => {
+    await svc.startVisualAgent(baseOpts())
+    svc.sendVisualAgentMessage('agent-1', 'go')
+    expect(svc.getVisualAgentState('agent-1')!.state).toBe('running')
+    await expect(svc.setVisualAgentEffort('agent-1', 'low')).rejects.toThrow(/between turns/)
+    expect(svc.getVisualAgentState('agent-1')!.effort).toBeNull()
+    expect(h.spawnCalls).toHaveLength(1)
+  })
+
   it('unexpected exit → failed with the first non-JSON output as an error event', async () => {
     await svc.startVisualAgent(baseOpts())
     const c = lastChild()
