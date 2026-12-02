@@ -9,7 +9,7 @@ import {
   resolveStartupCommand,
   useStartupPromptStore,
 } from '../../stores/startupPromptStore'
-import type { SessionMode, Project, QueuedSession, SessionLocation } from '../../../shared/types'
+import { CLAUDE_EFFORTS, type ClaudeEffort, type SessionMode, type Project, type QueuedSession, type SessionLocation } from '../../../shared/types'
 import { resolveDefaultSessionLocation } from '../../../shared/cloud-session'
 import { validateBranchName } from '../../../shared/branch-name'
 import { ToggleGroup } from '../ui/ToggleGroup'
@@ -28,6 +28,16 @@ interface Props {
   isDictatedPaste?: () => Promise<boolean>
   /** Open with Advanced expanded (stories and screenshots). */
   defaultAdvancedOpen?: boolean
+  /** Open with Advanced → Cloud options expanded too (stories and screenshots). */
+  defaultCloudOptionsOpen?: boolean
+}
+
+const EFFORT_LABELS: Record<ClaudeEffort, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
 }
 
 const NONE = '__none__'
@@ -47,7 +57,14 @@ const askClipboard = (): Promise<boolean> =>
  * — the session is set up in the background (a loading card in the sidebar)
  * and starts working without taking focus.
  */
-export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = askClipboard, defaultAdvancedOpen = false }: Props) {
+export function CreateSessionDialog({
+  open,
+  project,
+  onClose,
+  isDictatedPaste = askClipboard,
+  defaultAdvancedOpen = false,
+  defaultCloudOptionsOpen = false,
+}: Props) {
   const [name, setName] = useState('')
   const [baseBranch, setBaseBranch] = useState('')
   const [branches, setBranches] = useState<string[]>([])
@@ -67,6 +84,11 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
   const [mode, setMode] = useState<SessionMode>(() => resolveDefaultSessionMode(project))
   // Left blank, the branch is named from the first prompt (feat/…, fix/…, chore/…).
   const [branchInput, setBranchInput] = useState('')
+  // Cloud options, a level deeper under Advanced: cloud sessions start in auto
+  // permission mode at the account's default effort unless changed here.
+  const [cloudOptionsOpen, setCloudOptionsOpen] = useState(defaultCloudOptionsOpen)
+  const [cloudAutoMode, setCloudAutoMode] = useState(true)
+  const [cloudEffort, setCloudEffort] = useState<ClaudeEffort | ''>('')
   const startSession = useSessionStore((s) => s.startSession)
   const addQueuedSession = useSchedulerStore((s) => s.addQueuedSession)
   const usageResetDelayMinutes = useSettingsStore((s) => s.usageResetDelayMinutes)
@@ -104,6 +126,9 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
     setTask('')
     setMode(resolveDefaultSessionMode(project))
     setBranchInput('')
+    setCloudOptionsOpen(defaultCloudOptionsOpen)
+    setCloudAutoMode(true)
+    setCloudEffort('')
     setBaseBranch('')
     setBranchesLoading(true)
     Promise.all([
@@ -268,7 +293,13 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
         branchName: branch || undefined,
         autoBranch: !branch,
         mode,
-        ...(cloud ? { location: 'cloud' as const } : {}),
+        ...(cloud
+          ? {
+              location: 'cloud' as const,
+              ...(cloudAutoMode ? {} : { cloudAutoMode: false }),
+              ...(cloudEffort ? { cloudEffort } : {}),
+            }
+          : {}),
       },
     })
     onClose()
@@ -318,11 +349,15 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
     if (canSubmit) void handleSubmit()
   }
 
+  const cloudOptionsSummary = `${cloudAutoMode ? 'Auto mode' : 'Default permissions'} · ${
+    cloudEffort ? `${EFFORT_LABELS[cloudEffort]} effort` : 'Default effort'
+  }`
+
   const summary = scheduleEnabled
     ? 'Scheduled · runs locally'
     : `${cloud ? 'Cloud' : 'Local'} · ${mode === 'orchestrator' ? 'Orchestrator' : 'Single branch'}${
         baseBranch ? ` · from ${baseBranch}` : ''
-      }`
+      }${cloud && (!cloudAutoMode || cloudEffort) ? ` · ${cloudOptionsSummary}` : ''}`
 
   const submitLabel = scheduleEnabled ? 'Schedule' : cloud ? 'Start in cloud' : 'Start'
 
@@ -594,6 +629,71 @@ export function CreateSessionDialog({ open, project, onClose, isDictatedPaste = 
                   </div>
                 )}
               </div>
+
+              {cloud && (
+                <div className="border border-border rounded-md">
+                  <button
+                    type="button"
+                    aria-expanded={cloudOptionsOpen}
+                    aria-controls="new-session-cloud-options"
+                    onClick={() => setCloudOptionsOpen((v) => !v)}
+                    className="w-full flex items-center gap-2 text-left text-xs text-text hover:bg-bg-secondary rounded-md"
+                    style={{ padding: '6px 10px' }}
+                  >
+                    <ChevronRight size={10} className={`transition-transform ${cloudOptionsOpen ? 'rotate-90' : ''}`} />
+                    <span className="font-medium">Cloud options</span>
+                    <span className="text-[11px] text-text-muted truncate" data-testid="cloud-options-summary">
+                      {cloudOptionsSummary}
+                    </span>
+                  </button>
+                  {cloudOptionsOpen && (
+                    <div
+                      id="new-session-cloud-options"
+                      className="flex flex-col gap-3 border-t border-border"
+                      style={{ padding: '10px' }}
+                    >
+                      <div>
+                        <label className="flex items-center gap-2 text-xs text-text cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={cloudAutoMode}
+                            onChange={(e) => setCloudAutoMode(e.target.checked)}
+                            className="cursor-pointer"
+                          />
+                          Start in auto mode
+                        </label>
+                        <p className="text-[10px] text-text-muted mt-1">
+                          {cloudAutoMode
+                            ? 'The cloud agent works hands-off, still asking before anything riskier than an edit.'
+                            : 'Starts in your Claude Code on the web default permission mode.'}
+                        </p>
+                      </div>
+                      <div>
+                        <label htmlFor="cloud-effort" className="block text-xs text-text-muted mb-1">
+                          Model effort
+                        </label>
+                        <select
+                          id="cloud-effort"
+                          value={cloudEffort}
+                          onChange={(e) => setCloudEffort(e.target.value as ClaudeEffort | '')}
+                          className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                          style={{ padding: '5px 8px' }}
+                        >
+                          <option value="">Default</option>
+                          {CLAUDE_EFFORTS.map((level) => (
+                            <option key={level} value={level}>
+                              {EFFORT_LABELS[level]}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[10px] text-text-muted mt-1">
+                          Higher effort thinks longer and uses more of your plan.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <p className="text-[10px] text-text-muted">
                 Defaults for Run in and Session type are set per project in Settings → Project Defaults.

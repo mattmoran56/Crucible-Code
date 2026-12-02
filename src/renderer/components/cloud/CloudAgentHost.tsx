@@ -101,6 +101,8 @@ export function CloudAgentHost({
         branch: pendingLink.branch,
         task: pendingLink.task,
         mode: pendingLink.mode,
+        autoMode: pendingLink.autoMode,
+        effort: pendingLink.effort,
         configDir: projectConfigDir(project, accounts),
         repoPath: project?.repoPath,
         claudeTheme: useSettingsStore.getState().claudeTheme,

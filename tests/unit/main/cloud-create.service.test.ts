@@ -94,10 +94,18 @@ describe('startCloudCreate', () => {
     expect(spawn.command.startsWith("claude --cloud 'Do not start on this task yet.")).toBe(true)
     expect(spawn.command).toContain('Work on the git branch')
     expect(spawn.command).toContain('fix the login bug')
-    expect(spawn.command.endsWith(' --on-branch session/fix')).toBe(true)
-    for (const bad of [' -p ', '--print', '--output-format', '--permission-mode', '--dangerously-skip-permissions']) {
+    // Cloud sessions start in auto mode — never acceptEdits / bypass.
+    expect(spawn.command.endsWith(' --on-branch session/fix --permission-mode auto')).toBe(true)
+    for (const bad of [' -p ', '--print', '--output-format', 'acceptEdits', 'bypassPermissions', '--dangerously-skip-permissions']) {
       expect(spawn.command).not.toContain(bad)
     }
+  })
+
+  it('advanced cloud options: auto mode off drops the permission flag; effort adds --effort', async () => {
+    await startCloudCreate(win, { ...opts, autoMode: false, effort: 'high' })
+    const spawn = h.state.spawns[0]
+    expect(spawn.command).not.toContain('--permission-mode')
+    expect(spawn.command.endsWith(' --on-branch session/fix --effort high')).toBe(true)
   })
 
   it('orchestrator: no --on-branch pin, and the task lets it move between branches', async () => {

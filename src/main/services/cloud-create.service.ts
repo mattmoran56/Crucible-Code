@@ -20,7 +20,7 @@
  */
 import type { BrowserWindow } from 'electron'
 import { IPC } from '../../shared/constants'
-import type { CloudCreateState, CloudSessionMode } from '../../shared/types'
+import type { ClaudeEffort, CloudCreateState, CloudSessionMode } from '../../shared/types'
 import * as terminalService from './terminal.service'
 import {
   claudeShellCommand,
@@ -50,6 +50,10 @@ export interface StartCloudCreateOptions {
   task: string
   /** Default 'single-branch'. */
   mode?: CloudSessionMode
+  /** Start in auto permission mode. Default true. */
+  autoMode?: boolean
+  /** Model effort (`--effort`). Omitted: the account default. */
+  effort?: ClaudeEffort
   configDir?: string | null
   repoPath?: string
   claudeTheme?: string
@@ -95,11 +99,16 @@ const createTask = (opts: Pick<StartCloudCreateOptions, 'task' | 'branch' | 'mod
       : withBranchInstruction(opts.task, opts.branch)
   )
 
+const cloudStartOptions = (opts: Pick<StartCloudCreateOptions, 'autoMode' | 'effort'>) => ({
+  autoMode: opts.autoMode !== false,
+  ...(opts.effort ? { effort: opts.effort } : {}),
+})
+
 function spawnCreatePty(run: Run, opts: StartCloudCreateOptions, withOnBranch: boolean): void {
   // An orchestrator is never pinned with --on-branch: it starts on the pushed
   // branch (the worktree's current one) and may push others.
   const pin = withOnBranch && opts.mode !== 'orchestrator'
-  const argv = cloudStartArgv(createTask(opts), pin ? opts.branch : undefined)
+  const argv = cloudStartArgv(createTask(opts), pin ? opts.branch : undefined, cloudStartOptions(opts))
   // One cloud PTY per session Agent tab; spawnTerminal is idempotent per tab.
   terminalService.killTerminalsForTab(opts.sessionId, CLOUD_PTY_TAB)
   const terminalId = terminalService.spawnTerminal(
@@ -173,7 +182,7 @@ export async function startCloudCreate(window: BrowserWindow, opts: StartCloudCr
   const task = opts.task?.trim()
   if (!task) throw new Error('A cloud session needs a task description to start')
   // Validates the branch and task before anything runs.
-  cloudStartArgv(createTask({ ...opts, task }), opts.branch)
+  cloudStartArgv(createTask({ ...opts, task }), opts.branch, cloudStartOptions(opts))
 
   forgetCloudCreate(opts.sessionId)
   const run: Run = {

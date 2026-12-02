@@ -60,3 +60,8 @@ export const ProjectDefaults: Story = {
     defaultAdvancedOpen: true,
   },
 }
+
+/** Advanced → Cloud options expanded: auto mode (on by default) and model effort. */
+export const CloudOptionsOpen: Story = {
+  args: { project: PROJECT, defaultAdvancedOpen: true, defaultCloudOptionsOpen: true },
+}

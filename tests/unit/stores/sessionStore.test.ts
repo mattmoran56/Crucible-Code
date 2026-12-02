@@ -1023,6 +1023,22 @@ describe('sessionStore.createSession — cloud', () => {
     expect(useCloudSessionStore.getState().consumeAutoStart(session.id)).toBe(false)
   })
 
+  it('keeps the advanced cloud options (auto mode off, effort) on the pending session', async () => {
+    await useSessionStore.getState().createSession('p1', '/repo', 'fix', 'main', 'fix the bug', undefined, {
+      location: 'cloud',
+      cloudAutoMode: false,
+      cloudEffort: 'high',
+    })
+    const [session] = useSessionStore.getState().sessions
+    expect(session.cloudPending).toEqual({
+      task: 'fix the bug',
+      branch: 'session/fix',
+      autoMode: false,
+      effort: 'high',
+      createdAt: expect.any(String),
+    })
+  })
+
   it('requires a task before creating anything', async () => {
     await expect(
       useSessionStore.getState().createSession('p1', '/repo', 'fix', 'main', '  ', undefined, { location: 'cloud' })

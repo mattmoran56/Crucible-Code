@@ -122,6 +122,60 @@ describe('<CreateSessionDialog> Advanced', () => {
     })
   })
 
+  it('keeps auto mode and effort a level deeper, under Advanced → Cloud options', async () => {
+    render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
+    await ready()
+    expect(screen.queryByRole('button', { name: /Cloud options/ })).toBeNull()
+    openAdvanced()
+    const toggle = screen.getByRole('button', { name: /Cloud options/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByTestId('cloud-options-summary').textContent).toBe('Auto mode · Default effort')
+    expect(screen.queryByLabelText('Start in auto mode')).toBeNull()
+    fireEvent.click(toggle)
+    expect((screen.getByLabelText('Start in auto mode') as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText('Model effort') as HTMLSelectElement).value).toBe('')
+    // Hidden again for a local session.
+    fireEvent.click(radio('Local'))
+    expect(screen.queryByRole('button', { name: /Cloud options/ })).toBeNull()
+  })
+
+  it('starts a cloud session in auto mode by default, passing no extra options', async () => {
+    render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
+    await ready()
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
+    const request = (startSession.mock.calls[0] as any[])[0]
+    expect(request.options).not.toHaveProperty('cloudAutoMode')
+    expect(request.options).not.toHaveProperty('cloudEffort')
+  })
+
+  it('passes auto mode off and a picked effort through', async () => {
+    render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
+    await ready()
+    openAdvanced()
+    fireEvent.click(screen.getByRole('button', { name: /Cloud options/ }))
+    fireEvent.click(screen.getByLabelText('Start in auto mode'))
+    fireEvent.change(screen.getByLabelText('Model effort'), { target: { value: 'max' } })
+    expect(screen.getByTestId('new-session-summary').textContent).toBe(
+      'Cloud · Single branch · from main · Default permissions · Max effort'
+    )
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
+    started({
+      name: '',
+      baseBranch: 'main',
+      startupCommand: 'Go',
+      options: {
+        branchName: undefined,
+        autoBranch: true,
+        mode: 'single-branch',
+        location: 'cloud',
+        cloudAutoMode: false,
+        cloudEffort: 'max',
+      },
+    })
+  })
+
   it('switching to Local starts a local session, with no task needed', async () => {
     render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
     await ready()
