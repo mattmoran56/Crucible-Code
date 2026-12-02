@@ -17,6 +17,7 @@ import type {
   VisualAgentCommand,
   VisualAgentEvent,
   VisualAgentModel,
+  VisualAgentSubagentInfo,
   VisualAgentTaskStatus,
   VisualAgentUsage,
 } from '../../../shared/visual-agent'
@@ -502,6 +503,54 @@ export interface NormaliseContext {
    * (first turn, new model, new id) becomes an event.
    */
   lastSession?: string | null
+  /** The model last reported per sub-agent thread, so only a change becomes an event. */
+  threadModels?: Map<string, string>
+}
+
+/** Drops absent fields; null when nothing is left. */
+const infoOf = (info: VisualAgentSubagentInfo): VisualAgentSubagentInfo | null => {
+  const kept = Object.fromEntries(
+    Object.entries(info).filter(([, value]) => value !== null && value !== undefined && value !== '')
+  ) as VisualAgentSubagentInfo
+  return Object.keys(kept).length ? kept : null
+}
+
+/** `{ total_tokens, tool_uses, duration_ms }` as a task line reports it. */
+const taskTotalsOf = (value: unknown): VisualAgentSubagentInfo => {
+  const held = obj(value)
+  return {
+    totalTokens: num(held?.total_tokens) ?? undefined,
+    toolUses: num(held?.tool_uses) ?? undefined,
+    durationMs: num(held?.duration_ms) ?? undefined,
+  }
+}
+
+/** A real model id (not `<synthetic>`, which Claude Code stamps on its own messages). */
+const servedModel = (value: unknown): string | null => {
+  const model = nonEmpty(value)
+  return model && !model.startsWith('<') ? model : null
+}
+
+/**
+ * What the Agent tool's structured result (`tool_use_result`) says about the
+ * sub-agent it ran, or null when the result is not a sub-agent's.
+ */
+export const agentResultInfoOf = (value: unknown): VisualAgentSubagentInfo | null => {
+  const held = obj(value)
+  if (!held) return null
+  if (!nonEmpty(held.agentId) && !nonEmpty(held.resolvedModel) && !nonEmpty(held.agentType)) return null
+  const usage = obj(held.usage) ? usageOf(held.usage) : null
+  return infoOf({
+    model: servedModel(held.resolvedModel) ?? undefined,
+    agentType: nonEmpty(held.agentType) ?? undefined,
+    taskId: nonEmpty(held.agentId) ?? undefined,
+    background: held.isAsync === true ? true : undefined,
+    totalTokens: num(held.totalTokens) ?? undefined,
+    toolUses: num(held.totalToolUseCount) ?? undefined,
+    durationMs: num(held.totalDurationMs) ?? undefined,
+    usage: usage ?? undefined,
+    outputFile: nonEmpty(held.outputFile) ?? undefined,
+  })
 }
 
 const TASK_ENDS = new Set<VisualAgentTaskStatus>(['completed', 'failed', 'stopped'])
@@ -568,7 +617,30 @@ export const normalise = (line: unknown, ctx: NormaliseContext): VisualAgentEven
       const taskId = nonEmpty(raw.task_id)
       const status = subtype === 'task_started' ? 'running' : taskStatusOf(raw.status)
       if (!toolUseId || !taskId || !status) return []
-      return [{ ...base(str(raw.uuid)), kind: 'task', toolUseId, taskId, status }]
+      const info =
+        subtype === 'task_started'
+          ? infoOf({
+              agentType: nonEmpty(raw.subagent_type) ?? undefined,
+              background: typeof raw.is_backgrounded === 'boolean' ? raw.is_backgrounded : undefined,
+              depth: num(raw.spawn_depth) ?? undefined,
+            })
+          : infoOf({
+              ...taskTotalsOf(raw.usage),
+              summary: nonEmpty(raw.summary) ?? undefined,
+              outputFile: nonEmpty(raw.output_file) ?? undefined,
+            })
+      const uuid = str(raw.uuid)
+      return [
+        { ...base(uuid), kind: 'task', toolUseId, taskId, status },
+        ...(info ? [{ ...base(uuid ? `${uuid}:info` : null), kind: 'agent-info' as const, toolUseId, info }] : []),
+      ]
+    }
+    // Running totals while a sub-agent works.
+    if (subtype === 'task_progress') {
+      const toolUseId = nonEmpty(raw.tool_use_id)
+      const info = infoOf({ ...taskTotalsOf(raw.usage), lastTool: nonEmpty(raw.last_tool_name) ?? undefined })
+      if (!toolUseId || !info) return []
+      return [{ ...base(str(raw.uuid)), kind: 'agent-info', toolUseId, info }]
     }
     if (subtype === 'api_retry') {
       return [
@@ -646,6 +718,22 @@ export const normalise = (line: unknown, ctx: NormaliseContext): VisualAgentEven
         }
         default:
           break
+      }
+    }
+    // The structured result of an Agent call: the model it ran on, its totals.
+    const resultInfo = role === 'user' ? agentResultInfoOf(raw.tool_use_result) : null
+    if (resultInfo) {
+      const results = blocks.map((b) => obj(b)).filter((b) => b?.type === 'tool_result')
+      const toolUseId = results.length === 1 ? nonEmpty(results[0]!.tool_use_id) : null
+      if (toolUseId) events.push({ ...base(str(raw.uuid)), kind: 'agent-info', toolUseId, info: resultInfo })
+    }
+    // The model a sub-agent's own messages come from, once per change.
+    const model = role === 'assistant' && threadId !== MAIN_THREAD ? servedModel(message.model) : null
+    if (model) {
+      const models = (ctx.threadModels ??= new Map())
+      if (models.get(threadId) !== model) {
+        models.set(threadId, model)
+        events.push({ ...base(str(raw.uuid)), kind: 'agent-info', toolUseId: threadId, info: { model } })
       }
     }
     // One wire message can become several events; keep their uuids distinct

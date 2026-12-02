@@ -4,7 +4,10 @@ import {
   MAIN_THREAD,
   buildTranscript,
   clockOf,
+  effortName,
+  modelName,
   piecesOf,
+  subagentSpan,
   toolDigest,
   visibleRows,
   withAsides,
@@ -237,5 +240,82 @@ describe('helpers', () => {
     expect(write.kind === 'tool' && diffOf(write)?.every((l) => l.type === 'add')).toBe(true)
     const read = ev({ kind: 'tool', id: 'r', name: 'Read', input: {}, spawnsThread: false })
     expect(read.kind === 'tool' && diffOf(read)).toBeNull()
+  })
+})
+
+describe('sub-agent metadata', () => {
+  const spawn = (id: string, threadId: string, input: Record<string, unknown>, at?: string) =>
+    ev({ kind: 'tool', id, name: 'Agent', input, spawnsThread: true }, threadId, at)
+  const info = (toolUseId: string, body: Record<string, unknown>, threadId = MAIN_THREAD) =>
+    ev({ kind: 'agent-info', toolUseId, info: body } as Body, threadId)
+
+  it('takes what the call asked for from its input', () => {
+    const t = buildTranscript([
+      spawn('a', MAIN_THREAD, {
+        description: 'Look', prompt: 'Look around', subagent_type: 'Explore', model: 'haiku', effort: 'low',
+        run_in_background: true, isolation: 'worktree', name: 'scout',
+      }),
+    ])
+    expect(t.threads.get('a')!.info).toMatchObject({
+      agentType: 'Explore', description: 'Look', prompt: 'Look around', requestedModel: 'haiku', model: null,
+      effort: 'low', background: true, isolation: 'worktree', name: 'scout', depth: 1,
+    })
+  })
+
+  it('lays what Claude Code reports over what was asked, later reports winning', () => {
+    const t = buildTranscript([
+      spawn('a', MAIN_THREAD, { description: 'Look', model: 'haiku' }),
+      info('a', { agentType: 'general-purpose', background: false, depth: 1 }),
+      info('a', { model: 'claude-haiku-5-5' }, 'a'),
+      info('a', { totalTokens: 100, toolUses: 1, durationMs: 50, lastTool: 'Grep' }),
+      info('a', { totalTokens: 900, toolUses: 3, durationMs: 1200, summary: 'found it', outputFile: '/t/a.output' }),
+      ev({ kind: 'task', toolUseId: 'a', taskId: 'a46', status: 'completed' }),
+    ])
+    const a = t.threads.get('a')!
+    expect(a.info).toMatchObject({
+      agentType: 'general-purpose', model: 'claude-haiku-5-5', requestedModel: 'haiku', background: false,
+      totalTokens: 900, toolUses: 3, durationMs: 1200, lastTool: 'Grep', summary: 'found it', outputFile: '/t/a.output',
+    })
+    expect(a.info.endedAt).not.toBeNull()
+    expect(a.agentId).toBe('a46')
+    // Info events draw nothing.
+    expect(t.main.rows).toHaveLength(1)
+    expect(a.rows).toHaveLength(0)
+  })
+
+  it('counts depth and the sub-agents beneath each one', () => {
+    const t = buildTranscript([
+      spawn('p', MAIN_THREAD, { description: 'Plan' }),
+      spawn('q', 'p', { description: 'Find' }),
+      spawn('r', 'q', { description: 'Read' }),
+      spawn('s', 'p', { description: 'Other' }),
+    ])
+    expect(['p', 'q', 'r', 's'].map((id) => t.threads.get(id)!.info.depth)).toEqual([1, 2, 3, 2])
+    expect(t.threads.get('p')!.info.descendants).toBe(3)
+    expect(t.threads.get('q')!.info.descendants).toBe(1)
+    expect(t.threads.get('r')!.info.descendants).toBe(0)
+  })
+
+  it('names models and efforts as a person reads them', () => {
+    expect(modelName('claude-haiku-5-5')).toBe('Haiku 5.5')
+    expect(modelName('claude-opus-5-5[1m]')).toBe('Opus 5.5 (1M)')
+    expect(modelName('claude-sonnet-4-20250514')).toBe('Sonnet 4')
+    expect(modelName('sonnet')).toBe('Sonnet')
+    expect(modelName('claude-fable-5-2', new Map([['claude-fable-5-2', 'Fable 5.2 ✦']]))).toBe('Fable 5.2 ✦')
+    expect(modelName('something odd')).toBe('something odd')
+    expect(effortName('xhigh')).toBe('Extra high')
+  })
+
+  it('times a sub-agent from its reported total, or its start and end', () => {
+    const base = { status: 'done' as const }
+    const empty = buildTranscript([]).main.info
+    expect(subagentSpan({ ...base, info: { ...empty, durationMs: 1500 } })).toBe(1500)
+    expect(
+      subagentSpan({ ...base, info: { ...empty, startedAt: '2026-10-21T09:00:00.000Z', endedAt: '2026-10-21T09:00:03.000Z' } })
+    ).toBe(3000)
+    expect(
+      subagentSpan({ status: 'running', info: { ...empty, startedAt: '2026-10-21T09:00:00.000Z' } }, Date.parse('2026-10-21T09:00:10.000Z'))
+    ).toBe(10_000)
+    expect(subagentSpan({ ...base, info: empty })).toBeNull()
   })
 })

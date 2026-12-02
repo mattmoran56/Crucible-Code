@@ -215,6 +215,108 @@ describe('normalise', () => {
     expect(normalise({ type: 'system', subtype: 'task_updated', task_id: 'a63', patch: { status: 'completed' } }, ctx())).toEqual([])
   })
 
+  describe('sub-agent metadata', () => {
+    // Shapes captured from Claude Code 2.1 stream-json.
+    it('reads type, background and spawn depth from task_started', () => {
+      const line = {
+        type: 'system', subtype: 'task_started', task_id: 'a70', tool_use_id: 'toolu_n', description: 'nested probe',
+        subagent_type: 'general-purpose', is_backgrounded: true, spawn_depth: 2, task_type: 'local_agent', uuid: 't1',
+      }
+      const events = normalise(line, ctx())
+      expect(events).toHaveLength(2)
+      expect(events[1]).toMatchObject({
+        kind: 'agent-info',
+        toolUseId: 'toolu_n',
+        info: { agentType: 'general-purpose', background: true, depth: 2 },
+      })
+      expect(events[0]!.uuid).not.toBe(events[1]!.uuid)
+    })
+
+    it('reads running totals and the last tool from task_progress', () => {
+      const [e] = normalise(
+        {
+          type: 'system', subtype: 'task_progress', task_id: 'a70', tool_use_id: 'toolu_n', subagent_type: 'general-purpose',
+          usage: { total_tokens: 25790, tool_uses: 1, duration_ms: 1101 }, last_tool_name: 'Agent', uuid: 'p1',
+        },
+        ctx()
+      )
+      expect(e).toMatchObject({
+        kind: 'agent-info',
+        toolUseId: 'toolu_n',
+        info: { totalTokens: 25790, toolUses: 1, durationMs: 1101, lastTool: 'Agent' },
+      })
+      expect(normalise({ type: 'system', subtype: 'task_progress', task_id: 'a70', usage: {} }, ctx())).toEqual([])
+    })
+
+    it('reads the summary, output file and totals from task_notification', () => {
+      const events = normalise(
+        {
+          type: 'system', subtype: 'task_notification', task_id: 'a70', tool_use_id: 'toolu_n', status: 'completed',
+          output_file: '/tmp/tasks/a70.output', summary: 'pong', usage: { total_tokens: 15831, tool_uses: 0, duration_ms: 973 },
+        },
+        ctx()
+      )
+      expect(events.map((e) => e.kind)).toEqual(['task', 'agent-info'])
+      expect(events[1]).toMatchObject({
+        info: { summary: 'pong', outputFile: '/tmp/tasks/a70.output', totalTokens: 15831, toolUses: 0, durationMs: 973 },
+      })
+    })
+
+    it('reads the resolved model and totals from the Agent tool_use_result', () => {
+      const events = normalise(
+        {
+          type: 'user',
+          parent_tool_use_id: null,
+          message: { role: 'user', content: [{ tool_use_id: 'toolu_s', type: 'tool_result', content: [{ type: 'text', text: 'pong' }] }] },
+          tool_use_result: {
+            status: 'completed', agentId: 'a46', agentType: 'Explore', resolvedModel: 'claude-haiku-5-5',
+            totalDurationMs: 978, totalTokens: 15831, totalToolUseCount: 0,
+            usage: { input_tokens: 2, output_tokens: 4, cache_creation_input_tokens: 15825, cache_read_input_tokens: 0 },
+          },
+        },
+        ctx()
+      )
+      expect(events.map((e) => e.kind)).toEqual(['tool-result', 'agent-info'])
+      expect(events[1]).toMatchObject({
+        toolUseId: 'toolu_s',
+        info: {
+          model: 'claude-haiku-5-5', agentType: 'Explore', taskId: 'a46', totalTokens: 15831, toolUses: 0, durationMs: 978,
+          usage: { input: 2, output: 4, cacheRead: 0, cacheWrite: 15825 },
+        },
+      })
+    })
+
+    it('ignores a tool_use_result that is not a sub-agent\'s', () => {
+      const events = normalise(
+        {
+          type: 'user',
+          message: { role: 'user', content: [{ tool_use_id: 'toolu_r', type: 'tool_result', content: 'x' }] },
+          tool_use_result: { type: 'text', file: { filePath: '/a' } },
+        },
+        ctx()
+      )
+      expect(events.map((e) => e.kind)).toEqual(['tool-result'])
+    })
+
+    it('reports the model a sub-agent answers on, once per change', () => {
+      const c = ctx()
+      const line = (model: string) => ({
+        type: 'assistant',
+        parent_tool_use_id: 'toolu_n',
+        message: { id: 'm', role: 'assistant', model, content: [{ type: 'text', text: 'hi' }] },
+      })
+      expect(normalise(line('claude-haiku-5-5'), c).map((e) => e.kind)).toEqual(['text', 'agent-info'])
+      expect(normalise(line('claude-haiku-5-5'), c).map((e) => e.kind)).toEqual(['text'])
+      const [, changed] = normalise(line('claude-sonnet-5-5'), c)
+      expect(changed).toMatchObject({ kind: 'agent-info', toolUseId: 'toolu_n', threadId: 'toolu_n', info: { model: 'claude-sonnet-5-5' } })
+      // Claude Code's own messages and the main thread add nothing.
+      expect(normalise(line('<synthetic>'), c).map((e) => e.kind)).toEqual(['text'])
+      expect(
+        normalise({ ...line('claude-opus-5-5'), parent_tool_use_id: null }, c).map((e) => e.kind)
+      ).toEqual(['text'])
+    })
+  })
+
   it('files a message relayed to a sub-agent under that sub-agent, as what the person typed', () => {
     const text = subagentRelayText({ toolUseId: 'toolu_bg', agentId: 'a63', name: 'Look around' }, 'Also check tests/')
     const [e] = normalise(

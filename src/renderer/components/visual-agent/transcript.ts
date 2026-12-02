@@ -20,7 +20,9 @@ import type {
   VisualAgentEvent,
   VisualAgentFork,
   VisualAgentRunState,
+  VisualAgentSubagentInfo,
   VisualAgentTaskStatus,
+  VisualAgentUsage,
 } from '../../../shared/visual-agent'
 
 export const MAIN_THREAD = 'main'
@@ -31,6 +33,7 @@ export type ToolResultEvent = EventOf<'tool-result'>
 export type AskEvent = EventOf<'ask'>
 export type AskResultEvent = EventOf<'ask-result'>
 export type TaskEvent = EventOf<'task'>
+export type AgentInfoEvent = EventOf<'agent-info'>
 
 export type ThreadStatus = 'running' | 'done' | 'failed' | 'stopped'
 
@@ -63,6 +66,109 @@ export interface Thread {
   steps: number
   /** The CLI's id for the sub-agent (SendMessage's `to`), once it is known. */
   agentId: string | null
+  /** Everything known about the sub-agent. Empty for main. */
+  info: SubagentInfo
+}
+
+/**
+ * One sub-agent's metadata: what it was asked to run with (the spawning tool
+ * call's input) and what Claude Code reported about it since.
+ */
+export interface SubagentInfo {
+  /** `subagent_type`: Explore, general-purpose, a custom agent… */
+  agentType: string | null
+  /** The tool call's `description`. */
+  description: string | null
+  /** The full prompt it was given. */
+  prompt: string | null
+  /** The model the call asked for (`model`: often an alias such as `haiku`). */
+  requestedModel: string | null
+  /** The model it actually runs on, once reported. */
+  model: string | null
+  /** The effort the call asked for (`effort`); null: inherited. */
+  effort: string | null
+  /** Runs in the background; null when not known. */
+  background: boolean | null
+  /** `isolation` (e.g. `worktree`). */
+  isolation: string | null
+  /** A name or team the call gave it. */
+  name: string | null
+  /** 1 for a sub-agent of the main agent, 2 for one of its sub-agents… */
+  depth: number
+  totalTokens: number | null
+  toolUses: number | null
+  durationMs: number | null
+  lastTool: string | null
+  usage: VisualAgentUsage | null
+  summary: string | null
+  outputFile: string | null
+  /** When it was started (the spawning call) and when it ended, if it has. */
+  startedAt: string | null
+  endedAt: string | null
+  /** Sub-agents beneath it, at any depth. */
+  descendants: number
+}
+
+export const emptyInfo = (): SubagentInfo => ({
+  agentType: null,
+  description: null,
+  prompt: null,
+  requestedModel: null,
+  model: null,
+  effort: null,
+  background: null,
+  isolation: null,
+  name: null,
+  depth: 0,
+  totalTokens: null,
+  toolUses: null,
+  durationMs: null,
+  lastTool: null,
+  usage: null,
+  summary: null,
+  outputFile: null,
+  startedAt: null,
+  endedAt: null,
+  descendants: 0,
+})
+
+const field = (input: unknown, key: string): string | null => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  const value = (input as Record<string, unknown>)[key]
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+const flag = (input: unknown, key: string): boolean | null => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  const value = (input as Record<string, unknown>)[key]
+  return typeof value === 'boolean' ? value : null
+}
+
+/** What the spawning tool call asked for. */
+const requestedInfo = (event: ToolEvent): Partial<SubagentInfo> => ({
+  agentType: field(event.input, 'subagent_type'),
+  description: field(event.input, 'description'),
+  prompt: field(event.input, 'prompt'),
+  requestedModel: field(event.input, 'model'),
+  effort: field(event.input, 'effort'),
+  background: flag(event.input, 'run_in_background'),
+  isolation: field(event.input, 'isolation'),
+  name: field(event.input, 'name') ?? field(event.input, 'team_name'),
+  startedAt: event.at,
+})
+
+/** Reported facts over what was asked for, later reports over earlier ones. */
+const mergeReported = (info: SubagentInfo, reported: VisualAgentSubagentInfo): void => {
+  if (reported.model) info.model = reported.model
+  if (reported.agentType) info.agentType = reported.agentType
+  if (reported.background !== undefined) info.background = reported.background
+  if (reported.totalTokens !== undefined) info.totalTokens = reported.totalTokens
+  if (reported.toolUses !== undefined) info.toolUses = reported.toolUses
+  if (reported.durationMs !== undefined) info.durationMs = reported.durationMs
+  if (reported.lastTool) info.lastTool = reported.lastTool
+  if (reported.usage) info.usage = reported.usage
+  if (reported.summary) info.summary = reported.summary
+  if (reported.outputFile) info.outputFile = reported.outputFile
 }
 
 const TASK_STATUS: Record<VisualAgentTaskStatus, ThreadStatus> = {
@@ -120,9 +226,22 @@ export const buildTranscript = (events: readonly VisualAgentEvent[]): Transcript
   const asks = new Map<string, AskEvent>()
   // The latest lifecycle report per spawning tool call.
   const tasks = new Map<string, Pick<TaskEvent, 'taskId' | 'status'>>()
+  // When each spawning call's task ended (its last end report).
+  const ended = new Map<string, string>()
+  // Everything reported about each sub-agent, in arrival order.
+  const reports = new Map<string, VisualAgentSubagentInfo[]>()
   for (const event of events) {
     const notified = event.kind === 'task' ? event : notifiedTask(event)
-    if (notified) tasks.set(notified.toolUseId, notified)
+    if (notified) {
+      tasks.set(notified.toolUseId, notified)
+      if (notified.status === 'running') ended.delete(notified.toolUseId)
+      else ended.set(notified.toolUseId, event.at)
+    }
+    if (event.kind === 'agent-info') {
+      const held = reports.get(event.toolUseId)
+      if (held) held.push(event.info)
+      else reports.set(event.toolUseId, [event.info])
+    }
     if (event.kind === 'tool-result') results.set(event.id, event)
     else if (event.kind === 'tool') calls.set(event.id, event)
     else if (event.kind === 'ask-result') decisions.set(event.id, event)
@@ -133,7 +252,17 @@ export const buildTranscript = (events: readonly VisualAgentEvent[]): Transcript
   const thread = (id: string): Thread => {
     const held = threads.get(id)
     if (held) return held
-    const made: Thread = { id, tool: '', brief: '', rows: [], children: [], status: 'done', steps: 0, agentId: null }
+    const made: Thread = {
+      id,
+      tool: '',
+      brief: '',
+      rows: [],
+      children: [],
+      status: 'done',
+      steps: 0,
+      agentId: null,
+      info: emptyInfo(),
+    }
     threads.set(id, made)
     return made
   }
@@ -142,7 +271,7 @@ export const buildTranscript = (events: readonly VisualAgentEvent[]): Transcript
   for (const [id, bucket] of byThread) {
     const held = thread(id)
     for (const event of bucket) {
-      if (event.kind === 'task') continue
+      if (event.kind === 'task' || event.kind === 'agent-info') continue
       if (event.kind === 'tool-result' && calls.has(event.id)) continue
       if (event.kind === 'ask-result' && asks.has(event.id)) continue
 
@@ -163,6 +292,9 @@ export const buildTranscript = (events: readonly VisualAgentEvent[]): Transcript
           child.brief = oneLine(toolDigest(event.input), 60)
           child.status = statusOf(row.result, tasks.get(event.id))
           child.agentId = tasks.get(event.id)?.taskId || AGENT_ID.exec(row.result?.text ?? '')?.[1] || null
+          child.info = { ...child.info, ...requestedInfo(event) }
+          // A sub-agent that answered in-line (not launched into the background) ended with its result.
+          if (row.result && !LAUNCHED.test(row.result.text)) child.info.endedAt = row.result.at
           if (!held.children.includes(event.id)) held.children.push(event.id)
         }
       }
@@ -203,7 +335,73 @@ export const buildTranscript = (events: readonly VisualAgentEvent[]): Transcript
     walk(id)
   }
 
+  for (const [id, list] of reports) {
+    const held = threads.get(id)
+    if (!held || id === MAIN_THREAD) continue
+    for (const reported of list) mergeReported(held.info, reported)
+    if (!held.agentId) held.agentId = list.reduce<string | null>((found, r) => r.taskId ?? found, null)
+  }
+  for (const [id, at] of ended) {
+    const held = threads.get(id)
+    if (held && id !== MAIN_THREAD) held.info.endedAt = at
+  }
+
+  // Depth from the tree as drawn, and how many sub-agents sit beneath each.
+  const place = (id: string, depth: number, seen: Set<string>): number => {
+    const held = threads.get(id)
+    if (!held || seen.has(id)) return 0
+    seen.add(id)
+    held.info.depth = depth
+    let below = 0
+    for (const child of held.children) below += 1 + place(child, depth + 1, seen)
+    held.info.descendants = below
+    return below
+  }
+  place(MAIN_THREAD, 0, new Set())
+
   return { threads, main }
+}
+
+/* --- sub-agent metadata, for the screen ------------------------------------ */
+
+const MODEL_NAME = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/
+
+/**
+ * A model id as a person reads it: `claude-haiku-5-5` → `Haiku 5.5`, an alias
+ * such as `sonnet` → `Sonnet`. `labels` (id → label) wins when it knows the id.
+ */
+export const modelName = (id: string, labels?: ReadonlyMap<string, string>): string => {
+  const known = labels?.get(id)
+  if (known) return known
+  const parts = MODEL_NAME.exec(id)
+  const cap = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
+  if (!parts) return /^[a-z]+$/.test(id) ? cap(id) : id
+  const [, family, major, minor, wide] = parts
+  return `${cap(family!)} ${major}${minor ? `.${minor}` : ''}${wide ? ' (1M)' : ''}`
+}
+
+/** The model to show for a sub-agent: what it runs on, else what was asked for. */
+export const subagentModel = (info: SubagentInfo): string | null => info.model ?? info.requestedModel
+
+const EFFORT_NAMES: Record<string, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+}
+
+export const effortName = (effort: string): string => EFFORT_NAMES[effort] ?? effort
+
+/** How long it has run: the reported total, else start to end (or to `now` while running). */
+export const subagentSpan = (thread: Pick<Thread, 'info' | 'status'>, now = Date.now()): number | null => {
+  const { info } = thread
+  if (info.durationMs !== null && (thread.status !== 'running' || !info.startedAt)) return info.durationMs
+  if (!info.startedAt) return info.durationMs
+  const start = Date.parse(info.startedAt)
+  const end = info.endedAt ? Date.parse(info.endedAt) : thread.status === 'running' ? now : NaN
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return info.durationMs
+  return Math.max(end - start, info.durationMs ?? 0)
 }
 
 /* --- side questions (/btw forks) ---------------------------------------- */

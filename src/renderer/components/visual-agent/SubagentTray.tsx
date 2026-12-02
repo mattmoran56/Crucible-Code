@@ -8,7 +8,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { ChevronLeft, Close, SendArrow, Spinner } from './icons'
 import { Rows, StatusDot, THREAD_STATUS, type RowsContext } from './parts'
-import type { Thread } from './transcript'
+import { SubagentDetails, modelText, subagentSummary, type SubagentLabels } from './SubagentDetails'
+import { effortName, type Thread } from './transcript'
 
 /** Keeps the last non-null value around while a sheet animates closed. */
 export function useLatched<T>(value: T | null, ms = 200): T | null {
@@ -45,22 +46,29 @@ function Chip({
   open,
   onOpen,
   register,
+  labels,
 }: {
   thread: Thread
   open: boolean
   onOpen: () => void
   register: (id: string, element: HTMLButtonElement | null) => void
+  labels?: SubagentLabels
 }) {
   const status = THREAD_STATUS[thread.status]
   const name = thread.tool || 'subagent'
   const steps = `${thread.steps} ${thread.steps === 1 ? 'step' : 'steps'}`
+  // Only what the call asked for or the CLI reported: no guesses on a pill.
+  const model = modelText(thread, labels)
+  const effort = thread.info.effort ? effortName(thread.info.effort) : null
+  const tag = [model, effort].filter(Boolean).join(' · ')
   return (
     <button
       type="button"
       ref={(element) => register(thread.id, element)}
       onClick={onOpen}
       aria-pressed={open}
-      aria-label={`${name}${thread.brief ? ` — ${thread.brief}` : ''} (${status.word}, ${steps})`}
+      title={subagentSummary(thread, labels)}
+      aria-label={`${name}${thread.brief ? ` — ${thread.brief}` : ''} (${status.word}, ${steps}${model ? `, model ${model}` : ''}${effort ? `, effort ${effort}` : ''})`}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-bg px-2.5! py-[3px]! text-[11px] transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
@@ -73,6 +81,11 @@ function Chip({
         <span className="font-mono text-text">{name}</span>
         {thread.brief ? ` · ${thread.brief}` : ''}
       </span>
+      {tag ? (
+        <span aria-hidden="true" className="shrink-0 rounded bg-bg-secondary px-1! font-mono text-[10px] text-text-muted">
+          {tag}
+        </span>
+      ) : null}
       <span aria-hidden="true" className="tabular-nums opacity-70">
         {thread.steps}
       </span>
@@ -86,12 +99,15 @@ export function SubagentTray({
   openId,
   onOpen,
   register,
+  labels,
 }: {
   ids: string[]
   threads: Map<string, Thread>
   openId: string | null
   onOpen: (id: string) => void
   register: (id: string, element: HTMLButtonElement | null) => void
+  /** Model names and the session's effort, for the pills. */
+  labels?: SubagentLabels
 }) {
   if (!ids.length) return null
   return (
@@ -106,7 +122,7 @@ export function SubagentTray({
       {[...ids].reverse().map((id) => {
         const thread = threads.get(id)
         return thread ? (
-          <Chip key={id} thread={thread} open={openId === id} onOpen={() => onOpen(id)} register={register} />
+          <Chip key={id} thread={thread} open={openId === id} onOpen={() => onOpen(id)} register={register} labels={labels} />
         ) : null
       })}
     </div>
@@ -123,6 +139,7 @@ export function SubagentSheet({
   onClose,
   onMessage,
   canMessage = true,
+  labels,
 }: {
   open: boolean
   path: string[]
@@ -135,6 +152,8 @@ export function SubagentSheet({
   onMessage?: (thread: Thread, text: string) => void
   /** The session can take a message now (not starting, not ended). */
   canMessage?: boolean
+  /** Model names and the session's effort, for the details. */
+  labels?: SubagentLabels
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const shown = useLatched(open && path.length ? path : null)
@@ -223,6 +242,13 @@ export function SubagentSheet({
                 </span>
               ))}
             </nav>
+            <SubagentDetails
+              key={thread.id}
+              thread={thread}
+              threads={threads}
+              labels={labels}
+              onOpenDescendant={(below) => onPath([...shown, ...below])}
+            />
           </header>
 
           <div role="log" aria-label={`${thread.tool || 'subagent'} transcript`} className="min-h-0 flex-1 overflow-y-auto px-4! py-3!">
@@ -244,6 +270,7 @@ export function SubagentSheet({
             openId={null}
             onOpen={(id) => onPath([...shown, id])}
             register={register}
+            labels={labels}
           />
           {onMessage ? (
             <SubagentMessageBox
