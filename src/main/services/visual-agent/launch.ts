@@ -11,6 +11,7 @@ import { AUTO_PERMISSION_MODE_ARGS } from '../terminal.service'
 import { CHROME_ARGS } from '../claude-chrome'
 import { DEFAULT_VISUAL_AGENT_MODEL, MODEL_ID_PATTERN } from '../../../shared/visual-agent'
 import type { VisualAgentAskDecision } from '../../../shared/visual-agent'
+import { isClaudeEffort, type ClaudeEffort } from '../../../shared/types'
 import { validateBranchName } from '../../../shared/branch-name'
 import type { PermissionRequest } from './normalise'
 import type { ImageBlock } from './attachments'
@@ -33,8 +34,14 @@ const STREAM_ARGS = [
   '--verbose',
 ]
 
+/** `--effort <level>` for a known level; nothing (the account default) otherwise. */
+export const effortArgs = (effort: ClaudeEffort | null | undefined): string[] =>
+  isClaudeEffort(effort) ? ['--effort', effort] : []
+
 export interface AgentArgvOptions {
   model: string
+  /** Model effort (`--effort`). Null or absent: the account default. */
+  effort?: ClaudeEffort | null
   resume?: string | null
   /** Extra directories Claude may read (the agent's attachments folder). */
   addDirs?: readonly string[]
@@ -92,6 +99,7 @@ export const agentArgv = (opts: AgentArgvOptions): string[] => {
     ...CHROME_ARGS,
     '--model',
     resolveModel(opts.model),
+    ...effortArgs(opts.effort),
   ]
   if (opts.resume) argv.push('--resume', opts.resume)
   for (const dir of opts.addDirs ?? []) argv.push('--add-dir', dir)

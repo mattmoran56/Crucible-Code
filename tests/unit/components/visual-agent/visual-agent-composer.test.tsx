@@ -51,11 +51,12 @@ describe('commands', () => {
       { name: 'clear', description: 'Clear', argumentHint: '', builtin: true },
       { name: 'my-skill', description: 'A skill (project)', argumentHint: '', builtin: false },
     ])
-    expect(menu.map((c) => c.name)).toEqual(['/btw', '/clear', '/model', '/deploy', '/my-skill', '/compact'])
-    expect(menu[3]).toEqual({ name: '/deploy', description: 'Deploy (project)', args: '<env>', handledBy: 'session' })
+    expect(menu.map((c) => c.name)).toEqual(['/btw', '/clear', '/model', '/effort', '/deploy', '/my-skill', '/compact'])
+    expect(menu[4]).toEqual({ name: '/deploy', description: 'Deploy (project)', args: '<env>', handledBy: 'session' })
     expect(menu[1].handledBy).toBe('panel')
   })
   it('reads intent from a draft', () => {
+    expect(intentOf('/effort high')).toEqual({ kind: 'effort', text: '/effort high' })
     expect(intentOf('/btw why?')).toEqual({ kind: 'fork', question: 'why?' })
     expect(intentOf('/btw').kind).toBe('invalid')
     expect(intentOf('/clear')).toEqual({ kind: 'clear' })
@@ -83,6 +84,35 @@ function Harness(props: Partial<ComposerProps> & { initial?: string }) {
 }
 
 describe('<Composer>', () => {
+  it('shows the effort pill beside the model pill and picks a level', () => {
+    const onEffort = vi.fn()
+    render(<Harness effort="high" onEffort={onEffort} />)
+    const pill = screen.getByTitle('Choose the model effort')
+    expect(pill).toHaveTextContent('High effort')
+    fireEvent.click(pill)
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Max effort/ }))
+    expect(onEffort).toHaveBeenCalledWith('max')
+    fireEvent.click(pill)
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Default effort/ }))
+    expect(onEffort).toHaveBeenCalledWith(null)
+  })
+
+  it('locks the effort pill mid-turn and leaves it out without onEffort', () => {
+    const { unmount } = render(<Harness running effort={null} onEffort={vi.fn()} />)
+    expect(screen.getByTitle('The effort can be changed between turns')).toHaveAttribute('aria-disabled', 'true')
+    unmount()
+    render(<Harness />)
+    expect(screen.queryByTitle('Choose the model effort')).toBeNull()
+  })
+
+  it('/effort opens the effort pill instead of sending', () => {
+    const onSend = vi.fn()
+    render(<Harness initial="/effort" onSend={onSend} onEffort={vi.fn()} />)
+    fireEvent.keyDown(screen.getByLabelText('Message Claude'), { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(screen.getByRole('listbox', { name: 'Effort' })).toBeInTheDocument()
+  })
+
   it('sends on Enter and clears the draft', () => {
     const onSend = vi.fn()
     render(<Harness initial="hello" onSend={onSend} />)

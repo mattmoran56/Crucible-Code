@@ -145,7 +145,7 @@ interface SessionState {
     projectId: string,
     sessionId: string,
     tabKey: string,
-    entry: { claudeSessionId: string; model: string } | null
+    entry: { claudeSessionId: string; model: string; effort?: ClaudeEffort | null } | null
   ) => Promise<void>
   setActiveSession: (id: string, repoPath?: string) => Promise<void>
   setActiveWorkspaceTab: (tab: WorkspaceTab) => void
@@ -225,6 +225,12 @@ export interface CreateSessionOptions {
   cloudAutoMode?: boolean
   /** Cloud only: model effort (`--effort`). Omitted: the account default. */
   cloudEffort?: ClaudeEffort
+  /**
+   * Local only: model effort (`--effort`) the session's agents start on.
+   * Omitted: the project's default local effort (Settings → Project Defaults);
+   * null: the account default, whatever the project says.
+   */
+  localEffort?: ClaudeEffort | null
 }
 
 async function restoreDetachedWorktree(info: DetachedWorktreeInfo | null) {
@@ -484,8 +490,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         ...(options?.cloudEffort ? { effort: options.cloudEffort } : {}),
         createdAt: new Date().toISOString(),
       }
-    } else if (options?.mode === 'orchestrator') {
-      session.mode = 'orchestrator'
+    } else {
+      if (options?.mode === 'orchestrator') session.mode = 'orchestrator'
+      const effort =
+        options?.localEffort !== undefined
+          ? options.localEffort
+          : useProjectStore.getState().projects.find((p) => p.id === projectId)?.defaultLocalEffort
+      if (effort) session.effort = effort
     }
 
     const sessions = sortByCreatedAtDesc([...get().sessions, session])
@@ -877,12 +888,25 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const current = get().sessions.find((s) => s.id === sessionId)
     if (!current) return
     const held = current.visualAgents?.[tabKey]
-    if (entry === null ? !held : held?.claudeSessionId === entry.claudeSessionId && held?.model === entry.model) return
+    if (
+      entry === null
+        ? !held
+        : held?.claudeSessionId === entry.claudeSessionId &&
+          held?.model === entry.model &&
+          (entry.effort === undefined || held?.effort === entry.effort)
+    ) return
     const sessions = get().sessions.map((s) => {
       if (s.id !== sessionId) return s
       const visualAgents = { ...s.visualAgents }
       if (entry === null) delete visualAgents[tabKey]
-      else visualAgents[tabKey] = { claudeSessionId: entry.claudeSessionId, model: entry.model }
+      else {
+        const effort = entry.effort !== undefined ? entry.effort : held?.effort
+        visualAgents[tabKey] = {
+          claudeSessionId: entry.claudeSessionId,
+          model: entry.model,
+          ...(effort !== undefined ? { effort } : {}),
+        }
+      }
       const next: Session = { ...s, visualAgents }
       if (Object.keys(visualAgents).length === 0) delete next.visualAgents
       return next

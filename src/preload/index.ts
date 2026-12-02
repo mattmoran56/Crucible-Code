@@ -580,6 +580,8 @@ const api = {
       ipcRenderer.invoke(IPC.VISUAL_AGENT_ANSWER, agentId, requestId, decision, answers),
     setModel: (agentId: string, model: string): Promise<void> =>
       ipcRenderer.invoke(IPC.VISUAL_AGENT_SET_MODEL, agentId, model),
+    setEffort: (agentId: string, effort: ClaudeEffort | null): Promise<void> =>
+      ipcRenderer.invoke(IPC.VISUAL_AGENT_SET_EFFORT, agentId, effort),
     fork: (agentId: string, question: string): Promise<{ forkId: string }> =>
       ipcRenderer.invoke(IPC.VISUAL_AGENT_FORK, agentId, question),
     forkSend: (agentId: string, forkId: string, text: string): Promise<void> =>

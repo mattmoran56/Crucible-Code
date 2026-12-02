@@ -61,14 +61,18 @@ export function VisualAgentHost({
 
   const claudeSessionId = useVisualAgentStore((s) => s.agents[agentId]?.claudeSessionId ?? null)
   const model = useVisualAgentStore((s) => s.agents[agentId]?.model ?? null)
+  // Undefined until the agent has reported one, so nothing is saved over the start value early.
+  const effort = useVisualAgentStore((s) => s.agents[agentId]?.effort)
   const projectId = session?.projectId
 
   useEffect(() => {
     if (!projectId || !claudeSessionId || !model) return
     // Once the agent has really started, the prompt is spent.
     consumedPrompts.set(agentId, null)
-    void useSessionStore.getState().setSessionVisualAgent(projectId, sessionId, tabKey, { claudeSessionId, model })
-  }, [projectId, sessionId, tabKey, agentId, claudeSessionId, model])
+    void useSessionStore
+      .getState()
+      .setSessionVisualAgent(projectId, sessionId, tabKey, { claudeSessionId, model, ...(effort !== undefined ? { effort } : {}) })
+  }, [projectId, sessionId, tabKey, agentId, claudeSessionId, model, effort])
 
   if (!session || !startOptions) return null
   const panel = <VisualAgentPanel agentId={agentId} startOptions={startOptions} visible={visible} />

@@ -30,11 +30,30 @@ describe('buildVisualAgentStartOptions', () => {
       cwd: '/wt/feat',
       repoPath: '/repo',
       model: DEFAULT_VISUAL_AGENT_MODEL,
+      effort: null,
       resumeClaudeSessionId: null,
       claudeConfigDir: '/cfg/two',
       initialPrompt: 'fix it',
       orchestratorBranch: null,
     })
+  })
+
+  it("starts on the session's effort unless the tab saved its own", () => {
+    const withEffort: Session = { ...session, effort: 'high' }
+    expect(buildVisualAgentStartOptions({ session: withEffort, project, accounts, tabKey: 'agent' }).effort).toBe('high')
+    const savedOwn: Session = {
+      ...withEffort,
+      visualAgents: {
+        agent: { claudeSessionId: 'cs-1', model: 'claude-opus-5-5', effort: 'max' },
+        'agent:2': { claudeSessionId: 'cs-2', model: 'claude-opus-5-5', effort: null },
+        'agent:3': { claudeSessionId: 'cs-3', model: 'claude-opus-5-5' },
+      },
+    }
+    expect(buildVisualAgentStartOptions({ session: savedOwn, project, accounts, tabKey: 'agent' }).effort).toBe('max')
+    // Switched back to the account default: stays there.
+    expect(buildVisualAgentStartOptions({ session: savedOwn, project, accounts, tabKey: 'agent:2' }).effort).toBeNull()
+    // Saved before effort existed: the session's.
+    expect(buildVisualAgentStartOptions({ session: savedOwn, project, accounts, tabKey: 'agent:3' }).effort).toBe('high')
   })
 
   it('passes a local orchestrator session its branch', () => {

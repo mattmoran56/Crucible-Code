@@ -504,6 +504,8 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           model={snap.model}
           models={models}
           onModel={(model) => void actions.setModel(agentId, model)}
+          effort={snap.effort ?? null}
+          onEffort={(effort) => void actions.setEffort(agentId, effort)}
           onSend={send}
           attachments={ui.attachments}
           onAddFiles={(files) => void addFiles(files)}

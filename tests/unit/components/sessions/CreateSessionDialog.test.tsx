@@ -188,7 +188,7 @@ describe('<CreateSessionDialog> Advanced', () => {
       name: '',
       baseBranch: 'main',
       startupCommand: undefined,
-      options: { branchName: undefined, autoBranch: true, mode: 'single-branch' },
+      options: { branchName: undefined, autoBranch: true, mode: 'single-branch', localEffort: null },
     })
   })
 
@@ -205,8 +205,32 @@ describe('<CreateSessionDialog> Advanced', () => {
       name: 'login',
       baseBranch: 'main',
       startupCommand: 'Fix it',
-      options: { branchName: 'fix/login', autoBranch: false, mode: 'single-branch' },
+      options: { branchName: 'fix/login', autoBranch: false, mode: 'single-branch', localEffort: null },
     })
+  })
+
+  it("starts a local session on the project's default effort, which can be changed per session", async () => {
+    render(<CreateSessionDialog open project={project({ defaultSessionLocation: 'local', defaultLocalEffort: 'high' })} onClose={() => {}} />)
+    await ready()
+    openAdvanced()
+    const effort = screen.getByLabelText('Model effort') as HTMLSelectElement
+    expect(effort.value).toBe('high')
+    expect(screen.getByText(/High effort/)).toBeInTheDocument()
+    fireEvent.change(effort, { target: { value: 'max' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    started({
+      name: '',
+      baseBranch: 'main',
+      startupCommand: undefined,
+      options: { branchName: undefined, autoBranch: true, mode: 'single-branch', localEffort: 'max' },
+    })
+  })
+
+  it('hides the local effort field for a cloud session', async () => {
+    render(<CreateSessionDialog open project={project({ defaultLocalEffort: 'high' })} onClose={() => {}} />)
+    await ready()
+    openAdvanced()
+    expect(document.getElementById('local-effort')).toBeNull()
   })
 
   it('shows an inline error and blocks submit for an invalid branch', async () => {

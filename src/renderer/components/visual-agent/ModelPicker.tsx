@@ -21,8 +21,15 @@ export const ModelPicker = forwardRef<
     disabled?: boolean
     disabledReason?: string
     models?: readonly VisualAgentModel[]
+    /** The list's accessible name. */
+    label?: string
+    /** The pill's tooltip when enabled. */
+    title?: string
   }
->(function ModelPicker({ model, onChange, disabled = false, disabledReason, models = VISUAL_AGENT_MODELS }, ref) {
+>(function ModelPicker(
+  { model, onChange, disabled = false, disabledReason, models = VISUAL_AGENT_MODELS, label = 'Model', title = 'Choose the model' },
+  ref,
+) {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState(0)
   const button = useRef<HTMLButtonElement>(null)
@@ -59,7 +66,7 @@ export const ModelPicker = forwardRef<
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-disabled={disabled || undefined}
-        title={disabled ? (disabledReason ?? 'Unavailable') : 'Choose the model'}
+        title={disabled ? (disabledReason ?? 'Unavailable') : title}
         onClick={() => (open ? setOpen(false) : show())}
         className={cn(
           'inline-flex items-center gap-1 rounded-full border border-border px-2! py-[2px]! text-[11px] transition-colors',
@@ -78,7 +85,7 @@ export const ModelPicker = forwardRef<
             id={listId}
             role="listbox"
             tabIndex={-1}
-            aria-label="Model"
+            aria-label={label}
             aria-activedescendant={`${listId}-${at}`}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

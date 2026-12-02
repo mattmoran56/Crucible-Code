@@ -154,6 +154,7 @@ describe('store wiring', () => {
       stop: vi.fn(async () => {}),
       answer: vi.fn(async () => {}),
       setModel: vi.fn(async () => {}),
+      setEffort: vi.fn(async () => {}),
       fork: vi.fn(async () => ({ forkId: 'f1' })),
       forkStop: vi.fn(async () => {}),
       onFrame: vi.fn((cb) => {
@@ -173,6 +174,19 @@ describe('store wiring', () => {
     expect(useVisualAgentStore.getState().agents.a1.events).toHaveLength(1)
     emit('a1', { t: 'error', message: 'boom' })
     expect(useVisualAgentStore.getState().errors.a1).toBe('boom')
+  })
+
+  it('setEffort shows the new effort at once, follows effort frames, and rolls back on a refusal', async () => {
+    await useVisualAgentStore.getState().ensureStarted({ agentId: 'a1', sessionId: 's', cwd: '/w' })
+    await useVisualAgentStore.getState().setEffort('a1', 'high')
+    expect(api.setEffort).toHaveBeenCalledWith('a1', 'high')
+    expect(useVisualAgentStore.getState().agents.a1.effort).toBe('high')
+    emit('a1', { t: 'effort', effort: null })
+    expect(useVisualAgentStore.getState().agents.a1.effort).toBeNull()
+    api.setEffort.mockRejectedValueOnce(new Error('The effort can be changed between turns'))
+    await useVisualAgentStore.getState().setEffort('a1', 'max')
+    expect(useVisualAgentStore.getState().agents.a1.effort).toBeNull()
+    expect(useVisualAgentStore.getState().errors.a1).toMatch(/between turns/)
   })
 
   it('send draws the message optimistically and calls the bridge', async () => {

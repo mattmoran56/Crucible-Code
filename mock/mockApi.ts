@@ -40,7 +40,7 @@ import type {
   VisualAgentStartOptions,
 } from '../src/shared/visual-agent'
 import { DEFAULT_VISUAL_AGENT_MODEL } from '../src/shared/visual-agent'
-import type { Session } from '../src/shared/types'
+import type { ClaudeEffort, Session } from '../src/shared/types'
 
 // Collect terminal.onData callbacks so we can push fake output
 const terminalDataCallbacks: Array<(terminalId: string, data: string) => void> = []
@@ -556,6 +556,9 @@ export const mockApi = {
     setModel: async (agentId: string, model: string) => {
       const snap = visualAgentSnapshots.get(agentId)
       vaEmit(agentId, { t: 'session', claudeSessionId: snap?.claudeSessionId ?? '', model })
+    },
+    setEffort: async (agentId: string, effort: ClaudeEffort | null) => {
+      vaEmit(agentId, { t: 'effort', effort })
     },
     fork: async (agentId: string, question: string) => {
       const snap = visualAgentSnapshots.get(agentId)

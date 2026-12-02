@@ -118,6 +118,13 @@ export const ReportedModels: Story = {
   },
 }
 
+/** The effort pill beside the model pill, on High. */
+export const EffortPill: Story = {
+  args: {
+    snapshot: { ...demoSnapshot('story-effort'), state: 'idle', turnStartedAt: null, effort: 'high' },
+  },
+}
+
 /** A /btw aside answered in its own panel, slid out beside the conversation. */
 export const AsideOpen: Story = {
   args: {

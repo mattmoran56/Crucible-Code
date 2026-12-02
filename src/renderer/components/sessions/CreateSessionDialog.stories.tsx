@@ -65,3 +65,11 @@ export const ProjectDefaults: Story = {
 export const CloudOptionsOpen: Story = {
   args: { project: PROJECT, defaultAdvancedOpen: true, defaultCloudOptionsOpen: true },
 }
+
+/** A local session starting on the project's Default local effort (High), with Advanced expanded. */
+export const LocalEffort: Story = {
+  args: {
+    project: { ...PROJECT, defaultSessionLocation: 'local', defaultLocalEffort: 'high' },
+    defaultAdvancedOpen: true,
+  },
+}

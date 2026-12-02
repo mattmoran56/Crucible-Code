@@ -32,7 +32,7 @@ import {
   type VisualAgentStartOptions,
   withAttachmentLines,
 } from '../../../shared/visual-agent'
-import type { HookType } from '../../../shared/types'
+import { isClaudeEffort, type ClaudeEffort, type HookType } from '../../../shared/types'
 import { emitToRenderer } from '../event-bus'
 import { handleHookEvent, VISUAL_AGENT_HOOK_TAB } from '../notification-server'
 import { killChildTree } from '../claude-headless.service'
@@ -111,6 +111,8 @@ interface LiveAgent {
   agentId: string
   opts: VisualAgentStartOptions
   model: string
+  /** `--effort` for the process; null: the account default. */
+  effort: ClaudeEffort | null
   claudeSessionId: string | null
   state: VisualAgentRunState
   events: VisualAgentEvent[]
@@ -246,6 +248,7 @@ function snapshotOf(held: LiveAgent): VisualAgentSnapshot {
     turnStartedAt: held.turnStartedAt,
     ...(held.commands ? { commands: [...held.commands] } : {}),
     ...(held.models ? { models: [...held.models] } : {}),
+    effort: held.effort,
   }
 }
 
@@ -471,6 +474,7 @@ function spawnMain(held: LiveAgent): void {
   }
   const argv = agentArgv({
     model: held.model,
+    effort: held.effort,
     resume: held.claudeSessionId,
     addDirs: [dir],
     orchestratorBranch: held.opts.orchestratorBranch,
@@ -588,6 +592,12 @@ function waitForExit(child: Child, ms: number): Promise<void> {
 /** Restart the process on a new model, resuming the conversation. */
 async function restartWithModel(held: LiveAgent, model: string): Promise<void> {
   held.model = model
+  await restartProcess(held)
+  emit(held, { t: 'session', claudeSessionId: held.claudeSessionId ?? '', model })
+}
+
+/** Kill and respawn the main process with the held model and effort, resuming the conversation. */
+async function restartProcess(held: LiveAgent): Promise<void> {
   const old = held.child
   held.child = null
   if (old) {
@@ -595,7 +605,6 @@ async function restartWithModel(held: LiveAgent, model: string): Promise<void> {
     await waitForExit(old, RESTART_EXIT_WAIT_MS)
   }
   spawnMain(held)
-  emit(held, { t: 'session', claudeSessionId: held.claudeSessionId ?? '', model })
 }
 
 function interruptBySignal(held: LiveAgent): void {
@@ -680,6 +689,7 @@ export async function startVisualAgent(opts: VisualAgentStartOptions): Promise<V
     // back on the same conversation without replaying what we already hold.
     existing.opts = { ...existing.opts, ...opts, fresh: undefined, initialPrompt: null }
     if (opts.model && isValidModel(opts.model)) existing.model = opts.model
+    if (opts.effort !== undefined) existing.effort = isClaudeEffort(opts.effort) ? opts.effort : null
     prepWorktree(existing.opts)
     spawnMain(existing)
     return snapshotOf(existing)
@@ -690,6 +700,7 @@ export async function startVisualAgent(opts: VisualAgentStartOptions): Promise<V
     agentId: opts.agentId,
     opts,
     model: resolveModel(opts.model ?? DEFAULT_VISUAL_AGENT_MODEL),
+    effort: isClaudeEffort(opts.effort) ? opts.effort : null,
     claudeSessionId: resumeId,
     state: 'starting',
     events: [],
@@ -846,6 +857,25 @@ export async function setVisualAgentModel(agentId: string, model: string): Promi
     held.pendingControl.delete(requestId)
     await restartWithModel(held, model)
   }
+}
+
+/**
+ * Change the model effort. The CLI takes `--effort` at launch (and its live
+ * settings path has no "max" or "account default"), so a running process is
+ * restarted on the new effort, resuming the same conversation. The composer
+ * only offers this between turns.
+ */
+export async function setVisualAgentEffort(agentId: string, effort: ClaudeEffort | null): Promise<void> {
+  const held = requireAgent(agentId)
+  if (effort !== null && !isClaudeEffort(effort)) throw new Error(`Invalid effort level: ${String(effort)}`)
+  if (effort === held.effort) return
+  const alive = isAlive(held.child)
+  if (alive && (held.state === 'running' || held.state === 'needs-input')) {
+    throw new Error('The effort can be changed between turns')
+  }
+  held.effort = effort
+  emit(held, { t: 'effort', effort })
+  if (alive) await restartProcess(held)
 }
 
 export function forkVisualAgent(agentId: string, question: string): { forkId: string } {

@@ -389,6 +389,14 @@ describe('launch argv', () => {
     expect(agentArgv({ model: 'claude-opus-5-5', resume: 'abc' })).toContain('--chrome')
   })
 
+  it('passes --effort only for a known level', () => {
+    const argv = agentArgv({ model: 'claude-opus-5-5', effort: 'xhigh' })
+    expect(argv[argv.indexOf('--effort') + 1]).toBe('xhigh')
+    expect(agentArgv({ model: 'claude-opus-5-5' })).not.toContain('--effort')
+    expect(agentArgv({ model: 'claude-opus-5-5', effort: null })).not.toContain('--effort')
+    expect(agentArgv({ model: 'claude-opus-5-5', effort: 'turbo' as any })).not.toContain('--effort')
+  })
+
   it('leaves Chrome off a /btw fork, which has no tools', () => {
     expect(forkArgv({ parentSessionId: 'p', forkSessionId: 'f', model: 'claude-opus-5-5' })).not.toContain('--chrome')
   })
