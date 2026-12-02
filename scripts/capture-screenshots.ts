@@ -225,6 +225,12 @@ const targets: ScreenshotTarget[] = [
     viewport: { width: 900, height: 1040 },
   },
   {
+    name: 'new-session-cloud-options',
+    storyId: 'sessions-createsessiondialog--cloud-options-open',
+    delay: 1000,
+    viewport: { width: 900, height: 1240 },
+  },
+  {
     name: 'creating-session-card',
     storyId: 'sessions-creatingsessioncard--creating-branch',
     delay: 500,

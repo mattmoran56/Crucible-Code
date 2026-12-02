@@ -78,6 +78,14 @@ const FORBIDDEN = ['--dangerously-skip-permissions', '--permission-mode', 'accep
 const assertNoPermissionFlags = (argv: string[]) => {
   for (const flag of FORBIDDEN) expect(argv).not.toContain(flag)
 }
+/** A new cloud session may only ever be started in auto mode — never bypass / acceptEdits. */
+const assertOnlyAutoMode = (argv: string[]) => {
+  for (const flag of ['--dangerously-skip-permissions', 'acceptEdits', 'bypassPermissions', 'dontAsk']) {
+    expect(argv).not.toContain(flag)
+  }
+  const i = argv.indexOf('--permission-mode')
+  if (i !== -1) expect(argv[i + 1]).toBe('auto')
+}
 
 beforeEach(() => {
   h.state.spawnCalls = []
@@ -88,19 +96,34 @@ beforeEach(() => {
 })
 
 describe('argv builders', () => {
-  it('start: claude --cloud <task> — interactive, never -p, no permission flags', () => {
+  it('start: claude --cloud <task> — interactive, never -p, in auto mode by default', () => {
     const argv = cloudStartArgv('  fix the login bug  ')
-    expect(argv).toEqual(['--cloud', 'fix the login bug'])
+    expect(argv).toEqual(['--cloud', 'fix the login bug', '--permission-mode', 'auto'])
     expect(argv).not.toContain('-p')
     expect(argv).not.toContain('--print')
     expect(argv).not.toContain('--output-format')
+    assertOnlyAutoMode(argv)
+  })
+
+  it('start: auto mode off passes no permission flag (inherits the account default)', () => {
+    const argv = cloudStartArgv('go', undefined, { autoMode: false })
+    expect(argv).toEqual(['--cloud', 'go'])
     assertNoPermissionFlags(argv)
+  })
+
+  it('start: --effort <level> when an effort is picked; rejects unknown levels', () => {
+    expect(cloudStartArgv('go', 'session/feat', { effort: 'xhigh' })).toEqual([
+      '--cloud', 'go', '--on-branch', 'session/feat', '--permission-mode', 'auto', '--effort', 'xhigh',
+    ])
+    expect(cloudStartArgv('go', undefined, { autoMode: false, effort: 'low' })).toEqual(['--cloud', 'go', '--effort', 'low'])
+    expect(() => cloudStartArgv('go', undefined, { effort: 'turbo' as any })).toThrow(/effort/)
+    expect(() => cloudStartArgv('go', undefined, { effort: '--dangerously-skip-permissions' as any })).toThrow(/effort/)
   })
 
   it('start: --on-branch <branch> when a branch is given', () => {
     const argv = cloudStartArgv('go', 'session/feat')
-    expect(argv).toEqual(['--cloud', 'go', '--on-branch', 'session/feat'])
-    assertNoPermissionFlags(argv)
+    expect(argv).toEqual(['--cloud', 'go', '--on-branch', 'session/feat', '--permission-mode', 'auto'])
+    assertOnlyAutoMode(argv)
     expect(() => cloudStartArgv('go', '--force')).toThrow(/Invalid branch name/)
     expect(() => cloudStartArgv('go', '')).toThrow(/Invalid branch name/)
     expect(() => cloudStartArgv('   ')).toThrow(/task/)
@@ -113,7 +136,7 @@ describe('argv builders', () => {
   it('start: the task is single-quoted for the PTY shell, so it is never interpreted', () => {
     const task = "it's $(rm -rf ~) `x` \"q\"\nline two; echo $HOME"
     const cmd = claudeShellCommand(cloudStartArgv(task, 'session/x'))
-    expect(cmd).toBe(`claude --cloud '${task.replace(/'/g, `'\\''`)}' --on-branch session/x`)
+    expect(cmd).toBe(`claude --cloud '${task.replace(/'/g, `'\\''`)}' --on-branch session/x --permission-mode auto`)
   })
 
   it('connector hold: the agent waits for the kickoff, with the task kept after it', () => {

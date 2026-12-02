@@ -174,6 +174,10 @@ export interface CloudSessionResult {
  */
 export type SessionMode = 'single-branch' | 'orchestrator'
 
+/** Model effort levels the Claude CLI accepts for `--effort`. */
+export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number]
+
 /** How a cloud session treats branches (see SessionMode). */
 export type CloudSessionMode = SessionMode
 
@@ -184,6 +188,14 @@ export interface CloudSessionPending {
   branch: string
   /** Missing means 'single-branch' (every pending session before orchestrator mode). */
   mode?: CloudSessionMode
+  /**
+   * Start the cloud session in auto permission mode (`--permission-mode auto`).
+   * Missing means true: cloud sessions start in auto unless turned off under
+   * New Session → Advanced → Cloud options.
+   */
+  autoMode?: boolean
+  /** Model effort for the cloud session (`--effort`). Missing: the account default. */
+  effort?: ClaudeEffort
   /** ISO time the session was saved as pending. */
   createdAt: string
 }

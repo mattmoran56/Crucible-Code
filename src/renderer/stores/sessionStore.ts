@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Session, PullRequest, WorktreeInfo, NotionTicketLink, SessionLocation, SessionMode, SessionNameSuggestion } from '../../shared/types'
+import type { Session, PullRequest, WorktreeInfo, NotionTicketLink, SessionLocation, SessionMode, ClaudeEffort, SessionNameSuggestion } from '../../shared/types'
 import { useToastStore } from './toastStore'
 import {
   defaultSessionBranch,
@@ -221,6 +221,10 @@ export interface CreateSessionOptions {
    * `mode` and its agents get the orchestrator system prompt.
    */
   mode?: SessionMode
+  /** Cloud only: start in auto permission mode. Default true. */
+  cloudAutoMode?: boolean
+  /** Cloud only: model effort (`--effort`). Omitted: the account default. */
+  cloudEffort?: ClaudeEffort
 }
 
 async function restoreDetachedWorktree(info: DetachedWorktreeInfo | null) {
@@ -476,6 +480,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         task: startupCommand!.trim(),
         branch: worktreeInfo.branch,
         ...(options?.mode === 'orchestrator' ? { mode: 'orchestrator' as const } : {}),
+        ...(options?.cloudAutoMode === false ? { autoMode: false } : {}),
+        ...(options?.cloudEffort ? { effort: options.cloudEffort } : {}),
         createdAt: new Date().toISOString(),
       }
     } else if (options?.mode === 'orchestrator') {

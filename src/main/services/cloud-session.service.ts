@@ -22,9 +22,12 @@
  *   clean tree. (`--teleport` is accepted with `-p` too, but there it fails
  *   hard on prompts and writes no transcript until the first new turn.)
  *
- * PERMISSIONS (CLAUDE.md, non-negotiable): never `--dangerously-skip-permissions`
- * and never any `--permission-mode`. Every argv spreads
+ * PERMISSIONS (CLAUDE.md, non-negotiable): never `--dangerously-skip-permissions`,
+ * never `acceptEdits` / `bypassPermissions`. Every argv spreads
  * `AUTO_PERMISSION_MODE_ARGS` (empty) so the CLI inherits the user's default.
+ * The one exception is the create argv: a NEW cloud session does not inherit
+ * the local default, so it is started with `CLOUD_AUTO_PERMISSION_MODE_ARGS`
+ * (`--permission-mode auto`) unless the user turned auto mode off for it.
  *
  * Headless processes are spawned from an argv array. PTY commands go through
  * `sh -lc`, so every argv element is POSIX single-quoted (`shellQuote`) — the
@@ -36,7 +39,7 @@ import { execFile, spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { CloudSessionResult } from '../../shared/types'
+import { CLAUDE_EFFORTS, type ClaudeEffort, type CloudSessionResult } from '../../shared/types'
 import { validateBranchName } from '../../shared/branch-name'
 import { AUTO_PERMISSION_MODE_ARGS, shellQuote } from './terminal.service'
 import { scrubInheritedClaudeSession } from './claude-env'
@@ -72,15 +75,40 @@ const assertBranch = (branch: string): void => {
 }
 
 /**
- * Interactive create: `claude --cloud <task> [--on-branch <branch>]`. The task
- * is `--cloud`'s value (a positional prompt is refused alongside it).
- * `--on-branch` pins the cloud session to that branch (checkout + push).
+ * Permission args for a NEW cloud session. Cloud sessions start in auto mode
+ * by default. Only ever `auto` — never `acceptEdits`, `bypassPermissions` or
+ * `--dangerously-skip-permissions` (CLAUDE.md).
  */
-export const cloudStartArgv = (prompt: string, branch?: string): string[] => {
+export const CLOUD_AUTO_PERMISSION_MODE_ARGS: readonly string[] = ['--permission-mode', 'auto']
+
+export const isClaudeEffort = (value: unknown): value is ClaudeEffort =>
+  typeof value === 'string' && (CLAUDE_EFFORTS as readonly string[]).includes(value)
+
+export interface CloudStartOptions {
+  /** `--permission-mode auto`. Default true; false inherits the account default. */
+  autoMode?: boolean
+  /** `--effort <level>`. Omitted: the account default. */
+  effort?: ClaudeEffort
+}
+
+/**
+ * Interactive create: `claude --cloud <task> [--on-branch <branch>]
+ * [--permission-mode auto] [--effort <level>]`. The task is `--cloud`'s value
+ * (a positional prompt is refused alongside it). `--on-branch` pins the cloud
+ * session to that branch (checkout + push).
+ */
+export const cloudStartArgv = (prompt: string, branch?: string, opts: CloudStartOptions = {}): string[] => {
   if (branch !== undefined) assertBranch(branch)
   const task = promptArg(prompt)
   if (!task.trim()) throw new Error('A cloud session needs a task description to start')
-  return ['--cloud', task, ...(branch ? ['--on-branch', branch] : []), ...AUTO_PERMISSION_MODE_ARGS]
+  if (opts.effort !== undefined && !isClaudeEffort(opts.effort)) throw new Error(`Invalid effort level "${opts.effort}"`)
+  return [
+    '--cloud',
+    task,
+    ...(branch ? ['--on-branch', branch] : []),
+    ...(opts.autoMode === false ? AUTO_PERMISSION_MODE_ARGS : CLOUD_AUTO_PERMISSION_MODE_ARGS),
+    ...(opts.effort ? ['--effort', opts.effort] : []),
+  ]
 }
 
 /** Prepend an instruction telling the cloud agent to work on, and push to, exactly `branch`. */
