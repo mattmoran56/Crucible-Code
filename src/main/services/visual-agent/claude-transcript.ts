@@ -49,6 +49,8 @@ export function claudeRowToEntry(row: unknown): TranscriptEntry | null {
       ...(raw.isMeta === true ? { isMeta: true } : {}),
       // A compaction summary is written by Claude Code, not the person.
       ...(raw.isSynthetic === true || raw.isCompactSummary === true ? { isSynthetic: true } : {}),
+      // An Agent call's structured result (model, totals); stream-json names it tool_use_result.
+      ...(obj(raw.toolUseResult) ? { tool_use_result: raw.toolUseResult } : {}),
     }
     // What the person typed went out on stdin in a live run; tool results came in.
     const dir = type === 'user' && !hasToolResult(message.content) ? 'out' : 'in'

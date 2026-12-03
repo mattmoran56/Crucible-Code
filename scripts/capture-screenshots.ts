@@ -472,6 +472,25 @@ const targets: ScreenshotTarget[] = [
     delay: 1500,
   },
   {
+    name: 'visual-agent-subagent-tray',
+    storyId: 'visual-agent-visualagentpanel--subagent-metadata-tray',
+    viewport: { width: 900, height: 560 },
+    delay: 1500,
+  },
+  {
+    name: 'visual-agent-subagent-details',
+    storyId: 'visual-agent-visualagentpanel--subagent-metadata-sheet',
+    viewport: { width: 1000, height: 900 },
+    delay: 1500,
+    clickSelector: 'button[aria-controls^="subagent-details-"]',
+  },
+  {
+    name: 'visual-agent-subagent-deep',
+    storyId: 'visual-agent-visualagentpanel--subagent-metadata-deep',
+    viewport: { width: 1000, height: 700 },
+    delay: 1500,
+  },
+  {
     name: 'dictation-settings',
     storyId: 'app-full-layout--button-settings',
     delay: 2000,

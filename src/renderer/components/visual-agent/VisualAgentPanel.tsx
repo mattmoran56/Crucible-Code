@@ -227,6 +227,10 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
   const asides = useMemo(() => snap.forks.map(asideOf), [snap.forks])
   const commands = useMemo(() => sessionCommands(snap.commands), [snap.commands])
   const models = useMemo(() => modelsOf({ models: snap.models }), [snap.models])
+  const subagentLabels = useMemo(
+    () => ({ models: new Map(models.map((m) => [m.id, m.label])), sessionEffort: snap.effort ?? null }),
+    [models, snap.effort],
+  )
   const pendingAsks = useMemo(() => {
     const ids = new Set<string>()
     for (const e of snap.events) if (e.kind === 'ask' && isAskPending(snap, e.id)) ids.add(e.id)
@@ -473,6 +477,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           onPath={(next) => setUi({ subagentPath: next })}
           onMessage={messageSubagent}
           canMessage={!ended && snap.state !== 'starting'}
+          labels={subagentLabels}
           onClose={() => {
             const top = ui.subagentPath[0]
             setUi({ subagentPath: [] })
@@ -489,6 +494,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
         openId={ui.subagentPath[0] ?? null}
         onOpen={(id) => setUi({ subagentPath: ui.subagentPath[0] === id ? [] : [id] })}
         register={register}
+        labels={subagentLabels}
       />
 
       <div className="relative shrink-0 border-t border-border">

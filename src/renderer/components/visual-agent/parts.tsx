@@ -11,7 +11,10 @@ import { Markdown } from './Markdown'
 import { ToolCard, ToolGroup } from './ToolCard'
 import {
   costOf,
+  effortName,
+  modelName,
   oneLine,
+  subagentModel,
   piecesOf,
   spanOf,
   tokensOf,
@@ -153,6 +156,17 @@ export function NoteMark({ event }: { event: EventOf<'note'> }) {
 }
 
 /** Where a sub-agent was started. Clicking moves focus to its pill in the tray. */
+/** A sub-agent's model and effort, when the call set them or the CLI reported them. */
+function SubagentTag({ thread }: { thread: Thread }) {
+  const model = subagentModel(thread.info)
+  const tag = [model ? modelName(model) : null, thread.info.effort ? effortName(thread.info.effort) : null]
+    .filter(Boolean)
+    .join(' · ')
+  return tag ? (
+    <span className="shrink-0 rounded bg-bg-secondary px-1! font-mono text-[10px] text-text-muted">{tag}</span>
+  ) : null
+}
+
 export function SubagentRef({ thread, onFocusChip }: { thread: Thread; onFocusChip: () => void }) {
   return (
     <button
@@ -164,6 +178,7 @@ export function SubagentRef({ thread, onFocusChip }: { thread: Thread; onFocusCh
       <Sparkle size={11} className="shrink-0 text-accent" />
       <span className="shrink-0 font-mono text-[11px] text-text">{thread.tool || 'subagent'}</span>
       {thread.brief ? <span className="min-w-0 truncate">{thread.brief}</span> : null}
+      <SubagentTag thread={thread} />
       <StatusDot status={thread.status} />
       <span className="shrink-0">{THREAD_STATUS[thread.status].word}</span>
     </button>

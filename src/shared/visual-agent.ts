@@ -71,7 +71,43 @@ export type VisualAgentEvent = EventBase & (
    * tool result ("Async agent launched") arrives at once.
    */
   | { kind: 'task'; toolUseId: string; taskId: string; status: VisualAgentTaskStatus }
+  /**
+   * What Claude Code reports about a sub-agent, keyed by the tool call that
+   * started it: the model it runs on, its type, spawn depth, running totals.
+   * Each one is a patch; later fields win.
+   */
+  | { kind: 'agent-info'; toolUseId: string; info: VisualAgentSubagentInfo }
 )
+
+/**
+ * Facts about one sub-agent, from `system/task_*` lines, the Agent tool's
+ * `tool_use_result`, and the sub-agent's own assistant messages. Every field
+ * is optional: a patch carries only what that line said.
+ */
+export interface VisualAgentSubagentInfo {
+  /** The model it actually runs on (a full id: `resolvedModel` / `message.model`). */
+  model?: string
+  /** Its agent type (`subagent_type`): `Explore`, `general-purpose`, a custom agent… */
+  agentType?: string
+  /** The CLI's task id for it (also SendMessage's `to`). */
+  taskId?: string
+  /** Runs in the background (`is_backgrounded`). */
+  background?: boolean
+  /** How deep it was spawned: 1 for a sub-agent of the main agent. */
+  depth?: number
+  /** Running totals the CLI reports (`task_progress`, `task_notification`, the final result). */
+  totalTokens?: number
+  toolUses?: number
+  durationMs?: number
+  /** The last tool it called. */
+  lastTool?: string
+  /** Token breakdown of its final result. */
+  usage?: VisualAgentUsage
+  /** The CLI's summary of its outcome (`task_notification`). */
+  summary?: string
+  /** Where the CLI writes its output. */
+  outputFile?: string
+}
 
 export type VisualAgentTaskStatus = 'running' | 'completed' | 'failed' | 'stopped'
 

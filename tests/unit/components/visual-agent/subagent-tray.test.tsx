@@ -2,7 +2,7 @@ import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { SubagentTray } from '../../../../src/renderer/components/visual-agent/SubagentTray'
-import type { Thread } from '../../../../src/renderer/components/visual-agent/transcript'
+import { emptyInfo, type Thread } from '../../../../src/renderer/components/visual-agent/transcript'
 
 const thread = (id: string, brief: string, status: Thread['status']): Thread => ({
   id,
@@ -13,6 +13,7 @@ const thread = (id: string, brief: string, status: Thread['status']): Thread => 
   status,
   steps: 1,
   agentId: null,
+  info: emptyInfo(),
 })
 
 describe('<SubagentTray>', () => {

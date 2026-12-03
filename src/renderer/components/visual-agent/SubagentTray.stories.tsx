@@ -1,7 +1,7 @@
 import React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { SubagentTray } from './SubagentTray'
-import { MAIN_THREAD, buildTranscript, type Thread } from './transcript'
+import { MAIN_THREAD, buildTranscript, emptyInfo, type Thread } from './transcript'
 import type { VisualAgentEvent } from '../../../shared/visual-agent'
 
 const thread = (id: string, brief: string, status: Thread['status'], steps: number): Thread => ({
@@ -13,6 +13,7 @@ const thread = (id: string, brief: string, status: Thread['status'], steps: numb
   status,
   steps,
   agentId: null,
+  info: emptyInfo(),
 })
 
 // In start order, oldest first — the tray shows them newest first.

@@ -10,7 +10,11 @@ import {
   DEMO_CWD,
   backgroundSubagentSnapshot,
   NESTED_TASK_ID,
+  META_DEEP_ID,
+  META_LEAD_ID,
+  META_SCOUT_ID,
   conversationSnapshot,
+  subagentMetadataSnapshot,
   demoSnapshot,
   emptySnapshotFixture,
   runningFork,
@@ -204,5 +208,26 @@ export const WithAttachments: Story = {
       ],
     },
     ui: { draft: 'Here is the console output too', attachments: ATTACHMENTS },
+  },
+}
+
+/** Pills show the model and effort each sub-agent was given or reported. */
+export const SubagentMetadataTray: Story = {
+  args: { snapshot: subagentMetadataSnapshot('va-meta-tray', Date.now() - 2000) },
+}
+
+/** A sub-agent's sheet: its model, effort, type, depth and totals at the top; Details opens the rest and the tree beneath it. */
+export const SubagentMetadataSheet: Story = {
+  args: {
+    snapshot: subagentMetadataSnapshot('va-meta-sheet', Date.now() - 2000),
+    ui: { subagentPath: [META_LEAD_ID] },
+  },
+}
+
+/** Three levels down: a sub-agent of a sub-agent of a sub-agent. */
+export const SubagentMetadataDeep: Story = {
+  args: {
+    snapshot: subagentMetadataSnapshot('va-meta-deep', Date.now() - 2000),
+    ui: { subagentPath: [META_LEAD_ID, META_SCOUT_ID, META_DEEP_ID] },
   },
 }

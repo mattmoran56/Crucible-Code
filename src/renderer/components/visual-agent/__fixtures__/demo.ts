@@ -464,3 +464,121 @@ export const backgroundSubagentSnapshot = (agentId: string): VisualAgentSnapshot
     ev(7, { kind: 'tool', id: 'toolu_fx_bg_read', name: 'Read', input: { file_path: `${DEMO_CWD}/src/components/ContactForm.tsx` }, spawnsThread: false }, BACKGROUND_TASK_ID),
   ],
 })
+
+export const META_LEAD_ID = 'toolu_fx_meta_lead'
+export const META_SCOUT_ID = 'toolu_fx_meta_scout'
+export const META_DEEP_ID = 'toolu_fx_meta_deep'
+export const META_DOCS_ID = 'toolu_fx_meta_docs'
+
+/**
+ * Sub-agents three deep, each with what Claude Code reported about it: the
+ * model it runs on, the effort it was given, its type, whether it runs in the
+ * background, and its running totals.
+ */
+export const subagentMetadataSnapshot = (agentId: string, endsAt?: number): VisualAgentSnapshot =>
+  shiftedTo(endsAt, {
+  ...emptySnapshotFixture(agentId),
+  claudeSessionId: DEMO_CLAUDE_SESSION_ID,
+  state: 'running',
+  effort: 'high',
+  turnStartedAt: at(0),
+  events: [
+    ev(0, { kind: 'text', role: 'user', text: 'Audit the checkout flow for Safari pointer bugs, and update the docs while you are at it.' }),
+    ev(1, {
+      kind: 'tool',
+      id: META_LEAD_ID,
+      name: 'Agent',
+      input: {
+        description: 'Audit checkout flow',
+        subagent_type: 'general-purpose',
+        model: 'sonnet',
+        effort: 'medium',
+        prompt: 'Audit every component in src/checkout for pointer-only handlers. Split the work across helpers if it is large, and report each file that needs a fix.',
+      },
+      spawnsThread: true,
+    }),
+    ev(1, { kind: 'task', toolUseId: META_LEAD_ID, taskId: 'a1f0c9e2b7d34a58', status: 'running' }),
+    ev(1, { kind: 'agent-info', toolUseId: META_LEAD_ID, info: { agentType: 'general-purpose', background: false, depth: 1 } }),
+    ev(2, { kind: 'agent-info', toolUseId: META_LEAD_ID, info: { model: 'claude-sonnet-5-5' } }, META_LEAD_ID),
+    ev(2, { kind: 'text', role: 'assistant', text: 'Two areas: the payment form and the address step. One helper each.' }, META_LEAD_ID),
+    ev(3, {
+      kind: 'tool',
+      id: META_SCOUT_ID,
+      name: 'Agent',
+      input: { description: 'Scan payment form', subagent_type: 'Explore', model: 'haiku', effort: 'low', prompt: 'List pointer handlers in src/checkout/payment.' },
+      spawnsThread: true,
+    }, META_LEAD_ID),
+    ev(3, { kind: 'task', toolUseId: META_SCOUT_ID, taskId: 'a3c5e7091b2d4f68', status: 'running' }),
+    ev(3, { kind: 'agent-info', toolUseId: META_SCOUT_ID, info: { agentType: 'Explore', background: false, depth: 2 } }),
+    ev(4, { kind: 'agent-info', toolUseId: META_SCOUT_ID, info: { model: 'claude-haiku-5-5' } }, META_SCOUT_ID),
+    ev(4, {
+      kind: 'tool',
+      id: META_DEEP_ID,
+      name: 'Agent',
+      input: { description: 'Read card widget', subagent_type: 'Explore', prompt: 'Read CardInput.tsx and report its event handlers.' },
+      spawnsThread: true,
+    }, META_SCOUT_ID),
+    ev(4, { kind: 'task', toolUseId: META_DEEP_ID, taskId: 'a5d7f9113c4e6a80', status: 'running' }),
+    ev(4, { kind: 'agent-info', toolUseId: META_DEEP_ID, info: { agentType: 'Explore', background: false, depth: 3 } }),
+    ev(5, { kind: 'agent-info', toolUseId: META_DEEP_ID, info: { model: 'claude-haiku-5-5' } }, META_DEEP_ID),
+    ev(5, { kind: 'tool', id: 'toolu_fx_meta_read', name: 'Read', input: { file_path: `${DEMO_CWD}/src/checkout/payment/CardInput.tsx` }, spawnsThread: false }, META_DEEP_ID),
+    ev(6, { kind: 'tool-result', id: 'toolu_fx_meta_read', ok: true, text: 'export function CardInput() { … onPointerUp={submit} … }' }, META_DEEP_ID),
+    ev(6, { kind: 'agent-info', toolUseId: META_DEEP_ID, info: { totalTokens: 8_420, toolUses: 1, durationMs: 2_300, lastTool: 'Read' } }),
+    ev(7, { kind: 'text', role: 'assistant', text: '`CardInput` submits on `onPointerUp`.' }, META_DEEP_ID),
+    ev(7, {
+      kind: 'agent-info',
+      toolUseId: META_DEEP_ID,
+      info: {
+        totalTokens: 9_180, toolUses: 1, durationMs: 2_900, summary: 'CardInput submits on onPointerUp.',
+        usage: { input: 12, output: 168, cacheRead: 7_400, cacheWrite: 1_600 },
+      },
+    }),
+    ev(7, { kind: 'task', toolUseId: META_DEEP_ID, taskId: 'a5d7f9113c4e6a80', status: 'completed' }),
+    ev(7, { kind: 'tool-result', id: META_DEEP_ID, ok: true, text: 'CardInput submits on onPointerUp.' }, META_SCOUT_ID),
+    ev(8, { kind: 'agent-info', toolUseId: META_SCOUT_ID, info: { totalTokens: 21_640, toolUses: 3, durationMs: 6_100, lastTool: 'Agent' } }),
+    ev(9, {
+      kind: 'tool',
+      id: META_DOCS_ID,
+      name: 'Agent',
+      input: {
+        description: 'Update checkout docs',
+        subagent_type: 'general-purpose',
+        model: 'claude-opus-5-5',
+        effort: 'high',
+        run_in_background: true,
+        isolation: 'worktree',
+        prompt: 'Update docs/checkout.md to describe the submit-on-click rule.',
+      },
+      spawnsThread: true,
+    }),
+    ev(9, { kind: 'task', toolUseId: META_DOCS_ID, taskId: 'a7b2d4e6f8091a2b', status: 'running' }),
+    ev(9, { kind: 'agent-info', toolUseId: META_DOCS_ID, info: { agentType: 'general-purpose', background: true, depth: 1 } }),
+    ev(9, {
+      kind: 'tool-result',
+      id: META_DOCS_ID,
+      ok: true,
+      text: 'Async agent launched successfully.\nagentId: a7b2d4e6f8091a2b (internal ID)\nThe agent is working in the background.',
+    }),
+    ev(9, {
+      kind: 'agent-info',
+      toolUseId: META_DOCS_ID,
+      info: { model: 'claude-opus-5-5', taskId: 'a7b2d4e6f8091a2b', outputFile: '/tmp/claude/tasks/a7b2d4e6f8091a2b.output' },
+    }),
+    ev(10, { kind: 'text', role: 'assistant', text: 'Reading the current checkout docs.' }, META_DOCS_ID),
+    ev(11, { kind: 'agent-info', toolUseId: META_DOCS_ID, info: { totalTokens: 14_200, toolUses: 2, durationMs: 4_800, lastTool: 'Read' } }),
+    ev(12, { kind: 'agent-info', toolUseId: META_LEAD_ID, info: { totalTokens: 48_900, toolUses: 6, durationMs: 11_400, lastTool: 'Agent' } }),
+  ],
+})
+
+/** A snapshot with its clock moved so its last event happens at `endsAt` (unchanged when absent). */
+function shiftedTo(endsAt: number | undefined, snap: VisualAgentSnapshot): VisualAgentSnapshot {
+  if (endsAt === undefined || !snap.events.length) return snap
+  const last = Math.max(...snap.events.map((e) => Date.parse(e.at)))
+  const by = endsAt - last
+  const move = (iso: string): string => new Date(Date.parse(iso) + by).toISOString()
+  return {
+    ...snap,
+    turnStartedAt: snap.turnStartedAt ? move(snap.turnStartedAt) : null,
+    events: snap.events.map((e) => ({ ...e, at: move(e.at) })),
+  }
+}
