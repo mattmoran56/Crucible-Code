@@ -38,6 +38,13 @@ describe('suggestSessionName', () => {
     expect(run).toHaveBeenCalledTimes(1)
   })
 
+  it('gives a slash command and its arguments separately', () => {
+    const prompt = buildNamerPrompt('/human-workflow add dark mode\nto settings')
+    expect(prompt).toContain('<command>/human-workflow</command>')
+    expect(prompt).toContain('<arguments>\nadd dark mode\nto settings\n</arguments>')
+    expect(buildNamerPrompt('add dark mode')).toContain('<message>\nadd dark mode\n</message>')
+  })
+
   it('sends only the start of a very long message', () => {
     expect(buildNamerPrompt('x'.repeat(10_000)).length).toBeLessThan(2200)
   })

@@ -1154,10 +1154,22 @@ describe('sessionStore.nameFromFirstMessage', () => {
     expect(sessionApi.suggestName).not.toHaveBeenCalled()
   })
 
-  it('waits past slash commands for a real message', async () => {
-    await useSessionStore.getState().nameFromFirstMessage('r1', '/model haiku')
+  it.each(['/init', '/clear', '  /init  ', '/model haiku'])('waits past %j for a real message, which then names it', async (command) => {
+    await useSessionStore.getState().nameFromFirstMessage('r1', command)
     expect(sessionApi.suggestName).not.toHaveBeenCalled()
-    expect(r1().namePending).toBe(true)
+    expect(r1()).toMatchObject({ name: 'agent-1', namePending: true })
+
+    sessionApi.suggestName.mockResolvedValue({ name: 'Add dark mode', branch: null })
+    await useSessionStore.getState().nameFromFirstMessage('r1', 'add dark mode')
+    expect(r1().name).toBe('Add dark mode')
+    expect(r1()).not.toHaveProperty('namePending')
+  })
+
+  it('names from a slash command with arguments, sending the command too', async () => {
+    sessionApi.suggestName.mockResolvedValue({ name: 'Babysit pr 178', branch: null })
+    await useSessionStore.getState().nameFromFirstMessage('r1', '/babysit-pr 178')
+    expect(sessionApi.suggestName).toHaveBeenCalledWith('/babysit-pr 178', '/cfg/work')
+    expect(r1().name).toBe('Babysit pr 178')
   })
 
   it('makes the name unique against other sessions', async () => {
@@ -1221,6 +1233,28 @@ describe('sessionStore — naming a worktree session from its first prompt', () 
     await vi.waitFor(() => expect(only().name).toBe('Add dark mode'))
     expect(only().branchName).toBe('feat/dark-mode')
     expect(useSessionStore.getState().pendingStartup?.command).toBe('add a dark mode toggle')
+  })
+
+  it('names from a startup slash command with arguments before the worktree exists', async () => {
+    sessionApi.suggestName.mockResolvedValue({ name: 'Add dark mode', branch: 'feat/dark-mode' })
+    const command = '/human-workflow add dark mode to settings'
+    await useSessionStore.getState().createSession('p1', '/repo', '', undefined, command, undefined, { autoBranch: true })
+    expect(sessionApi.suggestName).toHaveBeenCalledTimes(1)
+    expect(sessionApi.suggestName).toHaveBeenCalledWith(command, '/cfg/work')
+    expect(worktreeApi.create).toHaveBeenCalledWith('/repo', 'Add dark mode', undefined, 'feat/dark-mode')
+    expect(useSessionStore.getState().pendingStartup?.command).toBe(command)
+  })
+
+  it('keeps its placeholders after a bare startup slash command, then renames both from the next message', async () => {
+    await useSessionStore.getState().createSession('p1', '/repo', '', undefined, '/init', undefined, { autoBranch: true })
+    expect(sessionApi.suggestName).not.toHaveBeenCalled()
+    const placeholder = only()
+    expect(placeholder).toMatchObject({ namePending: true, branchPending: true })
+
+    sessionApi.suggestName.mockResolvedValue({ name: 'Fix login', branch: 'fix/login' })
+    await useSessionStore.getState().nameFromFirstMessage(placeholder.id, 'fix the login')
+    expect(worktreeApi.renameBranch).toHaveBeenCalledWith('/repo', '/wt/x', placeholder.branchName, 'fix/login', { placeholder: true })
+    expect(only()).toMatchObject({ name: 'Fix login', branchName: 'fix/login' })
   })
 
   it('creates the worktree on the named branch before the agent starts, never renaming it later', async () => {

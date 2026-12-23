@@ -12,6 +12,7 @@ import {
   DEMO_TASK_TOOL_ID,
   demoVisualAgentSnapshot,
 } from '../../../../src/renderer/components/visual-agent/__fixtures__/demo'
+import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { parseSubagentRelay } from '../../../../src/shared/visual-agent'
 
 const api = {
@@ -110,6 +111,24 @@ describe('<VisualAgentPanel>', () => {
     expect(id).toBe('p1')
     expect(parseSubagentRelay(text)).toEqual({ toolUseId: BACKGROUND_TASK_ID, agentId: 'a630f81b1da91f49f', text: 'Also check NewsletterForm' })
     expect(box).toHaveValue('')
+  })
+
+  it('offers every sent message for naming, so one after a bare slash command still names the session', () => {
+    const nameFromFirstMessage = vi.fn(async () => {})
+    const original = useSessionStore.getState().nameFromFirstMessage
+    useSessionStore.setState({ nameFromFirstMessage })
+    try {
+      useVisualAgentStore.getState().seed({ ...demoVisualAgentSnapshot('p1'), state: 'idle', turnStartedAt: null })
+      render(<VisualAgentPanel agentId="p1" startOptions={{ agentId: 'p1', sessionId: 's', cwd: DEMO_CWD }} visible />)
+      const box = screen.getByPlaceholderText(/Message Claude/)
+      for (const text of ['/init ', 'add dark mode']) {
+        fireEvent.change(box, { target: { value: text } })
+        fireEvent.keyDown(box, { key: 'Enter' })
+      }
+      expect(nameFromFirstMessage.mock.calls).toEqual([['s', '/init '], ['s', 'add dark mode']])
+    } finally {
+      useSessionStore.setState({ nameFromFirstMessage: original })
+    }
   })
 
   it('reopens an aside from its marker in a panel beside the conversation, and closes it with Esc', () => {

@@ -178,6 +178,7 @@ export async function fireQueuedMessage(item: QueuedMessage): Promise<void> {
         message: item.message,
         configDir: projectConfigDir(project, useProjectStore.getState().claudeAccounts),
       })
+      void useSessionStore.getState().nameFromFirstMessage(session.id, item.message)
     } else {
       // Sent to the Agent tab's visual agent: as its next turn if it is running,
       // else it starts (resuming the saved conversation) with the message.
