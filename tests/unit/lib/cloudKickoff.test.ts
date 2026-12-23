@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_KICKOFF_MESSAGE } from '../../../src/shared/cloud-session'
+import { CLOUD_KICKOFF_MARKER, CLOUD_KICKOFF_MESSAGE } from '../../../src/shared/cloud-session'
 import {
+  KICKOFF_MAX_SENDS,
   KICKOFF_PAGE_TIMEOUT_MS,
   KICKOFF_RETRY_MS,
   pageSendScript,
@@ -9,10 +10,12 @@ import {
   sendFromPage,
   type KickoffDeps,
   type KickoffWebview,
+  type PageSendResult,
   _resetKickoffs,
   useCloudKickoffBootstrap,
 } from '../../../src/renderer/lib/cloudKickoff'
 import { useSessionStore } from '../../../src/renderer/stores/sessionStore'
+import { useToastStore } from '../../../src/renderer/stores/toastStore'
 import { CLOUD_WEB_IDLE_MS, MAX_CLOUD_WEB_ENTRIES, useCloudWebPoolStore } from '../../../src/renderer/stores/cloudWebPoolStore'
 
 /** A webview whose page is this jsdom document. */
@@ -78,6 +81,7 @@ describe('runKickoff', () => {
       clock,
       webview: () => null,
       sendViaCli: vi.fn(async () => ({})),
+      landed: vi.fn(async () => false),
       sleep: async (ms) => {
         clock.t += ms
       },
@@ -118,17 +122,124 @@ describe('runKickoff', () => {
     expect(d.clock.t).toBeLessThan(KICKOFF_PAGE_TIMEOUT_MS + KICKOFF_RETRY_MS + 1)
   })
 
-  it('typed but unconfirmed: no retry and no CLI (it must not arrive twice)', async () => {
-    const wv = page('not-sent', 'sent')
-    const d = deps({ webview: () => wv })
+  /** A session that shows a sent kickoff only after `lag` more looks, if it arrived at all. */
+  const inbox = (lag = 0) => {
+    const box = { arrived: 0, looks: 0, landed: async () => box.arrived > 0 && ++box.looks > lag }
+    return box
+  }
+  /** A page whose send reports `result`, and whether the message really went. */
+  const sender = (box: { arrived: number }, ...sends: Array<[PageSendResult, boolean]>): KickoffWebview => ({
+    executeJavaScript: vi.fn(async () => {
+      const [result, goes] = sends.shift() ?? ['no-composer', false]
+      if (goes) box.arrived++
+      if (result === 'error') throw new Error('page went away')
+      return result
+    }),
+  })
+
+  it.each(['not-sent', 'error'] as const)('delivered although the page said %s: done, never sent again', async (said) => {
+    const box = inbox(3)
+    const wv = sender(box, [said, true], ['sent', true])
+    const d = deps({ webview: () => wv, landed: box.landed })
+    await expect(runKickoff(d)).resolves.toBe('page')
+    expect(wv.executeJavaScript).toHaveBeenCalledTimes(1)
+    expect(d.sendViaCli).not.toHaveBeenCalled()
+    expect(box.arrived).toBe(1)
+  })
+
+  it('never arrived: sent again after a pause, and the second send works', async () => {
+    const box = inbox()
+    const wv = sender(box, ['not-sent', false], ['sent', true])
+    const d = deps({ webview: () => wv, landed: box.landed })
+    await expect(runKickoff(d)).resolves.toBe('page')
+    expect(wv.executeJavaScript).toHaveBeenCalledTimes(2)
+    expect(d.clock.t).toBeGreaterThan(0)
+    expect(box.arrived).toBe(1)
+  })
+
+  it('two page sends never arrived: the third goes through the CLI', async () => {
+    const box = inbox()
+    const wv = sender(box, ['not-sent', false], ['error', false], ['sent', true])
+    const d = deps({ webview: () => wv, landed: box.landed, sendViaCli: vi.fn(async () => void box.arrived++) })
+    await expect(runKickoff(d)).resolves.toBe('cli')
+    expect(wv.executeJavaScript).toHaveBeenCalledTimes(2)
+    expect(box.arrived).toBe(1)
+  })
+
+  it('fails once three sends never arrived', async () => {
+    const wv = sender({ arrived: 0 }, ['not-sent', false], ['not-sent', false], ['not-sent', false])
+    const d = deps({ webview: () => wv, sendViaCli: vi.fn(async () => Promise.reject(new Error('no claude'))) })
+    await expect(runKickoff(d)).resolves.toBe('failed')
+    expect(wv.executeJavaScript).toHaveBeenCalledTimes(2)
+    expect(d.sendViaCli).toHaveBeenCalledTimes(1)
+  })
+
+  it('turns up during the pause before a resend: not sent again', async () => {
+    const box = inbox(6)
+    const wv = sender(box, ['not-sent', true], ['sent', true])
+    const d = deps({ webview: () => wv, landed: box.landed })
+    await expect(runKickoff(d)).resolves.toBe('page')
+    expect(box.arrived).toBe(1)
+  })
+
+  it('the session cannot be read: never sent again, reported as unconfirmed', async () => {
+    const wv = sender({ arrived: 0 }, ['not-sent', false], ['sent', true])
+    const landed = vi.fn(async (): Promise<boolean | null> => null)
+    landed.mockRejectedValueOnce(new Error('no handler'))
+    const d = deps({ webview: () => wv, landed })
     await expect(runKickoff(d)).resolves.toBe('unconfirmed')
     expect(wv.executeJavaScript).toHaveBeenCalledTimes(1)
     expect(d.sendViaCli).not.toHaveBeenCalled()
   })
 
-  it('CLI failure is reported', async () => {
+  it('unreadable at first, then there: done', async () => {
+    const reads: Array<boolean | null> = [null, null, false, null, true]
+    const wv = sender({ arrived: 0 }, ['not-sent', true])
+    const d = deps({ webview: () => wv, landed: async () => reads.shift() ?? null })
+    await expect(runKickoff(d)).resolves.toBe('page')
+  })
+
+  it('already there from an earlier app run: nothing is sent', async () => {
+    const wv = page('sent')
+    const d = deps({ webview: () => wv, landed: async () => true })
+    await expect(runKickoff(d)).resolves.toBe('page')
+    expect(wv.executeJavaScript).not.toHaveBeenCalled()
+  })
+
+  it('CLI fallback that failed but delivered: done, sent once', async () => {
+    const box = inbox(2)
+    const d = deps({
+      landed: box.landed,
+      sendViaCli: vi.fn(async () => {
+        box.arrived++
+        throw new Error('Timed out')
+      }),
+    })
+    await expect(runKickoff(d)).resolves.toBe('cli')
+    expect(d.sendViaCli).toHaveBeenCalledTimes(1)
+  })
+
+  it('CLI fallback failing every time is tried three times, then reported', async () => {
     const d = deps({ sendViaCli: vi.fn(async () => Promise.reject(new Error('no claude'))) })
     await expect(runKickoff(d)).resolves.toBe('failed')
+    expect(d.sendViaCli).toHaveBeenCalledTimes(KICKOFF_MAX_SENDS)
+  })
+
+  it('cancelled while confirming: nothing more is sent', async () => {
+    let gone = false
+    const wv = sender({ arrived: 0 }, ['not-sent', false], ['sent', true])
+    const d = deps({ webview: () => wv, cancelled: () => gone })
+    const sleep = d.sleep
+    d.sleep = async (ms) => {
+      await sleep(ms)
+      gone = true
+    }
+    await expect(runKickoff(d)).resolves.toBe('cancelled')
+    expect(wv.executeJavaScript).toHaveBeenCalledTimes(1)
+  })
+
+  it('the marker the session is searched for opens the message', () => {
+    expect(CLOUD_KICKOFF_MESSAGE.startsWith(CLOUD_KICKOFF_MARKER)).toBe(true)
   })
 
   it('stops when cancelled (session gone or teleported)', async () => {
@@ -232,5 +343,42 @@ describe('useCloudKickoffBootstrap', () => {
     act(() => useSessionStore.setState({ sessions: [] } as any))
     await vi.advanceTimersByTimeAsync(KICKOFF_RETRY_MS + 10)
     expect(useCloudWebPoolStore.getState().pinned.k1).toBeUndefined()
+  })
+
+  describe('what the user is told', () => {
+    const run = async (kickoffLanded: () => Promise<boolean | null>) => {
+      const send = vi.fn(async () => Promise.reject(new Error('no claude')))
+      const patchSession = vi.fn(async () => {})
+      ;(window as any).api = { ...(window as any).api, cloudSession: { kickoffLanded, send } }
+      const addToast = vi.fn()
+      useToastStore.setState({ addToast } as any)
+      useSessionStore.setState({ patchSession } as any)
+      renderHook(() => useCloudKickoffBootstrap())
+      const executeJavaScript = vi.fn(async () => 'not-sent')
+      act(() =>
+        useCloudWebPoolStore.setState((st) => ({
+          entries: { ...st.entries, k1: { ...st.entries.k1, load: { kind: 'ready' } } },
+          webviews: { k1: { executeJavaScript } },
+        }) as any)
+      )
+      await vi.advanceTimersByTimeAsync(180_000)
+      expect(patchSession).toHaveBeenCalledTimes(1)
+      return { executeJavaScript, send, toasts: addToast.mock.calls }
+    }
+
+    it('nothing, when the message arrived despite the page', async () => {
+      let looks = 0
+      const { executeJavaScript, send, toasts } = await run(async () => ++looks > 3)
+      expect(executeJavaScript).toHaveBeenCalledTimes(1)
+      expect(send).not.toHaveBeenCalled()
+      expect(toasts).toEqual([])
+    })
+
+    it('one error, once every attempt is used up', async () => {
+      const { executeJavaScript, send, toasts } = await run(async () => false)
+      expect(executeJavaScript.mock.calls.length + send.mock.calls.length).toBe(KICKOFF_MAX_SENDS)
+      expect(toasts).toHaveLength(1)
+      expect(toasts[0]).toEqual(['error', expect.stringContaining("Couldn't start cloud session")])
+    })
   })
 })

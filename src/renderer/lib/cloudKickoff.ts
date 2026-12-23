@@ -11,6 +11,8 @@
 // page cannot send it in time (signed out, the composer not found), the
 // message goes through the CLI instead so the task still starts, and the user
 // is told the connectors attach with their first message from claude.ai.
+// Either way of sending can fail to say whether the message went; the
+// session's own events then decide between done and sending again.
 
 import { useEffect } from 'react'
 import { CLOUD_KICKOFF_MESSAGE } from '../../shared/cloud-session'
@@ -26,6 +28,17 @@ import { projectConfigDir } from './visualAgents'
 export const KICKOFF_PAGE_TIMEOUT_MS = 90_000
 /** Pause between attempts while the page loads or its composer appears. */
 export const KICKOFF_RETRY_MS = 3_000
+
+/** Most times the kickoff is sent, page and CLI together. */
+export const KICKOFF_MAX_SENDS = 3
+/** Pause before sending again, times the attempts so far. */
+export const KICKOFF_BACKOFF_MS = 2_000
+/** Pause between two looks at the session for a message that may have gone. */
+export const KICKOFF_CONFIRM_MS = 2_500
+/** Looks that must find it absent before it counts as never sent. */
+export const KICKOFF_CONFIRM_CHECKS = 6
+/** Extra looks allowed for ones where the session couldn't be read. */
+export const KICKOFF_UNREADABLE_CHECKS = 12
 
 /** What a page attempt reported (see PAGE_SEND_SCRIPT). */
 export type PageSendResult = 'sent' | 'no-composer' | 'not-typed' | 'not-sent' | 'error'
@@ -97,39 +110,81 @@ export interface KickoffDeps {
   webview: () => KickoffWebview | null
   /** Send through the CLI (`claude -p <msg> --cloud <id>`). */
   sendViaCli: (message: string) => Promise<unknown>
+  /** Whether the session's own events hold the kickoff; null when they can't be read. */
+  landed: () => Promise<boolean | null>
   sleep: (ms: number) => Promise<void>
   now: () => number
   /** Stop early (the session went away or was teleported). */
   cancelled: () => boolean
 }
 
+/**
+ * - `page` / `cli`: the session has it, sent that way
+ * - `unconfirmed`: it may have gone, but the session couldn't be read to tell
+ * - `failed`: every attempt is used up and the session does not have it
+ */
 export type KickoffOutcome = 'page' | 'cli' | 'unconfirmed' | 'failed' | 'cancelled'
 
 /**
- * Send the kickoff from the page, retrying until KICKOFF_PAGE_TIMEOUT_MS, then
- * fall back to the CLI. A page attempt that typed but could not confirm the
- * send ('not-sent') is neither retried nor followed by the CLI — it may have
- * gone, and the agent must not get the kickoff twice.
+ * Look for a message that may or may not have gone. It can take a moment to
+ * show up, so "absent" (false) is only believed at the end of the window.
+ */
+async function confirmLanded(deps: KickoffDeps): Promise<boolean | null> {
+  let last: boolean | null = null
+  let absentFor = 0
+  for (let i = 0; i < KICKOFF_CONFIRM_CHECKS + KICKOFF_UNREADABLE_CHECKS; i++) {
+    if (i > 0) await deps.sleep(KICKOFF_CONFIRM_MS)
+    if (deps.cancelled()) return last
+    last = await deps.landed().catch(() => null)
+    if (last) return true
+    if (last === false && ++absentFor >= KICKOFF_CONFIRM_CHECKS) return false
+  }
+  return null
+}
+
+/**
+ * Send the kickoff, at most KICKOFF_MAX_SENDS times, and only again once the
+ * session's own events show the last one never arrived: the agent must not
+ * get it twice. Sent from the page; through the CLI when the page can't send
+ * within `timeoutMs`, or for the last attempt when the page's never arrived.
  */
 export async function runKickoff(deps: KickoffDeps, timeoutMs = KICKOFF_PAGE_TIMEOUT_MS): Promise<KickoffOutcome> {
+  // An app run that quit after sending, before saving that it had.
+  if (await deps.landed().catch(() => null)) return 'page'
   const deadline = deps.now() + timeoutMs
-  while (deps.now() < deadline) {
+  let sends = 0
+  while (sends < KICKOFF_MAX_SENDS) {
     if (deps.cancelled()) return 'cancelled'
-    const webview = deps.webview()
-    if (webview) {
-      const result = await sendFromPage(webview, CLOUD_KICKOFF_MESSAGE)
+    const via = deps.now() < deadline && sends < KICKOFF_MAX_SENDS - 1 ? 'page' : 'cli'
+    if (via === 'page') {
+      const webview = deps.webview()
+      const result = webview ? await sendFromPage(webview, CLOUD_KICKOFF_MESSAGE) : 'no-composer'
       if (result === 'sent') return 'page'
-      if (result === 'not-sent') return 'unconfirmed'
+      if (result === 'no-composer' || result === 'not-typed') {
+        // Nothing left the page: not an attempt, just not ready yet.
+        await deps.sleep(KICKOFF_RETRY_MS)
+        continue
+      }
+    } else {
+      try {
+        await deps.sendViaCli(CLOUD_KICKOFF_MESSAGE)
+        return 'cli'
+      } catch {
+        // May have been delivered all the same (a timeout, unreadable output).
+      }
     }
-    await deps.sleep(KICKOFF_RETRY_MS)
+    sends++
+    const landed = await confirmLanded(deps)
+    if (landed) return via
+    if (deps.cancelled()) return 'cancelled'
+    if (landed === null) return 'unconfirmed'
+    if (sends < KICKOFF_MAX_SENDS) {
+      await deps.sleep(KICKOFF_BACKOFF_MS * sends)
+      // It may have turned up during the pause.
+      if (await deps.landed().catch(() => null)) return via
+    }
   }
-  if (deps.cancelled()) return 'cancelled'
-  try {
-    await deps.sendViaCli(CLOUD_KICKOFF_MESSAGE)
-    return 'cli'
-  } catch {
-    return 'failed'
-  }
+  return 'failed'
 }
 
 /** Sessions with a kickoff running in this app run. */
@@ -184,6 +239,7 @@ async function kickOff(session: Session): Promise<void> {
           configDir: projectConfigDir(project, useProjectStore.getState().claudeAccounts),
         })
       },
+      landed: () => window.api.cloudSession.kickoffLanded(cloud.sessionId),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
       cancelled: () => {
@@ -213,8 +269,8 @@ async function kickOff(session: Session): Promise<void> {
     )
   } else if (outcome === 'unconfirmed') {
     toast(
-      'info',
-      `Couldn't confirm cloud session "${session.name}" got its start message. If its claude.ai page shows the message still in the box, press Send.`
+      'error',
+      `Couldn't confirm cloud session "${session.name}" got its start message, because the session couldn't be read. Open its claude.ai page: if the message isn't there, send "Start the task now."`
     )
   } else if (outcome === 'failed') {
     toast(

@@ -266,6 +266,7 @@ export const IPC = {
   /** main → renderer: a create run changed (session found, failed, CLI detached). */
   CLOUD_SESSION_CREATE_EVENT: 'cloud-session:create-event',
   CLOUD_SESSION_SEND: 'cloud-session:send',
+  CLOUD_SESSION_KICKOFF_LANDED: 'cloud-session:kickoff-landed',
   CLOUD_SESSION_TELEPORT: 'cloud-session:teleport',
   /** The current teleport run for an app session (survives an Agent tab remount). */
   CLOUD_SESSION_TELEPORT_STATE: 'cloud-session:teleport-state',

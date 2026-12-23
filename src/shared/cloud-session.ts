@@ -28,6 +28,13 @@ export const CLAUDE_WEB_PARTITION = 'persist:claude-web'
 export const CLOUD_KICKOFF_MESSAGE =
   'Start the task now. (Sent automatically by Crucible from the claude.ai page, so your claude.ai connectors are attached to this session.)'
 
+/**
+ * How the kickoff is recognised in a session's events. Only its opening words:
+ * the page's editor may rewrite the rest (it can turn "claude.ai" into a
+ * link), and a person starting the task by hand sends just this.
+ */
+export const CLOUD_KICKOFF_MARKER = 'Start the task now.'
+
 /** Short form of a cloud session id for toolbars: `session_01AbCdEf…` → `01AbCdEf`. */
 export const shortCloudId = (id: string): string => id.replace(/^session_/, '').slice(0, 8)
 
