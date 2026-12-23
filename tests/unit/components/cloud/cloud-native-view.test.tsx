@@ -21,6 +21,7 @@ import { _resetCloudAgents, useCloudAgentsBootstrap } from '../../../../src/rend
 import { CHALLENGE_ASK_MS } from '../../../../src/renderer/lib/cloudView'
 import { useCloudSessionStore } from '../../../../src/renderer/stores/cloudSessionStore'
 import { useCloudWebPoolStore } from '../../../../src/renderer/stores/cloudWebPoolStore'
+import { useNotificationStore } from '../../../../src/renderer/stores/notificationStore'
 import { useProjectStore } from '../../../../src/renderer/stores/projectStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { useSettingsStore } from '../../../../src/renderer/stores/settingsStore'
@@ -87,7 +88,9 @@ beforeEach(() => {
     cloudSession: cloudApi,
     terminal: { onExit: () => () => {}, onData: () => () => {} },
     session: { save: vi.fn(async () => {}) },
+    notification: { setBadge: vi.fn() },
   }
+  useNotificationStore.setState({ contextStatuses: new Map(), stoppedWhileAttention: new Set() })
   useProjectStore.setState({ projects: [{ id: 'p1', name: 'acme', repoPath: '/repo' }], claudeAccounts: [] } as any)
   useSessionStore.setState({ sessions: [cloudSession], currentProjectId: 'p1' } as any)
   useCloudSessionStore.setState({ teleports: {}, teleportRuns: {}, branchNotices: {}, creates: {}, viewOverrides: {} })
@@ -222,6 +225,28 @@ describe('native cloud session view', () => {
     await waitFor(() => expect(visualAgent.start).toHaveBeenCalledTimes(2))
   })
 
+  it('nothing starts the agent again while a teleport is being started', async () => {
+    let answer: (v: any) => void = () => {}
+    cloudApi.teleport.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+    render(
+      <>
+        <Bootstrap />
+        <CloudAgentHost sessionId="s1" visible />
+      </>,
+    )
+    await waitFor(() => expect(visualAgent.start).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: /^Teleport$/ }).at(-1)!)
+    await waitFor(() => expect(cloudApi.teleport).toHaveBeenCalled())
+    expect(useVisualAgentStore.getState().agents[AGENT]?.cloudStatus).toBeUndefined()
+    // Any change to the sessions re-runs the bootstrap mid-teleport.
+    act(() => useSessionStore.setState({ sessions: [{ ...cloudSession }] } as any))
+    await act(async () => {})
+    expect(visualAgent.start).toHaveBeenCalledTimes(1)
+    await act(async () => answer({ ok: false, files: ['src/a.ts'] }))
+    await waitFor(() => expect(visualAgent.start).toHaveBeenCalledTimes(2))
+  })
+
   it('deleting the session stops its cloud agent', async () => {
     mount()
     await waitFor(() => expect(visualAgent.start).toHaveBeenCalled())
@@ -257,7 +282,27 @@ describe('background cloud agents', () => {
     expect((cloudEnsure.mock.calls[0] as any)[0]).toMatchObject({ agentId: AGENT, cloud: { cloudSessionId: 'session_01abcdefgh' } })
     expect(visualAgent.start).not.toHaveBeenCalled()
 
+    setStatus({ kind: 'live' })
     act(() => useSessionStore.setState({ sessions: [{ ...cloudSession, location: 'local' }] } as any))
     await waitFor(() => expect(visualAgent.stop).toHaveBeenCalledWith(AGENT))
+    // Its page's notifications are no longer dropped as covered.
+    expect(useVisualAgentStore.getState().agents[AGENT].cloudStatus).toBeUndefined()
+  })
+
+  it("clears the browser check's attention dot once the link is back", async () => {
+    render(<Bootstrap />)
+    await waitFor(() => expect(visualAgent.start).toHaveBeenCalled())
+    const tab = () => useNotificationStore.getState().contextStatuses.get('s1')?.get('agent')
+    setStatus({ kind: 'challenge', since: '2026-10-21T00:00:00Z' })
+    act(() => useNotificationStore.getState().handleHookEvent('s1', 'agent', 'notification'))
+    expect(tab()).toBe('attention')
+    setStatus({ kind: 'live' })
+    expect(tab()).toBeUndefined()
+    // Still waiting on a person: the dot stays.
+    act(() => useVisualAgentStore.getState().applyFrame(AGENT, { t: 'state', state: 'needs-input', turnStartedAt: null }))
+    setStatus({ kind: 'challenge', since: '2026-10-21T00:00:00Z' })
+    act(() => useNotificationStore.getState().handleHookEvent('s1', 'agent', 'notification'))
+    setStatus({ kind: 'live' })
+    expect(tab()).toBe('attention')
   })
 })

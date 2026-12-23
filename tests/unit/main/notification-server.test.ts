@@ -8,11 +8,12 @@ vi.mock('electron', () => ({
   app: { dock: { setBadge: () => {} }, setBadgeCount: () => {} },
   BrowserWindow: class {},
 }))
+const shown = vi.hoisted(() => ({ notifications: [] as string[], statuses: [] as string[] }))
 vi.mock('../../../src/main/services/notification.service', () => ({
-  showNotification: () => {},
+  showNotification: (_title: string, body: string) => shown.notifications.push(body),
 }))
 vi.mock('../../../src/main/services/event-bus', () => ({
-  emitToRenderer: () => {},
+  emitToRenderer: (_w: unknown, _channel: string, ...args: unknown[]) => shown.statuses.push(args.join('|')),
 }))
 
 import {
@@ -114,6 +115,16 @@ describe('notification-server /hook endpoint', () => {
     await post(`/hook?type=stop&context=ctx-1&tab=${VISUAL_AGENT_HOOK_TAB}`, { cwd: '/wt' })
     off()
     expect(received).toEqual(['ctx-1|agent:2|stop'])
+  })
+
+  it('a silent event sets the tab status without an OS notification', () => {
+    shown.notifications = []
+    shown.statuses = []
+    handleHookEvent('ctx-1', 'agent', 'notification', { silent: true })
+    expect(shown.statuses).toEqual(['ctx-1|agent|notification'])
+    expect(shown.notifications).toEqual([])
+    handleHookEvent('ctx-1', 'agent', 'notification')
+    expect(shown.notifications).toHaveLength(1)
   })
 })
 

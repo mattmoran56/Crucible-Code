@@ -4,7 +4,8 @@
  *
  *  - a person's `user` message (or the main thread's assistant speaking
  *    after the last result) starts a turn → running;
- *  - the worker's main-thread `result` ends it → idle, and clears any asks;
+ *  - the worker's main-thread `result` ends it → idle, and closes any asks
+ *    still open (an interrupted turn);
  *  - an open `can_use_tool` control request → needs-input. It closes when
  *    ANY control_response (or control_cancel_request) for its request_id
  *    shows up: answered here, on claude.ai or on another device.
@@ -52,11 +53,36 @@ const IGNORED_EVENT_TYPES = new Set([
 ])
 
 /**
- * Control requests that need a person but that this view cannot answer.
- * Anything matching fails closed (the session goes `unsupported` and the
- * renderer shows claude.ai) rather than leaving a prompt silently unanswered.
+ * Control requests the worker sends that need a person but that this view
+ * cannot answer. One left unanswered fails closed (the session goes
+ * `unsupported` and the renderer shows claude.ai) rather than leaving a
+ * prompt silently unanswered.
  */
-const NEEDS_PERSON = /elicit|permission|question|approv|confirm|consent|ask_user|user_input/i
+const NEEDS_PERSON = new Set(['elicitation'])
+
+/**
+ * Control requests a client (the claude.ai page, or this app) sends the
+ * worker. They are never a question for a person, whatever they carry.
+ */
+const CLIENT_REQUESTS = new Set([
+  'initialize',
+  'interrupt',
+  'set_permission_mode',
+  'set_model',
+  'set_max_thinking_tokens',
+  'get_context_usage',
+  'ui_attach',
+  'mcp_status',
+  'mcp_message',
+  'mcp_set_servers',
+  'rewind_files',
+  'end_session',
+])
+
+/** A foreign request fails closed only once it has stayed open this long… */
+export const FOREIGN_GRACE_MS = 10_000
+/** …and across this many batches (answered on claude.ai meanwhile: no harm done). */
+export const FOREIGN_GRACE_BATCHES = 2
 
 /** How many recent events the unrecognised-payload rate looks at. */
 export const UNKNOWN_WINDOW = 50
@@ -74,10 +100,18 @@ export interface CloudTracker {
   answeredHere: Set<string>
   /** Control requests we sent (interrupts) awaiting their response. */
   ourRequests: Set<string>
-  /** Open control requests that need a person and that we cannot answer: id → subtype. */
-  foreignOpen: Map<string, string>
+  /** Open control requests that need a person and that we cannot answer, by id. */
+  foreignOpen: Map<string, ForeignRequest>
   /** Recent events: true for an unrecognised payload. */
   recent: boolean[]
+}
+
+export interface ForeignRequest {
+  subtype: string
+  /** When it was first checked (unsupportedReason), ms; null until then. */
+  firstCheckedAt: number | null
+  /** How many batches it has been open through. */
+  checks: number
 }
 
 export const newTracker = (): CloudTracker => ({
@@ -101,11 +135,13 @@ export interface Digest {
   userUuid: string | null
   /** An ask that just closed (by a response or a cancel). */
   closedAsk: string | null
+  /** Asks the turn's result closed unanswered (an interrupted turn). */
+  clearedAsks: string[]
   /** The response to a control request we sent. */
   ours: { requestId: string; ok: boolean; error: string | null } | null
 }
 
-const SKIP: Digest = { display: false, userUuid: null, closedAsk: null, ours: null }
+const SKIP: Digest = { display: false, userUuid: null, closedAsk: null, clearedAsks: [], ours: null }
 
 type Raw = Record<string, unknown>
 const obj = (value: unknown): Raw | null =>
@@ -167,9 +203,10 @@ export function digest(t: CloudTracker, event: WireEvent, at: string): Digest {
       if (str(payload.parent_tool_use_id)) return { ...SKIP, display: true }
       t.turnActive = false
       t.turnStartedAt = null
+      const clearedAsks = [...t.asks.keys()]
       t.asks.clear()
       t.foreignOpen.clear()
-      return { ...SKIP, display: true }
+      return { ...SKIP, display: true, clearedAsks }
     }
     case 'system':
       return { ...SKIP, display: true }
@@ -184,8 +221,10 @@ export function digest(t: CloudTracker, event: WireEvent, at: string): Digest {
       const request = obj(payload.request)
       const subtype = str(request?.subtype) ?? ''
       const id = str(payload.request_id)
-      if (id && (request?.requires_user_interaction === true || NEEDS_PERSON.test(subtype))) {
-        t.foreignOpen.set(id, subtype || 'unknown')
+      // Only the worker's own requests: the page's (set_permission_mode…) are not questions.
+      const fromWorker = !CLIENT_REQUESTS.has(subtype) && !t.ourRequests.has(id ?? '')
+      if (id && fromWorker && (NEEDS_PERSON.has(subtype) || request?.requires_user_interaction === true)) {
+        if (!t.foreignOpen.has(id)) t.foreignOpen.set(id, { subtype: subtype || 'unknown', firstCheckedAt: null, checks: 0 })
       }
       return SKIP
     }
@@ -212,11 +251,17 @@ export function digest(t: CloudTracker, event: WireEvent, at: string): Digest {
   }
 }
 
-/** Why the session can no longer be shown natively, or null. Checked after each batch. */
-export function unsupportedReason(t: CloudTracker): string | null {
-  if (t.foreignOpen.size > 0) {
-    const subtype = [...t.foreignOpen.values()][0]
-    return `The session is asking for something this view cannot answer (${subtype})`
+/**
+ * Why the session can no longer be shown natively, or null. Checked after
+ * each batch (`nowMs`: wall clock), which is what ages foreign requests.
+ */
+export function unsupportedReason(t: CloudTracker, nowMs: number): string | null {
+  for (const foreign of t.foreignOpen.values()) {
+    foreign.firstCheckedAt ??= nowMs
+    foreign.checks += 1
+    if (foreign.checks >= FOREIGN_GRACE_BATCHES && nowMs - foreign.firstCheckedAt >= FOREIGN_GRACE_MS) {
+      return `The session is asking for something this view cannot answer (${foreign.subtype})`
+    }
   }
   const unknown = t.recent.filter(Boolean).length
   if (unknown >= UNKNOWN_MIN && unknown / t.recent.length > 0.5) {

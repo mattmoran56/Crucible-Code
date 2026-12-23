@@ -269,8 +269,13 @@ export function parsePostResult(json: unknown): { ok: true } | { error: string }
 /** Coarse status of a session from `GET /v1/code/sessions/{id}`. */
 export type CloudSessionLife = 'active' | 'idle' | 'ended' | 'unknown'
 
-const ENDED = /archiv|ended|complet|terminat|stopped|failed|expired|deleted|closed|dead/i
-const IDLE = /idle|waiting|paused|ready/i
+/**
+ * Only a session that can never run again ends polling. A stopped, failed
+ * or completed one is a container gone to sleep: a message (from here, the
+ * page or a phone) wakes it, so it is polled like an idle one.
+ */
+const ENDED = /archiv|deleted/i
+const IDLE = /idle|waiting|paused|ready|ended|complet|terminat|stopped|failed|expired|closed|dead|sleep/i
 const ACTIVE = /running|active|working|requires_action|pending|starting|busy/i
 
 export function sessionLifeOf(json: unknown): CloudSessionLife {

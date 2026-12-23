@@ -17,7 +17,8 @@ import { projectConfigDir } from './visualAgents'
  * The cloud agent's id. Not visualAgentId(sessionId, 'agent'): the local agent
  * a teleport resumes takes that one, and must not find this agent there.
  */
-export const cloudAgentId = (sessionId: string): string => `${sessionId}:cloud`
+export const CLOUD_AGENT_SUFFIX = ':cloud'
+export const cloudAgentId = (sessionId: string): string => `${sessionId}${CLOUD_AGENT_SUFFIX}`
 
 /** Start options for a cloud session's agent; null until the cloud session exists. */
 export function cloudAgentStartOptions(

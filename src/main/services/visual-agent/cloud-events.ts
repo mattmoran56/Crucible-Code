@@ -2,8 +2,8 @@
  * Reading a cloud session's events. The API pages NEWEST first (`next_cursor`
  * goes to OLDER events) and has no forward cursor, so:
  *
- *  - the first load pages back to the start (up to a cap) and sorts the lot
- *    ascending by `sequence_num`;
+ *  - the first load pages back to the start (up to a cap), a page at a
+ *    time, and sorts the lot ascending by `sequence_num`;
  *  - a poll fetches a small newest page and, while its oldest event is still
  *    newer than the last one we have, follows the cursor back until it
  *    reaches it.
@@ -41,26 +41,54 @@ export interface HistoryLoad {
   capped: boolean
 }
 
+/** A history load in progress, read a page at a time (so other sessions' polls go in between). */
+export interface HistoryProgress {
+  /** Every event read so far, in page order. */
+  read: WireEvent[]
+  /** The next (older) page's cursor; null before the first page. */
+  cursor: string | null
+  seenCursors: Set<string>
+  done: boolean
+  /** True when the cap stopped the load before the start of the session. */
+  capped: boolean
+}
+
+export const newHistoryProgress = (): HistoryProgress => ({ read: [], cursor: null, seenCursors: new Set(), done: false, capped: false })
+
+/**
+ * Read the next page of a history load into `p`. A failed page throws and
+ * leaves `p` as it was, so the load picks up where it stopped.
+ */
+export async function historyStep(
+  p: HistoryProgress,
+  fetchPage: PageFetcher,
+  opts: { pageSize?: number; cap?: number } = {}
+): Promise<void> {
+  if (p.done) return
+  const page = await fetchPage(p.cursor, opts.pageSize ?? HISTORY_PAGE_SIZE)
+  p.read.push(...page.events)
+  // A cursor that repeats would loop for ever.
+  if (!page.nextCursor || page.events.length === 0 || p.seenCursors.has(page.nextCursor)) {
+    p.done = true
+    return
+  }
+  p.seenCursors.add(page.nextCursor)
+  if (p.read.length >= (opts.cap ?? HISTORY_CAP)) {
+    p.done = true
+    p.capped = true
+    return
+  }
+  p.cursor = page.nextCursor
+}
+
 /** Page back from the newest event to the start, or to the cap. */
 export async function loadHistory(
   fetchPage: PageFetcher,
   opts: { pageSize?: number; cap?: number } = {}
 ): Promise<HistoryLoad> {
-  const pageSize = opts.pageSize ?? HISTORY_PAGE_SIZE
-  const cap = opts.cap ?? HISTORY_CAP
-  const all: WireEvent[] = []
-  let cursor: string | null = null
-  const seenCursors = new Set<string>()
-  for (;;) {
-    const page = await fetchPage(cursor, pageSize)
-    all.push(...page.events)
-    if (!page.nextCursor || page.events.length === 0) return { events: sortUnique(all), capped: false }
-    // A cursor that repeats would loop for ever.
-    if (seenCursors.has(page.nextCursor)) return { events: sortUnique(all), capped: false }
-    seenCursors.add(page.nextCursor)
-    if (all.length >= cap) return { events: sortUnique(all), capped: true }
-    cursor = page.nextCursor
-  }
+  const p = newHistoryProgress()
+  while (!p.done) await historyStep(p, fetchPage, opts)
+  return { events: sortUnique(p.read), capped: p.capped }
 }
 
 export interface PollResult {

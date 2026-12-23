@@ -76,12 +76,14 @@ export const localMessage = (text: string, n: number, at = new Date().toISOStrin
 /**
  * Whether an echoed user message is the one drawn locally. The local bubble
  * names its attachments by file name while the echo carries their saved
- * paths, so those lines compare by count.
+ * paths, so those lines compare by count. A cloud session's echo carries its
+ * images as image blocks (not shown as lines): `textOnly` compares the typed
+ * text alone.
  */
-const sameMessage = (local: string, echo: string): boolean => {
+const sameMessage = (local: string, echo: string, textOnly = false): boolean => {
   const a = splitAttachmentLines(local)
   const b = splitAttachmentLines(echo)
-  return a.text.trim() === b.text.trim() && a.files.length === b.files.length
+  return a.text.trim() === b.text.trim() && (textOnly || a.files.length === b.files.length)
 }
 
 /**
@@ -89,7 +91,11 @@ const sameMessage = (local: string, echo: string): boolean => {
  * echo of a message drawn optimistically replaces the local bubble rather than
  * drawing a second one.
  */
-export const withEvent = (events: VisualAgentEvent[], event: VisualAgentEvent): VisualAgentEvent[] => {
+export const withEvent = (
+  events: VisualAgentEvent[],
+  event: VisualAgentEvent,
+  opts: { textOnly?: boolean } = {},
+): VisualAgentEvent[] => {
   if (events.some((held) => held.uuid === event.uuid)) return events
   if (event.kind === 'text' && event.role === 'user') {
     const at = events.findIndex(
@@ -97,7 +103,7 @@ export const withEvent = (events: VisualAgentEvent[], event: VisualAgentEvent): 
         held.kind === 'text' &&
         held.role === 'user' &&
         held.uuid.startsWith(LOCAL_UUID) &&
-        sameMessage(held.text, event.text),
+        sameMessage(held.text, event.text, opts.textOnly),
     )
     if (at >= 0) {
       const next = events.slice()
@@ -123,11 +129,15 @@ const mergeForks = (held: VisualAgentFork[], incoming: VisualAgentFork[]): Visua
 
 const ENDED = new Set(['idle', 'done', 'failed'])
 
-/** One frame folded into a snapshot. Pure; never mutates its input. */
-export const reduceFrame = (snap: VisualAgentSnapshot, frame: VisualAgentFrame): VisualAgentSnapshot => {
+/** A message drawn optimistically that no history has echoed in this long never will be. */
+export const LOCAL_ECHO_MAX_MS = 60_000
+
+/** One frame folded into a snapshot. Pure (given `now`); never mutates its input. */
+export const reduceFrame = (snap: VisualAgentSnapshot, frame: VisualAgentFrame, now = Date.now()): VisualAgentSnapshot => {
   switch (frame.t) {
     case 'event': {
-      const events = withEvent(snap.events, frame.event)
+      // Only a cloud-backed agent carries a cloud status.
+      const events = withEvent(snap.events, frame.event, { textOnly: snap.cloudStatus !== undefined })
       const event = frame.event
       // The final assistant text supersedes the streaming partial on its thread.
       const clears =
@@ -175,8 +185,9 @@ export const reduceFrame = (snap: VisualAgentSnapshot, frame: VisualAgentFrame):
     case 'cloud-status':
       return { ...snap, cloudStatus: frame.status }
     case 'events-reset': {
-      // Keep only messages drawn optimistically that the history has not echoed yet.
-      const pending = snap.events.filter((e) => e.uuid.startsWith(LOCAL_UUID))
+      // Keep only messages drawn optimistically that the history has not echoed
+      // yet, and only recent ones: an older one was sent long before this history.
+      const pending = snap.events.filter((e) => e.uuid.startsWith(LOCAL_UUID) && now - Date.parse(e.at) < LOCAL_ECHO_MAX_MS)
       return { ...snap, events: pending, partial: null }
     }
     case 'error':
@@ -290,6 +301,8 @@ const inFlight = new Map<string, Promise<void>>()
 const started = new Set<string>()
 /** Agents stopped by `release`, to be respawned (not just re-read) when started again. */
 const released = new Set<string>()
+/** Bumped by every `release`: a start still in flight from before it is dropped. */
+const releases = new Map<string, number>()
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -318,6 +331,8 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       return
     }
     subscribe()
+    const epoch = releases.get(opts.agentId) ?? 0
+    const releasedMeanwhile = (): boolean => (releases.get(opts.agentId) ?? 0) !== epoch
     try {
       // A cloud agent may be a background poller with no history yet: `start`
       // upgrades it (and is a no-op for one already started).
@@ -331,9 +346,16 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
           ? existing
           : // A revived agent keeps the effort it was last switched to.
             await bridge.start(existing ? { ...opts, effort: existing.effort ?? null } : opts)
+      if (releasedMeanwhile()) {
+        // A cloud agent this start raced with a release of (a teleport): its
+        // stop may have gone first, so stop it again unless it was asked for since.
+        if (opts.cloud && !inFlight.has(opts.agentId) && !started.has(opts.agentId)) void Promise.resolve(bridge.stop(opts.agentId)).catch(() => {})
+        return
+      }
       started.add(opts.agentId)
       set((s) => ({ agents: { ...s.agents, [opts.agentId]: mergeSnapshot(s.agents[opts.agentId], snap) } }))
     } catch (error) {
+      if (releasedMeanwhile()) return
       fail(opts.agentId, error)
       patchSnap(opts.agentId, (snap) => ({ ...snap, state: 'failed' }))
     }
@@ -351,7 +373,10 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       if (started.has(opts.agentId)) return
       const pending = inFlight.get(opts.agentId)
       if (pending) return pending
-      const run = startFresh(opts).finally(() => inFlight.delete(opts.agentId))
+      const run: Promise<void> = startFresh(opts).finally(() => {
+        // Not one started since a release dropped this one.
+        if (inFlight.get(opts.agentId) === run) inFlight.delete(opts.agentId)
+      })
       inFlight.set(opts.agentId, run)
       return run
     },
@@ -464,6 +489,17 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       started.delete(agentId)
       if (!wasHeld) return
       released.add(agentId)
+      releases.set(agentId, (releases.get(agentId) ?? 0) + 1)
+      if (get().options[agentId]?.cloud) {
+        // A cloud agent is let go entirely (teleporting, no longer a cloud
+        // session): a later ensure starts it afresh, and nothing reads it as live.
+        inFlight.delete(agentId)
+        set((s) => {
+          const { [agentId]: _, ...options } = s.options
+          const snap = s.agents[agentId]
+          return { options, ...(snap ? { agents: { ...s.agents, [agentId]: { ...snap, cloudStatus: undefined } } } : {}) }
+        })
+      }
       try {
         await api()?.stop(agentId)
       } catch {
@@ -570,4 +606,5 @@ export const __resetVisualAgentSubscription = (): void => {
   inFlight.clear()
   started.clear()
   released.clear()
+  releases.clear()
 }

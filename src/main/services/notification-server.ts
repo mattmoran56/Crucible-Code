@@ -112,10 +112,16 @@ function contextDisplayPrefix(mapping: ContextMapping): string {
   return mapping.name
 }
 
+/**
+ * Route a hook event: in-process subscribers, the tab status in the renderer,
+ * then an OS notification. `silent` keeps the tab status but skips the OS
+ * notification (a cloud agent catching up on a state it missed).
+ */
 export function handleHookEvent(
   contextId: string,
   tabId: string,
-  hookType: HookType
+  hookType: HookType,
+  opts: { silent?: boolean } = {}
 ) {
   // Fan out to in-process subscribers first — this must fire even if the
   // main window is gone, so the review loop can still advance phases.
@@ -128,7 +134,7 @@ export function handleHookEvent(
   emitToRenderer(mainWindow, IPC.NOTIFICATION_SESSION_STATUS, contextId, tabId, hookType)
 
   const mapping = contextMappings.get(contextId)
-  if (!mapping) return
+  if (!mapping || opts.silent) return
 
   // OS notifications only for attention and completed — not for running
   if (hookType === 'notification') {

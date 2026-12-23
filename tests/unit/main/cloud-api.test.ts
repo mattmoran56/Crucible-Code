@@ -191,5 +191,8 @@ describe('the events envelope', () => {
     expect(sessionLifeOf({ status: 'running' })).toBe('active')
     expect(sessionLifeOf({ archived_at: '2026-01-01' })).toBe('ended')
     expect(sessionLifeOf({})).toBe('unknown')
+    expect(sessionLifeOf({ session_status: 'deleted' })).toBe('ended')
+    // A sleeping container wakes on the next message: still polled.
+    for (const status of ['stopped', 'completed', 'failed', 'terminated']) expect(sessionLifeOf({ session_status: status })).toBe('idle')
   })
 })

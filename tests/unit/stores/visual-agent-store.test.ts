@@ -73,6 +73,24 @@ describe('reduceFrame', () => {
     expect(s.events.map((e) => e.uuid)).toEqual([expect.stringMatching(/^local:/), 'oldest', 'newest'])
   })
 
+  it('on events-reset drops a local bubble no history echoed in a minute', () => {
+    const now = Date.parse('2026-10-21T09:10:00.000Z')
+    let s = reduceFrame(snap(), { t: 'event', event: localMessage('long gone', 1, '2026-10-21T09:08:00.000Z') })
+    s = reduceFrame(s, { t: 'event', event: localMessage('just sent', 2, '2026-10-21T09:09:30.000Z') })
+    s = reduceFrame(s, { t: 'events-reset' }, now)
+    expect(s.events.map((e) => e.kind === 'text' && e.text)).toEqual(['just sent'])
+  })
+
+  it("replaces a cloud send's bubble with its echo, whose images are blocks, not lines", () => {
+    const cloud = snap({ cloudStatus: { kind: 'live' } })
+    const withImage = reduceFrame(cloud, { t: 'event', event: localMessage('look\n\n[Attached file: shot.png]', 1) })
+    const echoed = reduceFrame(withImage, { t: 'event', event: text('echo', 'user', 'look') })
+    expect(echoed.events.map((e) => e.uuid)).toEqual(['echo'])
+    // A local agent's echo still names its files.
+    const local = reduceFrame(snap(), { t: 'event', event: localMessage('look\n\n[Attached file: shot.png]', 1) })
+    expect(reduceFrame(local, { t: 'event', event: text('echo', 'user', 'look') }).events).toHaveLength(2)
+  })
+
   it('returns the same snapshot for a duplicate event', () => {
     const s = reduceFrame(snap(), { t: 'event', event: text('x', 'assistant', 'a') })
     expect(reduceFrame(s, { t: 'event', event: text('x', 'assistant', 'a') })).toBe(s)
@@ -276,6 +294,35 @@ describe('store wiring', () => {
     await useVisualAgentStore.getState().ensureStarted({ agentId: 's1:cloud', sessionId: 's1', cwd: '/w', cloud: { cloudSessionId: 'session_1' } })
     expect(api.getState).not.toHaveBeenCalled()
     expect(api.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('release lets a cloud agent go entirely: no options, no live status, a later ensure starts it again', async () => {
+    const opts = { agentId: 's1:cloud', sessionId: 's1', cwd: '/w', cloud: { cloudSessionId: 'session_1' } }
+    api.start.mockResolvedValue(snap({ agentId: 's1:cloud', state: 'idle', cloudStatus: { kind: 'live' } }))
+    await useVisualAgentStore.getState().ensureStarted(opts)
+    await useVisualAgentStore.getState().release('s1:cloud')
+    expect(useVisualAgentStore.getState().options['s1:cloud']).toBeUndefined()
+    expect(useVisualAgentStore.getState().agents['s1:cloud'].cloudStatus).toBeUndefined()
+    await useVisualAgentStore.getState().ensureStarted(opts)
+    expect(api.start).toHaveBeenCalledTimes(2)
+  })
+
+  it('a cloud start still in flight when released is dropped (and its agent stopped again)', async () => {
+    const opts = { agentId: 's1:cloud', sessionId: 's1', cwd: '/w', cloud: { cloudSessionId: 'session_1' } }
+    let resolve: (v: VisualAgentSnapshot) => void = () => {}
+    api.start.mockImplementationOnce(() => new Promise<VisualAgentSnapshot>((r) => (resolve = r)))
+    const starting = useVisualAgentStore.getState().ensureStarted(opts)
+    await useVisualAgentStore.getState().release('s1:cloud')
+    expect(api.stop).toHaveBeenCalledTimes(1)
+    resolve(snap({ agentId: 's1:cloud', state: 'idle', cloudStatus: { kind: 'live' } }))
+    await starting
+    expect(useVisualAgentStore.getState().agents['s1:cloud']?.cloudStatus).toBeUndefined()
+    expect(api.stop).toHaveBeenCalledTimes(2)
+    // Not marked started: the next ensure (a refused teleport) starts it for real.
+    api.start.mockResolvedValue(snap({ agentId: 's1:cloud', state: 'idle', cloudStatus: { kind: 'live' } }))
+    await useVisualAgentStore.getState().ensureStarted(opts)
+    expect(api.start).toHaveBeenCalledTimes(2)
+    expect(useVisualAgentStore.getState().agents['s1:cloud'].cloudStatus).toEqual({ kind: 'live' })
   })
 
   it('releaseSession stops only that session\u2019s agents', async () => {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   frames: [] as Array<{ agentId: string; frame: any }>,
-  hooks: [] as Array<{ contextId: string; tabId: string; hookType: string }>,
+  hooks: [] as Array<{ contextId: string; tabId: string; hookType: string; silent?: true }>,
   suppressor: null as null | ((contextId: string | null, cloudSessionId: string | null) => boolean),
 }))
 
@@ -15,7 +15,8 @@ vi.mock('../../../src/main/services/event-bus', () => ({
 }))
 vi.mock('../../../src/main/services/notification-server', () => ({
   VISUAL_AGENT_HOOK_TAB: '__visual-agent__',
-  handleHookEvent: (contextId: string, tabId: string, hookType: string) => h.hooks.push({ contextId, tabId, hookType }),
+  handleHookEvent: (contextId: string, tabId: string, hookType: string, o?: { silent?: boolean }) =>
+    h.hooks.push({ contextId, tabId, hookType, ...(o?.silent ? { silent: true as const } : {}) }),
   setCloudRelaySuppressor: (fn: any) => (h.suppressor = fn),
 }))
 
@@ -115,6 +116,11 @@ const framesOf = (t: string) => h.frames.filter((f) => f.frame.t === t).map((f) 
 const eventsOf = () => framesOf('event').map((f) => f.event)
 const statuses = () => framesOf('cloud-status').map((f) => f.status.kind)
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+/** Tab-status events that also raised an OS notification. */
+const loud = () => h.hooks.filter((x) => !x.silent)
+/** History pages read (polls read 20 at a time, the history 100). */
+const historyCursors = () =>
+  fake.s.gets().filter((r) => r.path.includes('limit=100')).map((r) => new URL(r.path, 'https://claude.ai').searchParams.get('cursor'))
 
 let fake: ReturnType<typeof fakeClaude>
 
@@ -140,7 +146,8 @@ async function openWith(history: any[]) {
   for (const p of history) fake.s.add(p)
   cloud.focusCloudAgent(AGENT, true)
   const snap = cloud.startCloudAgent(opts())
-  await tick(10)
+  // The history comes a page a poll.
+  await tick(1_000)
   return snap
 }
 
@@ -186,13 +193,86 @@ describe('cloud agent: reading', () => {
     expect(eventsOf().filter((e) => e.kind === 'text').map((e) => e.text)).toEqual(['hello'])
   })
 
-  it('keeps an open ask from history answerable, without notifying', async () => {
+  it('keeps an open ask from history answerable, with an attention dot but no OS notification', async () => {
     await openWith([userMsg('go'), canUse('r1')])
     const ask = eventsOf().find((e) => e.kind === 'ask')
     expect(ask).toMatchObject({ id: 'r1', tool: 'Bash', canAlwaysAllow: false })
     expect(ask.replayed).toBeUndefined()
     expect(cloud.getCloudAgentState(AGENT)?.state).toBe('needs-input')
-    expect(h.hooks).toEqual([])
+    expect(h.hooks).toEqual([{ contextId: 's1', tabId: 'agent', hookType: 'notification', silent: true }])
+  })
+
+  it('closes asks an interrupted turn left open, in history and live', async () => {
+    await openWith([userMsg('go'), canUse('old'), result(), userMsg('again')])
+    expect(eventsOf().find((e) => e.kind === 'ask' && e.id === 'old')?.replayed).toBe(true)
+    expect(cloud.getCloudAgentState(AGENT)?.state).toBe('running')
+    fake.s.add(canUse('r2'))
+    await tick(3_000)
+    fake.s.add(result())
+    await tick(3_000)
+    expect(eventsOf().filter((e) => e.kind === 'ask-result')).toEqual([expect.objectContaining({ id: 'r2', decision: 'deny' })])
+    expect(eventsOf().find((e) => e.kind === 'ask-result')?.replayed).toBeUndefined()
+  })
+
+  it('reads every event of a session that was empty when it loaded', async () => {
+    await openWith([])
+    for (let i = 0; i < 30; i++) fake.s.add(assistant(`m${i}`))
+    await tick(7_000)
+    expect(eventsOf().filter((e) => e.kind === 'text')).toHaveLength(30)
+    expect(eventsOf().some((e) => e.kind === 'note')).toBe(false)
+  })
+
+  it('reads a long history a page a poll, letting other sessions poll in between', async () => {
+    for (let i = 0; i < 2000; i++) fake.s.add(assistant(`m${i}`))
+    cloud.ensureCloudAgent(opts({ agentId: 's2:cloud', sessionId: 's2' }))
+    // Just before the background agent's next poll (45s, no jitter here).
+    await tick(44_000)
+    const before = fake.s.requests.length
+    cloud.focusCloudAgent(AGENT, true)
+    cloud.startCloudAgent(opts())
+    await tick(3_000)
+    expect(eventsOf()).toEqual([])
+    expect(fake.s.requests.slice(before).filter((r) => r.path.includes('limit=20'))).toHaveLength(1)
+    await tick(60_000)
+    expect(eventsOf().filter((e) => e.kind === 'text')).toHaveLength(2000)
+  })
+
+  it('keeps the pages it read through a failed one, and stops when disposed', async () => {
+    for (let i = 0; i < 250; i++) fake.s.add(assistant(`m${i}`))
+    cloud.focusCloudAgent(AGENT, true)
+    cloud.startCloudAgent(opts())
+    await tick(10)
+    fake.s.overrides.push(json(503, {}))
+    await tick(5_000)
+    expect(eventsOf().filter((e) => e.kind === 'text')).toHaveLength(250)
+    // The failed second page again, not the history from the top.
+    expect(historyCursors()).toEqual([null, '151', '151', '51'])
+
+    cloud.disposeCloudAgent(AGENT)
+    cloud.focusCloudAgent(AGENT, true)
+    cloud.startCloudAgent(opts())
+    await tick(10)
+    const at = fake.s.requests.length
+    cloud.disposeCloudAgent(AGENT)
+    await tick(60_000)
+    expect(fake.s.requests.length).toBe(at)
+  })
+
+  it("starts a display agent's first load with an events-reset, and numbers notes per load", async () => {
+    for (let i = 0; i < 3100; i++) fake.s.add(assistant(`m${i}`))
+    await openWith([])
+    await tick(60_000)
+    const kinds = h.frames.filter((f) => f.frame.t === 'events-reset' || f.frame.t === 'event').map((f) => f.frame.t)
+    expect(kinds[0]).toBe('events-reset')
+    const first = eventsOf().find((e) => e.kind === 'note')
+    // Released and started again: the renderer may still hold the first load.
+    cloud.disposeCloudAgent(AGENT)
+    h.frames = []
+    await openWith([])
+    await tick(60_000)
+    expect(framesOf('events-reset')).toHaveLength(1)
+    const second = eventsOf().find((e) => e.kind === 'note')
+    expect(second.uuid).not.toBe(first.uuid)
   })
 
   it('needs input on a new ask, and closes it when answered elsewhere; the page\'s own responses do nothing', async () => {
@@ -275,6 +355,24 @@ describe('cloud agent: writing', () => {
     await tick(25_000)
     expect(framesOf('error').map((f) => f.message)).toEqual([cloud.ECHO_MISSING])
     expect(cloud.getCloudAgentState(AGENT)?.cloudStatus?.kind).toBe('live')
+  })
+
+  it('does not warn when the echo shows up before the send returns', async () => {
+    await openWith([result()])
+    let release = () => {}
+    const transport = fake.transport.request
+    fake.transport.request = async (req) => {
+      const res = await transport(req)
+      if (req.method === 'POST') await new Promise<void>((resolve) => (release = resolve))
+      return res
+    }
+    const sent = cloud.sendCloudAgentMessage(AGENT, 'quick')
+    await tick(6_000)
+    expect(eventsOf().filter((e) => e.text === 'quick')).toHaveLength(1)
+    release()
+    await sent
+    await tick(25_000)
+    expect(framesOf('error')).toEqual([])
   })
 
   it('sends images as image blocks and refuses other files', async () => {
@@ -406,11 +504,22 @@ describe('cloud agent: the link', () => {
   it('backs off on a 5xx with an error status saying when it retries', async () => {
     await openWith([result()])
     fake.s.overrides.push(json(503, {}))
-    await tick(7_000)
+    await tick(6_000)
     const status = cloud.getCloudAgentState(AGENT)?.cloudStatus
     expect(status).toMatchObject({ kind: 'error', retryingAt: expect.any(String) })
     await tick(3_000)
     expect(cloud.getCloudAgentState(AGENT)?.cloudStatus?.kind).toBe('live')
+  })
+
+  it('still sets the tab status for what changed during a 5xx, without an OS notification', async () => {
+    await openWith([result()])
+    fake.s.overrides.push(json(503, {}))
+    await tick(6_000)
+    fake.s.add(userMsg('from the phone'))
+    fake.s.add(canUse('r1'))
+    await tick(3_000)
+    expect(cloud.getCloudAgentState(AGENT)?.state).toBe('needs-input')
+    expect(h.hooks).toEqual([{ contextId: 's1', tabId: 'agent', hookType: 'notification', silent: true }])
   })
 
   it('honours Retry-After on a 429', async () => {
@@ -439,6 +548,16 @@ describe('cloud agent: the link', () => {
   })
 })
 
+describe('cloud agent: a sleeping session', () => {
+  it('keeps polling a stopped session, and sees it wake', async () => {
+    fake.s.life = 'stopped'
+    await openWith([result()])
+    fake.s.add(userMsg('from the phone'))
+    await tick(10_000)
+    expect(cloud.getCloudAgentState(AGENT)?.state).toBe('running')
+  })
+})
+
 describe('cloud agent: page notifications', () => {
   it('covers a session while its poller is live, by cloud id or app session', async () => {
     expect(h.suppressor).toBe(cloud.cloudPollerCovers)
@@ -457,7 +576,8 @@ describe('cloud agent: stuck turns', () => {
     fake.s.life = 'archived'
     await openWith([userMsg('go'), assistant('working')])
     expect(cloud.getCloudAgentState(AGENT)?.state).toBe('idle')
-    expect(h.hooks).toEqual([])
+    expect(loud()).toEqual([])
+    expect(h.hooks.at(-1)).toMatchObject({ hookType: 'stop', silent: true })
   })
 
   it('goes idle when an idle session has been silent mid-turn for long', async () => {

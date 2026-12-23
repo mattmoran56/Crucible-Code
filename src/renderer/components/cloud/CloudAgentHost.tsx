@@ -155,6 +155,7 @@ export function CloudAgentHost({
   const project = useProjectStore((s) => s.projects.find((p) => p.id === session?.projectId))
   const accounts = useProjectStore((s) => s.claudeAccounts)
   const teleportTerminal = useCloudSessionStore((s) => s.teleports[sessionId] ?? null)
+  const teleporting = useCloudSessionStore((s) => !!s.teleporting[sessionId])
   const teleportRun = useCloudSessionStore((s) => {
     const run = s.teleportRuns[sessionId]
     return run && run.terminalId === s.teleports[sessionId] ? run : null
@@ -178,7 +179,7 @@ export function CloudAgentHost({
   const native = useCloudNativeView(
     sessionId,
     visible,
-    !!session && wantsCloudAgent(session, !!teleportTerminal || phase === 'teleport-checking'),
+    !!session && wantsCloudAgent(session, !!teleportTerminal || teleporting || phase === 'teleport-checking'),
   )
 
   const register = useCallback(
@@ -336,7 +337,10 @@ export function CloudAgentHost({
     setError(null)
     // The conversation is about to come down and go on locally: stop reading
     // it from claude.ai before the teleport starts. (The tab starts it again
-    // if the teleport is refused or fails.)
+    // if the teleport is refused or fails.) Marked first, so nothing starts
+    // it again in between.
+    const cloudStore = useCloudSessionStore.getState()
+    cloudStore.setTeleporting(session.id, true)
     await releaseCloudAgent(session.id)
     try {
       const result = await window.api.cloudSession.teleport({
@@ -372,6 +376,9 @@ export function CloudAgentHost({
     } catch (err) {
       setError(`Teleport failed: ${message(err)}`)
       setPhase('error')
+    } finally {
+      // Running (the teleport entry holds it now), refused or failed.
+      cloudStore.setTeleporting(session.id, false)
     }
   }, [session, project, accounts, register])
 

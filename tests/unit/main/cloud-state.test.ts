@@ -1,7 +1,7 @@
 // @vitest-environment node
 // A cloud session's run state from its events in wire order.
 import { describe, expect, it } from 'vitest'
-import { digest, isPrompt, newTracker, runStateOf, unsupportedReason, UNKNOWN_MIN } from '../../../src/main/services/visual-agent/cloud-state'
+import { digest, FOREIGN_GRACE_MS, isPrompt, newTracker, runStateOf, unsupportedReason, UNKNOWN_MIN } from '../../../src/main/services/visual-agent/cloud-state'
 import type { WireEvent } from '../../../src/main/services/visual-agent/cloud-api'
 
 let seq = 0
@@ -82,37 +82,59 @@ describe('cloud run state', () => {
     expect(digest(t, response('r1'), AT)).toMatchObject({ display: false, closedAsk: null })
   })
 
-  it('closes asks on a cancel or a result', () => {
+  it('closes asks on a cancel or a result, and says which the result closed', () => {
     const t = newTracker()
     digest(t, canUse('r1'), AT)
     expect(digest(t, wire({ type: 'control_cancel_request', request_id: 'r1' }), AT).closedAsk).toBe('r1')
     digest(t, canUse('r2'), AT)
-    digest(t, result(), AT)
+    expect(digest(t, result(), AT).clearedAsks).toEqual(['r2'])
     expect(runStateOf(t)).toBe('idle')
+    expect(digest(t, result(), AT).clearedAsks).toEqual([])
   })
 
-  it('fails closed on a request that needs a person and that we cannot answer, until it is answered', () => {
+  it('fails closed on a request that needs a person and that we cannot answer, once it has stayed open', () => {
     const t = newTracker()
     digest(t, wire({ type: 'control_request', request_id: 'e1', request: { subtype: 'elicitation', message: 'Pick' } }), AT)
-    expect(unsupportedReason(t)).toMatch(/elicitation/)
+    expect(unsupportedReason(t, 0)).toBeNull()
+    // A second batch, but too soon: claude.ai may be answering it.
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS - 1)).toBeNull()
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS)).toMatch(/elicitation/)
     digest(t, response('e1'), AT)
-    expect(unsupportedReason(t)).toBeNull()
-    // The page's own requests (initialize, ui_attach…) are not ours to answer.
-    digest(t, wire({ type: 'control_request', request_id: 'p1', request: { subtype: 'get_context_usage' } }), AT)
-    expect(unsupportedReason(t)).toBeNull()
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS * 2)).toBeNull()
+  })
+
+  it('answered on claude.ai within the grace: never fails closed', () => {
+    const t = newTracker()
+    digest(t, wire({ type: 'control_request', request_id: 'e1', request: { subtype: 'elicitation' } }), AT)
+    expect(unsupportedReason(t, 0)).toBeNull()
+    digest(t, response('e1'), AT)
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS)).toBeNull()
+  })
+
+  it("ignores the page's own control requests, whatever their name says", () => {
+    const t = newTracker()
+    for (const subtype of ['set_permission_mode', 'get_context_usage', 'initialize', 'interrupt', 'confirm_something_new']) {
+      digest(t, wire({ type: 'control_request', request_id: `p-${subtype}`, request: { subtype, mode: 'acceptEdits' } }), AT)
+    }
+    expect(unsupportedReason(t, 0)).toBeNull()
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS * 2)).toBeNull()
+    // Unless the worker says it needs a person.
+    digest(t, wire({ type: 'control_request', request_id: 'w1', request: { subtype: 'something_new', requires_user_interaction: true } }), AT)
+    unsupportedReason(t, FOREIGN_GRACE_MS * 2)
+    expect(unsupportedReason(t, FOREIGN_GRACE_MS * 4)).toMatch(/something_new/)
   })
 
   it('drops irrelevant event types without counting them as unknown', () => {
     const t = newTracker()
     for (let i = 0; i < 60; i++) digest(t, wire({ type: 'log', line: 'x' }, 'env_manager_log'), AT)
-    expect(unsupportedReason(t)).toBeNull()
+    expect(unsupportedReason(t, 0)).toBeNull()
   })
 
   it('gives up when most recent payloads are unrecognised', () => {
     const t = newTracker()
     for (let i = 0; i < UNKNOWN_MIN - 1; i++) digest(t, wire({ type: 'brand_new_thing' }), AT)
-    expect(unsupportedReason(t)).toBeNull()
+    expect(unsupportedReason(t, 0)).toBeNull()
     digest(t, wire({ type: 'brand_new_thing' }), AT)
-    expect(unsupportedReason(t)).toMatch(/does not understand/)
+    expect(unsupportedReason(t, 0)).toMatch(/does not understand/)
   })
 })

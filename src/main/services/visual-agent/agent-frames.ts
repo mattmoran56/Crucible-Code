@@ -62,15 +62,22 @@ export function workspaceTabId(opts: Pick<VisualAgentStartOptions, 'agentId' | '
   return opts.agentId.startsWith(prefix) ? opts.agentId.slice(prefix.length) : opts.agentId
 }
 
-/** Report a run-state transition as a tab-status event on `tabId` of `sessionId`. */
+/**
+ * Report a run-state transition as a tab-status event on `tabId` of
+ * `sessionId`. `silent`: the tab status only, no OS notification.
+ */
 export function reportTransition(
   sessionId: string,
   tabId: string,
   prev: VisualAgentRunState,
-  next: VisualAgentRunState
+  next: VisualAgentRunState,
+  opts?: { silent?: boolean }
 ): void {
   const hookType = hookTypeForTransition(prev, next)
-  if (hookType) handleHookEvent(sessionId, tabId, hookType)
+  if (hookType) {
+    if (opts) handleHookEvent(sessionId, tabId, hookType, opts)
+    else handleHookEvent(sessionId, tabId, hookType)
+  }
 }
 
 /** A tool result's text cut to MAX_TOOL_RESULT_CHARS, saying how much was left out. */

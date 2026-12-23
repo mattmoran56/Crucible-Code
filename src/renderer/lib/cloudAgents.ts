@@ -1,18 +1,21 @@
 // Keeps a cloud agent (see lib/cloudView) running for every live cloud
-// session of the open project, whether or not its Agent tab has been opened
-// and whichever view it shows: the agent's state is what raises the
-// session's notifications. An agent is released once its session stops being
-// a cloud session (teleported) — CloudAgentHost releases it before a teleport
-// starts, and this reconciles anything else.
+// session of each project opened in this run, whether or not its Agent tab
+// has been opened and whichever view it shows: the agent's state is what
+// raises the session's notifications. Switching projects does not release
+// the last project's agents, on purpose: their sessions keep notifying, as
+// they did before. An agent is released once its session stops being a
+// cloud session (teleported) — CloudAgentHost marks the session teleporting
+// and releases it before a teleport starts, and this reconciles anything else.
 
 import { useEffect, useSyncExternalStore } from 'react'
 import type { VisualAgentStartOptions } from '../../shared/visual-agent'
 import { useCloudSessionStore } from '../stores/cloudSessionStore'
 import { useCloudWebPoolStore } from '../stores/cloudWebPoolStore'
+import { useNotificationStore } from '../stores/notificationStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useSessionStore } from '../stores/sessionStore'
 import { useVisualAgentStore } from '../stores/visualAgentStore'
-import { cloudAgentId, cloudAgentStartOptions, wantsCloudAgent } from './cloudView'
+import { CLOUD_AGENT_SUFFIX, cloudAgentId, cloudAgentStartOptions, wantsCloudAgent } from './cloudView'
 
 /** Sessions whose cloud agent this renderer started (and so must release). */
 const held = new Set<string>()
@@ -51,7 +54,12 @@ export async function releaseCloudAgent(sessionId: string): Promise<void> {
   const id = cloudAgentId(sessionId)
   const store = useVisualAgentStore.getState()
   if (store.options[id]) return store.release(id)
-  // Only ever ensured in the background: the store doesn't hold it.
+  // Only ever ensured in the background: the store doesn't hold it. Its
+  // frames may have left a status, which must not read as live any more.
+  useVisualAgentStore.setState((s) => {
+    const snap = s.agents[id]
+    return snap?.cloudStatus ? { agents: { ...s.agents, [id]: { ...snap, cloudStatus: undefined } } } : s
+  })
   try {
     await bridge()?.stop?.(id)
   } catch {
@@ -59,15 +67,33 @@ export async function releaseCloudAgent(sessionId: string): Promise<void> {
   }
 }
 
+/**
+ * The browser check raised an attention dot on a session's Agent tab (main
+ * process, cloud-agent). Once it is passed, put the tab back to what the
+ * agent is doing: running, or nothing (still waiting on a person keeps it).
+ */
+function clearChallengeAttention(sessionId: string, state: string | undefined): void {
+  const notes = useNotificationStore.getState()
+  if (notes.contextStatuses.get(sessionId)?.get('agent') !== 'attention' || state === 'needs-input') return
+  if (state === 'running') {
+    notes.handleHookEvent(sessionId, 'agent', 'prompt')
+    return
+  }
+  // A stop while attention is up waits for it to be cleared; clear it now.
+  notes.handleHookEvent(sessionId, 'agent', 'stop')
+  notes.clearTabStatus(sessionId, 'agent')
+}
+
 /** App-level: a cloud agent per live cloud session of the open project. */
 export function useCloudAgentsBootstrap(): void {
   const sessions = useSessionStore((s) => s.sessions)
   const teleports = useCloudSessionStore((s) => s.teleports)
+  const teleporting = useCloudSessionStore((s) => s.teleporting)
   const projects = useProjectStore((s) => s.projects)
   const accounts = useProjectStore((s) => s.claudeAccounts)
   useEffect(() => {
     for (const session of sessions) {
-      if (wantsCloudAgent(session, session.id in teleports)) {
+      if (wantsCloudAgent(session, session.id in teleports || session.id in teleporting)) {
         const project = projects.find((p) => p.id === session.projectId)
         const opts = cloudAgentStartOptions(session, project, accounts)
         if (opts) ensureBackgroundCloudAgent(opts)
@@ -75,17 +101,23 @@ export function useCloudAgentsBootstrap(): void {
         void releaseCloudAgent(session.id)
       }
     }
-  }, [sessions, teleports, projects, accounts])
+  }, [sessions, teleports, teleporting, projects, accounts])
 
-  // A browser check ends for every tab once the session whose page cleared it is live.
-  useEffect(
-    () =>
-      useVisualAgentStore.subscribe((state) => {
-        const episode = challenge
-        if (episode && state.agents[cloudAgentId(episode.sessionId)]?.cloudStatus?.kind === 'live') endCloudChallenge()
-      }),
-    [],
-  )
+  // A browser check ends for every tab once the session whose page cleared it
+  // is live, and the attention dot it raised goes with it.
+  useEffect(() => {
+    const challenged = new Set<string>()
+    return useVisualAgentStore.subscribe((state) => {
+      const episode = challenge
+      if (episode && state.agents[cloudAgentId(episode.sessionId)]?.cloudStatus?.kind === 'live') endCloudChallenge()
+      for (const [id, snap] of Object.entries(state.agents)) {
+        if (!id.endsWith(CLOUD_AGENT_SUFFIX)) continue
+        const kind = snap.cloudStatus?.kind
+        if (kind === 'challenge') challenged.add(id)
+        else if (kind === 'live' && challenged.delete(id)) clearChallengeAttention(id.slice(0, -CLOUD_AGENT_SUFFIX.length), snap.state)
+      }
+    })
+  }, [])
 }
 
 /**

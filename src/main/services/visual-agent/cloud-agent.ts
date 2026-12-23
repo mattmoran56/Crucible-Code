@@ -50,7 +50,7 @@ import {
   type CloudTransport,
   type WireEvent,
 } from './cloud-api'
-import { loadHistory, pollNewer, type PageFetcher } from './cloud-events'
+import { historyStep, newHistoryProgress, pollNewer, sortUnique, type HistoryProgress, type PageFetcher } from './cloud-events'
 import {
   RequestBudget,
   STATUS_EVERY_POLLS,
@@ -73,6 +73,8 @@ export const ECHO_TIMEOUT_MS = 20_000
 export const STUCK_AFTER_MS = 10 * 60_000
 /** How many of the newest events an unopened agent reads to learn its state. */
 export const SHALLOW_PAGE_SIZE = 50
+/** Between two pages of a history load: long enough for other sessions' due polls to go first. */
+export const HISTORY_PAGE_GAP_MS = 250
 
 export const OLDER_ON_CLAUDE_AI = 'Older messages are on claude.ai'
 export const ECHO_MISSING =
@@ -87,6 +89,8 @@ interface CloudAgent {
   display: boolean
   /** The full history is held (read while on screen); otherwise only the newest page was read. */
   historyLoaded: boolean
+  /** A history load part way through (a page a poll); null when none is going. */
+  history: HistoryProgress | null
   events: VisualAgentEvent[]
   ctx: NormaliseContext
   tracker: CloudTracker
@@ -114,7 +118,7 @@ interface CloudAgent {
   lastEventAt: number
   /** Our sent messages by uuid, with when they should have shown up. */
   pendingEcho: Map<string, number>
-  /** Apply the next batch without tab-status events (after a reconnect). */
+  /** Apply the next batch without OS notifications, tab status only (after a reconnect). */
   quietNext: boolean
 }
 
@@ -238,15 +242,20 @@ function onCredentialsChanged(): void {
 
 /* --- requests -------------------------------------------------------------- */
 
+/** Thrown for a read whose agent was disposed or reset while it waited its turn. */
+class StaleRead extends Error {}
+
 async function call(
   a: CloudAgent,
   method: 'GET' | 'POST',
   path: string,
-  body?: unknown
+  body?: unknown,
+  current?: () => boolean
 ): Promise<unknown> {
   const write = method === 'POST'
   if (!write) {
     for (let wait = budget.waitMs(); wait > 0; wait = budget.waitMs()) await sleep(wait)
+    if (current && !current()) throw new StaleRead('stale read')
   }
   budget.take(write)
   let res
@@ -261,9 +270,10 @@ async function call(
   return classified.json
 }
 
-function pageFetcher(a: CloudAgent): PageFetcher {
+/** Pages of `a`'s events; `current` false (disposed, reset) stops before the request goes out. */
+function pageFetcher(a: CloudAgent, current?: () => boolean): PageFetcher {
   return async (cursor, limit) => {
-    const json = await call(a, 'GET', eventsPath(a.apiSessionId, limit, cursor))
+    const json = await call(a, 'GET', eventsPath(a.apiSessionId, limit, cursor), undefined, current)
     const page = parseEventsPage(json)
     if ('error' in page) throw new CloudApiError({ kind: 'unsupported', reason: page.error })
     return page
@@ -301,6 +311,7 @@ function handleFailure(a: CloudAgent, err: unknown): void {
       const delay = backoffMs(a.failures, retryAfter)
       a.dueAt = now() + delay
       if (result.kind === 'retry' && result.rateLimited) pausedUntil = Math.max(pausedUntil, a.dueAt)
+      // Caught up after: whatever changed meanwhile shows on the tab, without an OS notification.
       a.quietNext = true
       setOwnStatus(a, { kind: 'error', message: result.message, retryingAt: new Date(a.dueAt).toISOString() })
       return
@@ -344,7 +355,7 @@ function emitState(a: CloudAgent): void {
   emitAgentFrame(a.agentId, { t: 'state', state: a.state, turnStartedAt: a.turnStartedAt })
 }
 
-/** Take the tracker's run state; report the transition unless `quiet`. */
+/** Take the tracker's run state and report the transition: on the tab only (no OS notification) when `quiet`. */
 function syncState(a: CloudAgent, quiet: boolean): void {
   const next = runStateOf(a.tracker)
   const prev = a.state
@@ -354,15 +365,31 @@ function syncState(a: CloudAgent, quiet: boolean): void {
   a.state = next
   if (prev !== next) console.log(`[cloud-agent] ${a.agentId}: ${prev} -> ${next}${quiet ? ' (quiet)' : ''}`)
   emitState(a)
-  if (!quiet) reportTransition(a.opts.sessionId, CLOUD_AGENT_TAB, prev, next)
+  reportTransition(a.opts.sessionId, CLOUD_AGENT_TAB, prev, next, quiet ? { silent: true } : undefined)
 }
 
+/** Notes are made here, not read: numbered app-wide, so a later load's never collide with an earlier one's. */
+let noteCount = 0
+
 function noteEvent(a: CloudAgent, label: string, text: string): VisualAgentEvent {
-  return { uuid: `${a.agentId}:note:${a.ctx.seq}`, seq: a.ctx.seq++, threadId: 'main', at: nowIso(), kind: 'note', source: 'meta', label, text }
+  return { uuid: `${a.agentId}:note:${++noteCount}`, seq: a.ctx.seq++, threadId: 'main', at: nowIso(), kind: 'note', source: 'meta', label, text }
 }
 
 function errorFrame(a: CloudAgent, message: string): void {
   emitAgentFrame(a.agentId, { t: 'error', message })
+}
+
+function closedAskEvent(a: CloudAgent, key: string, id: string, at: string, history: boolean): VisualAgentEvent {
+  return {
+    uuid: `${a.agentId}:${key}`,
+    seq: a.ctx.seq++,
+    threadId: 'main',
+    at,
+    kind: 'ask-result',
+    id,
+    decision: 'deny',
+    ...(history ? { replayed: true } : {}),
+  }
 }
 
 /** Fold wire events (ascending) into the agent: run state, meta, and (when shown) events. */
@@ -404,23 +431,21 @@ function apply(a: CloudAgent, wire: readonly WireEvent[], opts: { quiet: boolean
     }
     // Closed without a decision we can read (an error reply, a cancel): still close it on screen.
     if (d.closedAsk && !made.some((e) => e.kind === 'ask-result') && !a.tracker.answeredHere.has(d.closedAsk)) {
-      made.push({
-        uuid: `${a.agentId}:${event.seq}:closed`,
-        seq: a.ctx.seq++,
-        threadId: 'main',
-        at,
-        kind: 'ask-result',
-        id: d.closedAsk,
-        decision: 'deny',
-        ...(opts.history ? { replayed: true } : {}),
-      })
+      made.push(closedAskEvent(a, `${event.seq}:closed`, d.closedAsk, at, opts.history))
+    }
+    // Left open by an interrupted turn. Not shown yet (same batch): it reads
+    // "never answered". Already shown: closed like a cancel.
+    for (const id of d.clearedAsks) {
+      const unsent = out.find((e) => e.kind === 'ask' && e.id === id)
+      if (unsent) unsent.replayed = true
+      else made.push(closedAskEvent(a, `${event.seq}:cleared:${id}`, id, at, opts.history))
     }
     out.push(...made)
   }
   a.ctx.replayed = false
   if (wire.length > 0) a.lastEventAt = now()
   if (out.length > 0) pushHeldEvents(a.agentId, a.events, out)
-  const reason = unsupportedReason(a.tracker)
+  const reason = unsupportedReason(a.tracker, now())
   if (reason) setUnsupported(a, reason)
   syncState(a, opts.quiet)
 }
@@ -446,15 +471,23 @@ async function checkLife(a: CloudAgent): Promise<void> {
  * session in the project is started at app load, and paging them all back
  * would spend the request budget on conversations nobody is looking at. The
  * rest read the newest page, enough for the run state.
+ *
+ * The history comes a page a poll, so other sessions' polls go in between;
+ * null until its last page is in. A failed page is read again next time.
  */
-async function firstLoad(a: CloudAgent): Promise<{ events: WireEvent[]; full: boolean }> {
-  const fetchPage = pageFetcher(a)
-  if (!a.display || !a.focused) {
-    return { events: (await pollNewer(fetchPage, null, { pageSize: SHALLOW_PAGE_SIZE })).events, full: false }
+async function firstLoad(
+  a: CloudAgent,
+  current: () => boolean
+): Promise<{ events: WireEvent[]; full: boolean; capped: boolean } | null> {
+  const fetchPage = pageFetcher(a, current)
+  if (!a.history && (!a.display || !a.focused)) {
+    return { events: (await pollNewer(fetchPage, null, { pageSize: SHALLOW_PAGE_SIZE })).events, full: false, capped: false }
   }
-  const load = await loadHistory(fetchPage)
-  if (load.capped) pushHeldEvents(a.agentId, a.events, [noteEvent(a, OLDER_ON_CLAUDE_AI, 'This view starts partway through the session. Open it on claude.ai to see everything.')])
-  return { events: load.events, full: true }
+  const p = (a.history ??= newHistoryProgress())
+  await historyStep(p, fetchPage)
+  if (!p.done) return null
+  a.history = null
+  return { events: sortUnique(p.read), full: true, capped: p.capped }
 }
 
 /** An agent on screen that holds only the newest page: read its whole history now. */
@@ -467,8 +500,17 @@ async function pollAgent(a: CloudAgent): Promise<void> {
   const current = (): boolean => agents.get(a.agentId) === a && a.gen === gen
   try {
     if (!a.loaded) {
-      const load = await firstLoad(a)
+      const load = await firstLoad(a, current)
       if (!current()) return
+      if (!load) {
+        // More history to read: the next page once other due polls have had a go.
+        a.failures = 0
+        a.dueAt = now() + HISTORY_PAGE_GAP_MS
+        return
+      }
+      // Whatever the renderer still holds (an earlier agent on this id, released) is not this load's.
+      if (a.display) emitAgentFrame(a.agentId, { t: 'events-reset' })
+      if (load.capped) pushHeldEvents(a.agentId, a.events, [noteEvent(a, OLDER_ON_CLAUDE_AI, 'This view starts partway through the session. Open it on claude.ai to see everything.')])
       apply(a, load.events, { quiet: true, history: true })
       a.loaded = true
       a.historyLoaded = load.full
@@ -477,7 +519,8 @@ async function pollAgent(a: CloudAgent): Promise<void> {
     } else if (a.life === 'ended') {
       await checkLife(a)
     } else {
-      const polled = await pollNewer(pageFetcher(a), a.lastSeq)
+      // Loaded with nothing in it: every event is new, not just the newest page's.
+      const polled = await pollNewer(pageFetcher(a, current), a.lastSeq ?? -1)
       if (!current()) return
       if (polled.gap && a.display) {
         pushHeldEvents(a.agentId, a.events, [noteEvent(a, 'Some messages were skipped', 'The view fell behind; open the session on claude.ai to see the messages in between.')])
@@ -580,6 +623,7 @@ function resetHistory(a: CloudAgent): void {
   a.lastSeq = null
   a.loaded = false
   a.historyLoaded = false
+  a.history = null
   a.failures = 0
   a.dueAt = now()
   a.pendingEcho.clear()
@@ -598,6 +642,7 @@ function createAgent(opts: VisualAgentStartOptions, display: boolean): CloudAgen
     apiSessionId,
     display,
     historyLoaded: false,
+    history: null,
     events: [],
     ctx: { seq: 0, fallbackId: () => '', now: nowIso, lastSession: null },
     tracker: newTracker(),
@@ -768,8 +813,14 @@ export async function sendCloudAgentMessage(agentId: string, text: string, attac
   const images = imagesOf(attachments)
   if (!text.trim() && images.length === 0) return
   const uuid = newUuid()
-  await post(a, userMessageBody(a.apiSessionId, uuid, userContent(text, images)), 'the message')
+  // Before the POST: a poll can see the echo before the POST returns.
   a.pendingEcho.set(uuid, now() + ECHO_TIMEOUT_MS)
+  try {
+    await post(a, userMessageBody(a.apiSessionId, uuid, userContent(text, images)), 'the message')
+  } catch (err) {
+    a.pendingEcho.delete(uuid)
+    throw err
+  }
   a.life = a.life === 'ended' ? 'unknown' : a.life
   if (!a.tracker.turnActive) {
     a.tracker.turnActive = true
