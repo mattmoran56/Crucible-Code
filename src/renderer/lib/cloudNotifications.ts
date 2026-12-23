@@ -3,11 +3,15 @@
 // process intercepts them in the page (main/services/claude-web-notifications)
 // and sends them here; we work out which Crucible session they belong to and
 // hand them back to main to show, after noting them for the session's card.
+// A session whose native cloud agent is live notifies from the agent's own
+// state, so its page's notifications are dropped rather than shown twice.
 
 import { cloudNoticeKind, type CloudWebNotificationEvent } from '../../shared/cloud-session'
 import type { Session } from '../../shared/types'
 import { sessionOfCloudGuest } from '../components/agent-browser/AgentBrowserLayer'
 import { useCloudNoticeStore } from '../stores/cloudNoticeStore'
+import { useVisualAgentStore } from '../stores/visualAgentStore'
+import { cloudAgentId } from './cloudView'
 import { useProjectStore } from '../stores/projectStore'
 import { useSessionStore } from '../stores/sessionStore'
 
@@ -19,6 +23,8 @@ export interface ResolveDeps {
   listSessions: (projectId: string) => Promise<Session[]>
   /** The session whose Agent tab holds guest page `webContentsId`. */
   sessionOfGuest: (webContentsId: number) => string | null
+  /** Whether the session's native cloud agent is reading it (and so notifies itself). */
+  nativeLive?: (sessionId: string) => boolean
 }
 
 const defaultDeps: ResolveDeps = {
@@ -26,6 +32,7 @@ const defaultDeps: ResolveDeps = {
   projectIds: () => useProjectStore.getState().projects.map((p) => p.id),
   listSessions: (projectId) => window.api.session.list(projectId),
   sessionOfGuest: (id) => sessionOfCloudGuest(id),
+  nativeLive: (sessionId) => useVisualAgentStore.getState().agents[cloudAgentId(sessionId)]?.cloudStatus?.kind === 'live',
 }
 
 /**
@@ -62,10 +69,11 @@ export async function relayCloudWebNotification(
   now: () => number = Date.now,
 ): Promise<string | null> {
   const sessionId = await resolveCloudNotificationSession(event, deps)
+  if (sessionId && deps.nativeLive?.(sessionId)) return sessionId
   const kind = cloudNoticeKind(event.title, event.body)
   if (sessionId) {
     useCloudNoticeStore.getState().setNotice(sessionId, { title: event.title, body: event.body, kind, at: now() })
   }
-  await window.api.notification.relayCloudNotification(sessionId, event.title, event.body, kind)
+  await window.api.notification.relayCloudNotification(sessionId, event.title, event.body, kind, event.cloudSessionId)
   return sessionId
 }

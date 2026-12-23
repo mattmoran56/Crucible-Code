@@ -34,6 +34,10 @@ export interface VisualAgentApi {
   forkStop(agentId: string, forkId: string): Promise<unknown> | void
   getState(agentId: string): Promise<VisualAgentSnapshot | null>
   onFrame(cb: (agentId: string, frame: VisualAgentFrame) => void): () => void
+  /** A cloud-backed agent: re-check its link to claude.ai now. */
+  cloudRetry?(agentId: string): Promise<unknown> | void
+  /** A cloud-backed agent: whether its view is on screen (the main process polls it faster). */
+  cloudFocus?(agentId: string, visible: boolean): Promise<unknown> | void
 }
 
 const api = (): VisualAgentApi | null => {
@@ -168,6 +172,13 @@ export const reduceFrame = (snap: VisualAgentSnapshot, frame: VisualAgentFrame):
       forks[at] = { ...fork, events }
       return { ...snap, forks }
     }
+    case 'cloud-status':
+      return { ...snap, cloudStatus: frame.status }
+    case 'events-reset': {
+      // Keep only messages drawn optimistically that the history has not echoed yet.
+      const pending = snap.events.filter((e) => e.uuid.startsWith(LOCAL_UUID))
+      return { ...snap, events: pending, partial: null }
+    }
     case 'error':
       return snap
   }
@@ -262,6 +273,11 @@ interface VisualAgentStoreState {
   forkSend: (agentId: string, forkId: string, text: string) => Promise<void>
   forkStop: (agentId: string, forkId: string) => Promise<void>
 
+  /** A cloud-backed agent: re-check its link to claude.ai now (after a sign-in or browser check). */
+  cloudRetry: (agentId: string) => Promise<void>
+  /** A cloud-backed agent: tell the main process whether its view is on screen. */
+  cloudFocus: (agentId: string, visible: boolean) => void
+
   setUi: (agentId: string, patch: Partial<VisualAgentUi>) => void
   clearError: (agentId: string) => void
 }
@@ -303,7 +319,9 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
     }
     subscribe()
     try {
-      const existing = await bridge.getState(opts.agentId)
+      // A cloud agent may be a background poller with no history yet: `start`
+      // upgrades it (and is a no-op for one already started).
+      const existing = opts.cloud ? null : await bridge.getState(opts.agentId)
       // An agent this renderer released (tab closed, view switched) comes back
       // on its conversation rather than as an ended transcript.
       const revive = existing !== null && released.has(opts.agentId) && (existing.state === 'done' || existing.state === 'failed')
@@ -518,6 +536,18 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
       } catch (error) {
         fail(agentId, error)
       }
+    },
+
+    cloudRetry: async (agentId) => {
+      try {
+        await api()?.cloudRetry?.(agentId)
+      } catch (error) {
+        fail(agentId, error)
+      }
+    },
+
+    cloudFocus: (agentId, visible) => {
+      void Promise.resolve(api()?.cloudFocus?.(agentId, visible)).catch(() => {})
     },
 
     setUi: (agentId, patch) =>

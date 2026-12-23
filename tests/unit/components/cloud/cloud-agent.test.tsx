@@ -43,6 +43,7 @@ import { _resetAppliedTeleports } from '../../../../src/renderer/lib/cloudTelepo
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { useProjectStore } from '../../../../src/renderer/stores/projectStore'
 import { useWorkspaceLayoutStore } from '../../../../src/renderer/stores/workspaceLayoutStore'
+import { useSettingsStore } from '../../../../src/renderer/stores/settingsStore'
 
 const cloudSession = {
   id: 's1',
@@ -123,6 +124,8 @@ beforeEach(() => {
   useCloudSessionStore.setState({ teleports: {}, teleportRuns: {}, branchNotices: {} })
   useCloudWebPoolStore.setState({ entries: {}, claims: {} })
   useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: {} })
+  // These cover the page and teleport; the native view has its own tests (cloud-native-view).
+  useSettingsStore.setState({ cloudViewMode: 'web' })
 })
 
 const panel = () => screen.queryByTestId('cloud-agent-panel')

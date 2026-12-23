@@ -18,7 +18,6 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
-import { IPC } from '../../../shared/constants'
 import {
   DEFAULT_VISUAL_AGENT_MODEL,
   type VisualAgentAskDecision,
@@ -32,9 +31,19 @@ import {
   type VisualAgentStartOptions,
   withAttachmentLines,
 } from '../../../shared/visual-agent'
-import { isClaudeEffort, type ClaudeEffort, type HookType } from '../../../shared/types'
-import { emitToRenderer } from '../event-bus'
-import { handleHookEvent, VISUAL_AGENT_HOOK_TAB } from '../notification-server'
+import { isClaudeEffort, type ClaudeEffort } from '../../../shared/types'
+import { VISUAL_AGENT_HOOK_TAB } from '../notification-server'
+import {
+  MAX_HELD_EVENTS,
+  boundedEvent,
+  buildSnapshot,
+  emitAgentFrame,
+  pushHeldEvents,
+  reportTransition,
+  setAgentFramesWindow,
+  trimHeldEvents,
+  workspaceTabId,
+} from './agent-frames'
 import { killChildTree } from '../claude-headless.service'
 import { writeClaudeHookSettings } from '../hook.service'
 import { scrubInheritedClaudeSession } from '../claude-env'
@@ -84,13 +93,13 @@ const INTERRUPT_FALLBACK_MS = 3000
 const SET_MODEL_FALLBACK_MS = 10000
 const RESTART_EXIT_WAIT_MS = 3000
 const INITIALIZE_WAIT_MS = 30000
-/**
- * How many events an agent keeps in memory (live and replayed). Older ones
- * are dropped from the snapshot; the full conversation stays on disk.
- */
-export const MAX_HELD_EVENTS = 5000
-/** A tool result longer than this (file contents, command output) is cut down in memory. */
-export const MAX_TOOL_RESULT_CHARS = 32 * 1024
+export {
+  MAX_HELD_EVENTS,
+  MAX_TOOL_RESULT_CHARS,
+  boundedEvent,
+  hookTypeForTransition,
+  workspaceTabId,
+} from './agent-frames'
 
 type Child = ChildProcessWithoutNullStreams
 
@@ -141,12 +150,11 @@ interface LiveAgent {
   ready: Promise<void>
 }
 
-let mainWindow: BrowserWindow | null = null
 const agents = new Map<string, LiveAgent>()
 let controlCounter = 0
 
 export function setVisualAgentWindow(window: BrowserWindow | null): void {
-  mainWindow = window
+  setAgentFramesWindow(window)
 }
 
 export function transcriptDir(): string {
@@ -158,38 +166,11 @@ const noSpend = (): AgentSpend => ({ costUsd: 0, durationMs: 0, apiDurationMs: 0
 const nextRequestId = (kind: string): string => `crucible-${kind}-${Date.now()}-${++controlCounter}`
 
 function emit(held: LiveAgent, frame: VisualAgentFrame): void {
-  emitToRenderer(mainWindow, IPC.VISUAL_AGENT_FRAME, held.agentId, frame)
-}
-
-/**
- * Which tab-status event a run-state transition means, in the same vocabulary
- * as the Claude Code hooks terminals use (prompt → working, notification →
- * needs attention, stop → done). Visual agents report from their run state
- * instead of hooks: permission and AskUserQuestion prompts go over stdio
- * (`--permission-prompt-tool stdio`), so the Notification hook never fires.
- */
-export function hookTypeForTransition(
-  prev: VisualAgentRunState,
-  next: VisualAgentRunState
-): HookType | null {
-  if (prev === next) return null
-  // Includes needs-input → running: answering the last ask resumes the turn
-  // and clears the attention dot.
-  if (next === 'running') return 'prompt'
-  if (next === 'needs-input') return 'notification'
-  if (next === 'idle' && (prev === 'running' || prev === 'needs-input')) return 'stop'
-  return null
-}
-
-/** The workspace tab an agent lives in: agentId is `${sessionId}:${tabKey}`. */
-export function workspaceTabId(opts: Pick<VisualAgentStartOptions, 'agentId' | 'sessionId'>): string {
-  const prefix = `${opts.sessionId}:`
-  return opts.agentId.startsWith(prefix) ? opts.agentId.slice(prefix.length) : opts.agentId
+  emitAgentFrame(held.agentId, frame)
 }
 
 function reportStatus(held: LiveAgent, prev: VisualAgentRunState, next: VisualAgentRunState): void {
-  const hookType = hookTypeForTransition(prev, next)
-  if (hookType) handleHookEvent(held.opts.sessionId, workspaceTabId(held.opts), hookType)
+  reportTransition(held.opts.sessionId, workspaceTabId(held.opts), prev, next)
 }
 
 function setState(held: LiveAgent, state: VisualAgentRunState): void {
@@ -201,27 +182,12 @@ function setState(held: LiveAgent, state: VisualAgentRunState): void {
   reportStatus(held, prev, state)
 }
 
-/** A tool result's text cut to MAX_TOOL_RESULT_CHARS, saying how much was left out. */
-export function boundedEvent(event: VisualAgentEvent): VisualAgentEvent {
-  if (event.kind !== 'tool-result' || event.text.length <= MAX_TOOL_RESULT_CHARS) return event
-  const omitted = event.text.length - MAX_TOOL_RESULT_CHARS
-  const kb = Math.max(1, Math.round(omitted / 1024))
-  return { ...event, text: `${event.text.slice(0, MAX_TOOL_RESULT_CHARS)}\n… (${kb} KB more not shown)` }
-}
-
-/** Keep the newest MAX_HELD_EVENTS events. */
 function trimEvents(held: LiveAgent): void {
-  const over = held.events.length - MAX_HELD_EVENTS
-  if (over > 0) held.events.splice(0, over)
+  trimHeldEvents(held.events)
 }
 
 function pushEvents(held: LiveAgent, events: VisualAgentEvent[]): void {
-  for (const raw of events) {
-    const event = boundedEvent(raw)
-    held.events.push(event)
-    emit(held, { t: 'event', event })
-  }
-  trimEvents(held)
+  pushHeldEvents(held.agentId, held.events, events)
 }
 
 function errorEvent(held: LiveAgent, message: string): void {
@@ -236,20 +202,20 @@ function forkSnapshot(fork: LiveFork): VisualAgentFork {
 
 function snapshotOf(held: LiveAgent): VisualAgentSnapshot {
   const partial = held.lastPartialId ? held.partials.get(held.lastPartialId) ?? null : null
-  return {
+  return buildSnapshot({
     agentId: held.agentId,
     claudeSessionId: held.claudeSessionId,
     model: held.model,
     state: held.state,
-    events: [...held.events],
-    partial: partial ? { ...partial } : null,
-    usage: held.usage ? { ...held.usage } : null,
+    events: held.events,
+    partial,
+    usage: held.usage,
     forks: held.forks.map(forkSnapshot),
     turnStartedAt: held.turnStartedAt,
-    ...(held.commands ? { commands: [...held.commands] } : {}),
-    ...(held.models ? { models: [...held.models] } : {}),
+    ...(held.commands ? { commands: held.commands } : {}),
+    ...(held.models ? { models: held.models } : {}),
     effort: held.effort,
-  }
+  })
 }
 
 function emitForks(held: LiveAgent): void {

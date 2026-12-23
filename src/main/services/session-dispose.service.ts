@@ -1,6 +1,7 @@
 /**
  * Forget everything the main process holds for a session that was deleted:
- * its visual agents (process, forks, in-memory transcript), its cloud create
+ * its visual agents (process, forks, in-memory transcript), its cloud-backed
+ * agents (their pollers), its cloud create
  * and teleport runs, its usage polling and its notification context. Each of
  * these is otherwise kept for the life of the app, so a long-running app that
  * creates and deletes many sessions grows without bound.
@@ -13,11 +14,13 @@ import { forgetTeleport } from './cloud-teleport.service'
 import { removeContextMapping } from './notification-server'
 import { unregisterSession } from './usage.service'
 import { disposeVisualAgentsForSession } from './visual-agent/visual-agent.service'
+import { disposeCloudAgentsForSession } from './visual-agent/cloud-agent'
 
 export function disposeSession(sessionId: string): void {
   if (typeof sessionId !== 'string' || !sessionId) return
   const steps: [string, () => unknown][] = [
     ['visual agents', () => disposeVisualAgentsForSession(sessionId)],
+    ['cloud agents', () => disposeCloudAgentsForSession(sessionId)],
     ['cloud create', () => forgetCloudCreate(sessionId)],
     ['teleport', () => forgetTeleport(sessionId)],
     ['usage', () => unregisterSession(sessionId)],

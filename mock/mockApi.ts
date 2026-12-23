@@ -153,6 +153,7 @@ function vaEmit(agentId: string, frame: VisualAgentFrame) {
       snap.turnStartedAt = frame.turnStartedAt
     } else if (frame.t === 'session') snap.model = frame.model
     else if (frame.t === 'forks') snap.forks = frame.forks
+    else if (frame.t === 'cloud-status') snap.cloudStatus = frame.status
     else if (frame.t === 'partial') snap.partial = frame.text ? { messageId: frame.messageId, threadId: frame.threadId, text: frame.text } : null
   }
   for (const cb of visualAgentListeners) cb(agentId, frame)
@@ -514,6 +515,11 @@ export const mockApi = {
           usage: null,
           forks: [],
           turnStartedAt: null,
+          // A cloud-backed agent reads the session from claude.ai: the mock one
+          // comes with the demo conversation, and its link is always fine.
+          ...(opts.cloud
+            ? { claudeSessionId: null, events: demoVisualAgentSnapshot(opts.agentId).events, cloudStatus: { kind: 'live' as const } }
+            : {}),
         }
         visualAgentSnapshots.set(opts.agentId, snap)
         const prompt = opts.initialPrompt
@@ -595,6 +601,11 @@ export const mockApi = {
       const forks = visualAgentSnapshots.get(agentId)?.forks ?? []
       vaEmit(agentId, { t: 'forks', forks: forks.map((f) => (f.id === forkId && f.state === 'running' ? { ...f, state: 'done' as const } : f)) })
     },
+    cloudRetry: async (agentId: string) => {
+      vaEmit(agentId, { t: 'cloud-status', status: { kind: 'live' } })
+    },
+    cloudFocus: async () => {},
+    cloudEnsure: async () => {},
     getState: async (agentId: string): Promise<VisualAgentSnapshot | null> => {
       const snap = visualAgentSnapshots.get(agentId)
       return snap ? { ...snap, events: [...snap.events], forks: [...snap.forks] } : null

@@ -9,6 +9,7 @@ import {
 import { setNotificationFocusResolver } from './services/notification.service'
 import { killAllTerminals } from './services/terminal.service'
 import { killAllVisualAgents } from './services/visual-agent/visual-agent.service'
+import { killAllCloudAgents } from './services/visual-agent/cloud-agent'
 import { stopScheduler } from './services/scheduler.service'
 import { startKeepAwake, stopKeepAwake } from './services/keep-awake.service'
 import {
@@ -83,6 +84,7 @@ app.on('before-quit', (event) => {
   }
   killAllTerminals()
   killAllVisualAgents()
+  killAllCloudAgents()
   stopNotificationServer()
   stopScheduler()
   stopRelayServer()
@@ -93,6 +95,7 @@ app.on('before-quit', (event) => {
 app.on('window-all-closed', () => {
   killAllTerminals()
   killAllVisualAgents()
+  killAllCloudAgents()
   stopNotificationServer()
   stopScheduler()
   stopRelayServer()

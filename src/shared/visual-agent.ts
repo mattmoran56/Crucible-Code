@@ -7,6 +7,7 @@
  */
 
 import type { ClaudeEffort } from './types'
+import type { CloudNativeStatus } from './cloud-native'
 
 export interface VisualAgentModel { id: string; label: string; hint: string }
 /**
@@ -146,6 +147,8 @@ export interface VisualAgentSnapshot {
   models?: VisualAgentModel[]
   /** The model effort the process runs on (`--effort`); null or absent: the account default. */
   effort?: ClaudeEffort | null
+  /** A cloud-backed agent only: how its link to claude.ai is doing (see shared/cloud-native). */
+  cloudStatus?: CloudNativeStatus
 }
 
 export type VisualAgentFrame =
@@ -160,6 +163,14 @@ export type VisualAgentFrame =
   | { t: 'models'; models: VisualAgentModel[] }
   | { t: 'effort'; effort: ClaudeEffort | null }
   | { t: 'error'; message: string }
+  /** A cloud-backed agent's link to claude.ai changed (see shared/cloud-native). */
+  | { t: 'cloud-status'; status: CloudNativeStatus }
+  /**
+   * A cloud-backed agent is rebuilding its history (it held only the newest
+   * page, or a retry starts over): drop the events held so far; the full
+   * history follows in order.
+   */
+  | { t: 'events-reset' }
 
 export interface VisualAgentStartOptions {
   agentId: string
@@ -184,6 +195,13 @@ export interface VisualAgentStartOptions {
    * resuming the old one.
    */
   fresh?: boolean
+  /**
+   * Back the agent with a cloud session (Claude Code on the web) instead of a
+   * local `claude -p` process: the main process reads the session's events
+   * from claude.ai and posts messages, interrupts and permission answers to
+   * it. cwd/model/effort/resume are ignored for a cloud agent.
+   */
+  cloud?: { cloudSessionId: string } | null
 }
 
 /**

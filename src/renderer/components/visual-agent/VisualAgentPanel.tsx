@@ -6,6 +6,11 @@
 // full-height panel beside all of this (AsideSplit, wrapped around the panel
 // by its host). Files dropped anywhere on the panel join the composer's
 // attachments.
+//
+// A cloud-backed agent (startOptions.cloud, see shared/cloud-native) shows the
+// same view with only what a cloud session can do: no model or effort picker,
+// asides, restart, end or clear (those drive a local process), and images
+// only as attachments.
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
@@ -14,7 +19,7 @@ import type {
   VisualAgentSnapshot,
   VisualAgentStartOptions,
 } from '../../../shared/visual-agent'
-import { modelsOf, subagentRelayText } from '../../../shared/visual-agent'
+import { isInlineImage, modelsOf, subagentRelayText } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
 import { useDictationStore } from '../../stores/dictationStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -25,7 +30,7 @@ import {
   useVisualAgentStore,
 } from '../../stores/visualAgentStore'
 import { draggingFiles, readAttachments } from './attachments'
-import { sessionCommands } from './commands'
+import { sessionCommands, type SlashCommand } from './commands'
 import { Composer } from './Composer'
 import { useComposerFocus } from './composerFocus'
 import { Close, Power, Restart, Spinner, StopSquare } from './icons'
@@ -51,6 +56,11 @@ const STATE: Record<VisualAgentRunState, { word: string; dot: string; pulse?: bo
 }
 
 const isLive = (state: VisualAgentRunState): boolean => state === 'running' || state === 'needs-input'
+
+/** Panel commands that drive a local process (asides, clear, model, effort): not for a cloud session. */
+const LOCAL_ONLY_COMMANDS = new Set(['/btw', '/clear', '/model', '/effort'])
+export const cloudCommands = (commands: readonly SlashCommand[]): SlashCommand[] =>
+  commands.filter((command) => !LOCAL_ONLY_COMMANDS.has(command.name))
 
 /** Session totals across finished turns. */
 export const totalsOf = (snap: VisualAgentSnapshot): { cost: number | null; tokens: number } => {
@@ -88,8 +98,9 @@ function SessionBar({
 }: {
   snap: VisualAgentSnapshot
   onInterrupt: () => void
-  onEnd: () => void
-  onRestart: () => void
+  /** End and Restart show only when given (not for a cloud session). */
+  onEnd?: () => void
+  onRestart?: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const state = STATE[snap.state]
@@ -142,7 +153,7 @@ function SessionBar({
             autoFocus
             onClick={() => {
               setConfirming(false)
-              onEnd()
+              onEnd?.()
             }}
             className={cn(BAR_BTN, 'border-danger/50 text-danger hover:border-danger hover:text-danger')}
           >
@@ -154,10 +165,12 @@ function SessionBar({
         </span>
       ) : (
         <>
-          <button type="button" onClick={onRestart} className={BAR_BTN} title="Restart the claude process, resuming this conversation">
-            <Restart size={11} /> Restart
-          </button>
-          {!ended ? (
+          {onRestart ? (
+            <button type="button" onClick={onRestart} className={BAR_BTN} title="Restart the claude process, resuming this conversation">
+              <Restart size={11} /> Restart
+            </button>
+          ) : null}
+          {onEnd && !ended ? (
             <button type="button" onClick={() => setConfirming(true)} className={BAR_BTN} title="End this Claude session">
               <Power size={11} /> End session
             </button>
@@ -223,9 +236,13 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId])
 
+  const cloud = !!startOptions.cloud
   const transcript = useMemo(() => buildTranscript(snap.events), [snap.events])
   const asides = useMemo(() => snap.forks.map(asideOf), [snap.forks])
-  const commands = useMemo(() => sessionCommands(snap.commands), [snap.commands])
+  const commands = useMemo(() => {
+    const all = sessionCommands(snap.commands)
+    return cloud ? cloudCommands(all) : all
+  }, [snap.commands, cloud])
   const models = useMemo(() => modelsOf({ models: snap.models }), [snap.models])
   const subagentLabels = useMemo(
     () => ({ models: new Map(models.map((m) => [m.id, m.label])), sessionEffort: snap.effort ?? null }),
@@ -350,14 +367,17 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
   const addFiles = useCallback(
     async (files: File[]): Promise<void> => {
       const waiting = useVisualAgentStore.getState().ui[agentId]?.attachments ?? []
-      const { attachments, problems } = await readAttachments(files, waiting.length)
+      const read = await readAttachments(files, waiting.length)
+      // A cloud session takes images only (sent inline); other files have nowhere to go.
+      const attachments = cloud ? read.attachments.filter((a) => isInlineImage(a)) : read.attachments
+      const problems = cloud && attachments.length < read.attachments.length ? ['Cloud sessions take images only', ...read.problems] : read.problems
       setAttachNotice(problems[0] ?? null)
       if (attachments.length === 0) return
       const now = useVisualAgentStore.getState().ui[agentId]?.attachments ?? []
       setUi({ attachments: [...now, ...attachments] })
       composer.current?.focus()
     },
-    [agentId, setUi],
+    [agentId, setUi, cloud],
   )
   const removeAttachment = (index: number): void => {
     setAttachNotice(null)
@@ -413,14 +433,14 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           data-testid="attachment-drop-zone"
           className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-accent/70 bg-bg/85 text-[13px] font-medium text-text"
         >
-          {canAttach ? 'Drop images or files to attach' : 'Start the session to attach files'}
+          {!canAttach ? 'Start the session to attach files' : cloud ? 'Drop images to attach' : 'Drop images or files to attach'}
         </div>
       ) : null}
       <SessionBar
         snap={snap}
         onInterrupt={() => void actions.interrupt(agentId)}
-        onEnd={() => void actions.stop(agentId)}
-        onRestart={() => void actions.restart(agentId)}
+        onEnd={cloud ? undefined : () => void actions.stop(agentId)}
+        onRestart={cloud ? undefined : () => void actions.restart(agentId)}
       />
 
       {error ? (
@@ -452,9 +472,22 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
         >
           <div ref={logContent} className="mx-auto! flex min-h-full w-full max-w-[920px] flex-col px-5! py-4!">
             {empty ? (
-              <EmptyState snap={snap} cwd={startOptions.cwd} />
+              <EmptyState snap={snap} cwd={startOptions.cwd} cloud={cloud} />
             ) : (
-              <Rows rows={mainRows} ctx={ctx} tail={partialText ? <StreamingText text={partialText} /> : null} />
+              <Rows
+                rows={mainRows}
+                ctx={ctx}
+                tail={
+                  partialText ? (
+                    <StreamingText text={partialText} />
+                  ) : cloud && snap.state === 'running' ? (
+                    // A cloud session streams no partial text: show it is working until the reply lands.
+                    <p className="flex items-center gap-2 text-[12px] text-text-muted" data-testid="cloud-working">
+                      <Spinner className="size-2.5 text-accent" /> Working…
+                    </p>
+                  ) : null
+                }
+              />
             )}
           </div>
         </div>
@@ -506,20 +539,31 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           }}
           running={running}
           disabled={ended || snap.state === 'starting'}
-          placeholder={ended ? 'This session has ended — Restart to continue' : snap.state === 'starting' ? 'Starting Claude…' : undefined}
+          placeholder={
+            ended
+              ? cloud
+                ? 'This cloud session has ended'
+                : 'This session has ended — Restart to continue'
+              : snap.state === 'starting'
+                ? cloud
+                  ? 'Connecting to claude.ai…'
+                  : 'Starting Claude…'
+                : undefined
+          }
           model={snap.model}
           models={models}
-          onModel={(model) => void actions.setModel(agentId, model)}
+          onModel={cloud ? undefined : (model) => void actions.setModel(agentId, model)}
           effort={snap.effort ?? null}
-          onEffort={(effort) => void actions.setEffort(agentId, effort)}
+          onEffort={cloud ? undefined : (effort) => void actions.setEffort(agentId, effort)}
           onSend={send}
           attachments={ui.attachments}
           onAddFiles={(files) => void addFiles(files)}
+          imagesOnly={cloud}
           onRemoveAttachment={removeAttachment}
           notice={attachNotice}
-          onFork={(question) => void actions.fork(agentId, question)}
+          onFork={cloud ? undefined : (question) => void actions.fork(agentId, question)}
           onInterrupt={() => void actions.interrupt(agentId)}
-          onClear={() => void actions.restart(agentId, true)}
+          onClear={cloud ? undefined : () => void actions.restart(agentId, true)}
           commands={commands}
           dictation={dictation}
           onDictation={setDictation}
@@ -531,13 +575,20 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
   )
 }
 
-function EmptyState({ snap, cwd }: { snap: VisualAgentSnapshot; cwd: string }) {
+function EmptyState({ snap, cwd, cloud }: { snap: VisualAgentSnapshot; cwd: string; cloud: boolean }) {
   return (
     <div className="m-auto! flex max-w-sm flex-col items-center gap-2 text-center">
       {snap.state === 'starting' ? (
         <p className="flex items-center gap-2 text-[12.5px] text-text-muted">
-          <Spinner className="text-accent" /> Starting Claude…
+          <Spinner className="text-accent" /> {cloud ? 'Loading the cloud session…' : 'Starting Claude…'}
         </p>
+      ) : cloud ? (
+        <>
+          <p className="text-[14px] font-medium text-text">Nothing here yet</p>
+          <p className="text-[12px] leading-relaxed text-text-muted">
+            This session runs in the cloud on claude.ai. Its messages, tool calls and sub-agents show up here as it works.
+          </p>
+        </>
       ) : (
         <>
           <p className="text-[14px] font-medium text-text">What should Claude work on?</p>

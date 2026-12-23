@@ -147,19 +147,37 @@ export function handleHookEvent(
 }
 
 /**
+ * Whether a native cloud poller (visual-agent/cloud-agent) already reports
+ * the session a page notification is about. Set by that module; kept as a
+ * hook so this file does not depend on it.
+ */
+let cloudRelaySuppressed: (contextId: string | null, cloudSessionId: string | null) => boolean = () => false
+
+export function setCloudRelaySuppressor(
+  fn: (contextId: string | null, cloudSessionId: string | null) => boolean
+): void {
+  cloudRelaySuppressed = fn
+}
+
+/**
  * Replay a notification a cloud session's claude.ai page raised (see
  * claude-web-notifications) as a Crucible one. With a known session it is
  * routed like a hook event on that session's Agent tab — the session card
  * shows attention / completed and a click on the OS notification opens the
  * session — but the OS notification carries claude.ai's own words. Without a
  * session (a cloud session the app doesn't track) it is shown as is.
+ *
+ * Dropped while the session's native poller is live: that poller reports the
+ * same moment itself, whichever page raised this copy.
  */
 export function handleCloudWebNotification(
   contextId: string | null,
   title: string,
   body: string,
-  kind: 'attention' | 'completed' = 'attention'
+  kind: 'attention' | 'completed' = 'attention',
+  cloudSessionId: string | null = null
 ) {
+  if (cloudRelaySuppressed(contextId, cloudSessionId)) return
   const heading = title || 'Claude Code on the web'
   const mapping = contextId ? contextMappings.get(contextId) : undefined
   if (!contextId || !mapping) {

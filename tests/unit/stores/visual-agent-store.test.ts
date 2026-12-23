@@ -63,6 +63,16 @@ describe('reduceFrame', () => {
     expect(reduceFrame(s, { t: 'state', state: 'running', turnStartedAt: 'now' }).partial).not.toBeNull()
   })
 
+  it('drops held events on events-reset so a rebuilt history replays in order', () => {
+    let s = reduceFrame(snap(), { t: 'event', event: text('newest', 'assistant', 'Blue') })
+    s = reduceFrame(s, { t: 'event', event: localMessage('still sending', 1) })
+    s = reduceFrame(s, { t: 'events-reset' })
+    expect(s.events.map((e) => e.kind === 'text' && e.text)).toEqual(['still sending'])
+    s = reduceFrame(s, { t: 'event', event: text('oldest', 'user', 'first task') })
+    s = reduceFrame(s, { t: 'event', event: text('newest', 'assistant', 'Blue') })
+    expect(s.events.map((e) => e.uuid)).toEqual([expect.stringMatching(/^local:/), 'oldest', 'newest'])
+  })
+
   it('returns the same snapshot for a duplicate event', () => {
     const s = reduceFrame(snap(), { t: 'event', event: text('x', 'assistant', 'a') })
     expect(reduceFrame(s, { t: 'event', event: text('x', 'assistant', 'a') })).toBe(s)
@@ -87,6 +97,11 @@ describe('reduceFrame', () => {
     expect(s.forks[0].state).toBe('done')
     expect(s.forks[0].events.map((e) => e.uuid)).toEqual(['fe'])
     expect(reduceFrame(s, { t: 'forks', forks: [] }).forks).toEqual([])
+  })
+
+  it("keeps a cloud agent's link status", () => {
+    const next = reduceFrame(snap(), { t: 'cloud-status', status: { kind: 'unsupported', reason: 'gone' } })
+    expect(next.cloudStatus).toEqual({ kind: 'unsupported', reason: 'gone' })
   })
 
   it('ignores events for an unknown fork', () => {
@@ -254,6 +269,13 @@ describe('store wiring', () => {
     await useVisualAgentStore.getState().ensureStarted({ agentId: 'a1', sessionId: 's', cwd: '/w' })
     expect(api.start).not.toHaveBeenCalled()
     expect(useVisualAgentStore.getState().agents.a1.state).toBe('done')
+  })
+
+  it('a cloud agent goes straight to start, which upgrades a background poller to its history', async () => {
+    api.getState.mockResolvedValue(snap({ agentId: 's1:cloud', state: 'idle' }))
+    await useVisualAgentStore.getState().ensureStarted({ agentId: 's1:cloud', sessionId: 's1', cwd: '/w', cloud: { cloudSessionId: 'session_1' } })
+    expect(api.getState).not.toHaveBeenCalled()
+    expect(api.start).toHaveBeenCalledTimes(1)
   })
 
   it('releaseSession stops only that session\u2019s agents', async () => {

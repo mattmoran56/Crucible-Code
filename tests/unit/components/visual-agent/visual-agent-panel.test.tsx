@@ -183,3 +183,41 @@ describe('<VisualAgentPanel>', () => {
   })
 })
 
+describe('<VisualAgentPanel> for a cloud session', () => {
+  const cloudOptions = { agentId: 'c1', sessionId: 's', cwd: DEMO_CWD, cloud: { cloudSessionId: 'session_1' } }
+  const mountCloud = (over: Partial<ReturnType<typeof demoVisualAgentSnapshot>> = {}) => {
+    useVisualAgentStore.getState().seed({ ...demoVisualAgentSnapshot('c1'), forks: [], state: 'idle', turnStartedAt: null, ...over })
+    return render(<VisualAgentPanel agentId="c1" startOptions={cloudOptions} visible />)
+  }
+
+  it('leaves out what only a local process can do: model, effort, asides, restart, end', () => {
+    mountCloud()
+    expect(screen.queryByRole('button', { name: /Restart/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /End session/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Ask aside/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Opus|Sonnet|Default/ })).toBeNull()
+    // /btw and /clear are not offered, and typed anyway they go nowhere.
+    fireEvent.change(screen.getByLabelText('Message Claude'), { target: { value: '/btw why?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(api.fork).not.toHaveBeenCalled()
+    expect(api.send).not.toHaveBeenCalled()
+    expect(screen.getByText('Not available in this session')).toBeInTheDocument()
+  })
+
+  it('shows it is working while a turn runs, with no streamed text to show', () => {
+    mountCloud({ state: 'running', turnStartedAt: '2026-10-21T09:00:00.000Z', partial: null })
+    expect(screen.getByTestId('cloud-working')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Stop turn/ })).toBeInTheDocument()
+  })
+
+  it('takes images only as attachments', async () => {
+    mountCloud()
+    const log = screen.getByRole('log', { name: 'Conversation' })
+    const files = [new File(['png'], 'shot.png', { type: 'image/png' }), new File(['x'], 'notes.txt', { type: 'text/plain' })]
+    fireEvent.drop(log, { dataTransfer: { types: ['Files'], files, dropEffect: 'none' } })
+    const chips = await screen.findByRole('list', { name: 'Attachments' })
+    expect(chips).toHaveTextContent('shot.png')
+    expect(chips).not.toHaveTextContent('notes.txt')
+    expect(screen.getByText('Cloud sessions take images only')).toBeInTheDocument()
+  })
+})

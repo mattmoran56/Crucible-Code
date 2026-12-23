@@ -22,6 +22,7 @@ import { SessionLocationSetting } from './SessionLocationSetting'
 import { SessionModeSetting } from './SessionModeSetting'
 import { LocalEffortSetting } from './LocalEffortSetting'
 import { SandboxerSettings } from './SandboxerSettings'
+import { CloudViewSetting } from './CloudViewSetting'
 import { ProjectVisibilitySettings } from './ProjectVisibilitySettings'
 
 const LIGHT_THEMES = THEMES.filter((t) => !t.isDark)
@@ -562,6 +563,15 @@ export function SettingsPage() {
                   onChange={(v) => setSmartDictation(v === 'smart')}
                 />
               </div>
+            </Panel>
+
+            {/* Cloud Sessions */}
+            <Panel visible={activeSection === 'cloud-sessions'}>
+              <SectionHeader
+                title="Cloud Sessions"
+                description="How sessions running in Claude Code on the web are shown in the app."
+              />
+              <CloudViewSetting />
             </Panel>
 
             {/* Claude Accounts */}
