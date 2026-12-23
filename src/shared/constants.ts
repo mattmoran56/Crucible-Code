@@ -249,6 +249,12 @@ export const IPC = {
   VISUAL_AGENT_FORK_STOP: 'visual-agent:fork-stop',
   VISUAL_AGENT_GET_STATE: 'visual-agent:get-state',
   VISUAL_AGENT_FRAME: 'visual-agent:frame',
+  /** Re-check a cloud-backed agent's link to claude.ai now (after a sign-in or check). */
+  VISUAL_AGENT_CLOUD_RETRY: 'visual-agent:cloud-retry',
+  /** Keep a background poller on a cloud session (for its status and notifications), without its history. */
+  VISUAL_AGENT_CLOUD_ENSURE: 'visual-agent:cloud-ensure',
+  /** Whether a cloud-backed agent is on screen (it is polled faster while it is). */
+  VISUAL_AGENT_CLOUD_FOCUS: 'visual-agent:cloud-focus',
   /** Smart dictation: whether the clipboard holds a dictation app's paste. */
   DICTATION_IS_DICTATED_PASTE: 'dictation:is-dictated-paste',
 

@@ -11,6 +11,9 @@ vi.mock('../../../src/main/services/visual-agent/visual-agent.service', () => ({
     throw new Error('boom')
   },
 }))
+vi.mock('../../../src/main/services/visual-agent/cloud-agent', () => ({
+  disposeCloudAgentsForSession: (id: string) => calls.push(`cloud:${id}`),
+}))
 vi.mock('../../../src/main/services/cloud-create.service', () => ({ forgetCloudCreate: (id: string) => calls.push(`create:${id}`) }))
 vi.mock('../../../src/main/services/cloud-teleport.service', () => ({ forgetTeleport: (id: string) => calls.push(`teleport:${id}`) }))
 vi.mock('../../../src/main/services/usage.service', () => ({ unregisterSession: (id: string) => calls.push(`usage:${id}`) }))
@@ -26,7 +29,7 @@ describe('disposeSession', () => {
 
   it('drops everything held for the session, even when one step fails', () => {
     disposeSession('s1')
-    expect(calls).toEqual(['agents:s1', 'create:s1', 'teleport:s1', 'usage:s1', 'context:s1'])
+    expect(calls).toEqual(['agents:s1', 'cloud:s1', 'create:s1', 'teleport:s1', 'usage:s1', 'context:s1'])
   })
 
   it('ignores a missing id', () => {

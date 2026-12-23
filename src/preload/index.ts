@@ -226,10 +226,18 @@ const api = {
     /**
      * Replay a claude.ai notification as a Crucible one: on `contextId`'s Agent
      * tab (attention / completed status, click focuses it), or with no session
-     * when it is about a cloud session the app doesn't have.
+     * when it is about a cloud session the app doesn't have. Pass the
+     * notification's own `cloudSessionId` when it named one: the main process
+     * drops it while that session's native poller is live (the poller reports
+     * the same moment itself).
      */
-    relayCloudNotification: (contextId: string | null, title: string, body: string, kind: CloudNoticeKind) =>
-      ipcRenderer.invoke(IPC.NOTIFICATION_CLOUD_RELAY, contextId, title, body, kind),
+    relayCloudNotification: (
+      contextId: string | null,
+      title: string,
+      body: string,
+      kind: CloudNoticeKind,
+      cloudSessionId?: string | null
+    ) => ipcRenderer.invoke(IPC.NOTIFICATION_CLOUD_RELAY, contextId, title, body, kind, cloudSessionId ?? null),
   },
 
   project: {
@@ -590,6 +598,25 @@ const api = {
       ipcRenderer.invoke(IPC.VISUAL_AGENT_FORK_STOP, agentId, forkId),
     getState: (agentId: string): Promise<VisualAgentSnapshot | null> =>
       ipcRenderer.invoke(IPC.VISUAL_AGENT_GET_STATE, agentId),
+    /**
+     * Cloud sessions only. Keep a background poller on a cloud session (opts
+     * with `cloud` set; agentId `cloudAgentId(sessionId)`) so its run state,
+     * attention dots and notifications keep coming while nobody has it open.
+     * Holds no history; `start` with the same opts upgrades it. A no-op when
+     * the agent exists.
+     */
+    cloudEnsure: (opts: VisualAgentStartOptions): Promise<void> =>
+      ipcRenderer.invoke(IPC.VISUAL_AGENT_CLOUD_ENSURE, opts),
+    /** Cloud sessions only: whether the agent is on screen (polled faster while it is). */
+    cloudFocus: (agentId: string, visible: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.VISUAL_AGENT_CLOUD_FOCUS, agentId, visible),
+    /**
+     * Cloud sessions only: check the link to claude.ai again now (after a
+     * sign-in or a browser check), and give an `unsupported` agent another
+     * go. Without an id, every cloud agent.
+     */
+    cloudRetry: (agentId?: string | null): Promise<void> =>
+      ipcRenderer.invoke(IPC.VISUAL_AGENT_CLOUD_RETRY, agentId ?? null),
     onFrame: (cb: (agentId: string, frame: VisualAgentFrame) => void): (() => void) =>
       onVisualAgentFrame(cb),
   },

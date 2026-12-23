@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CloudCreateState, CloudTeleportState } from '../../shared/types'
+import type { CloudViewMode } from '../../shared/cloud-native'
 import type { BranchMismatch } from '../lib/teleportBranch'
 
 /**
@@ -20,11 +21,20 @@ import type { BranchMismatch } from '../lib/teleportBranch'
  * Agent tab should start that run on first mount; a pending session without
  * the mark (e.g. after an app restart) offers Retry instead of re-running the
  * CLI on its own, which could create a second cloud session.
+ *
+ * `teleporting` marks a session whose teleport is being started (its cloud
+ * agent released, the result not back yet), so nothing starts that agent
+ * again meanwhile.
+ *
+ * `viewOverrides` holds a session's toolbar choice between the native view
+ * and the claude.ai page; without one the tab follows Settings → Cloud Sessions.
  */
 interface CloudSessionState {
   teleports: Record<string, string>
   setTeleport: (sessionId: string, terminalId: string) => void
   clearTeleport: (sessionId: string) => void
+  teleporting: Record<string, true>
+  setTeleporting: (sessionId: string, on: boolean) => void
   teleportRuns: Record<string, CloudTeleportState>
   setTeleportRun: (state: CloudTeleportState) => void
   branchNotices: Record<string, BranchMismatch>
@@ -35,6 +45,9 @@ interface CloudSessionState {
   requestAutoStart: (sessionId: string) => void
   /** True once for a session marked by requestAutoStart. */
   consumeAutoStart: (sessionId: string) => boolean
+  viewOverrides: Record<string, CloudViewMode>
+  /** null: follow the setting again. */
+  setViewOverride: (sessionId: string, mode: CloudViewMode | null) => void
 }
 
 export const useCloudSessionStore = create<CloudSessionState>((set) => ({
@@ -45,6 +58,14 @@ export const useCloudSessionStore = create<CloudSessionState>((set) => ({
       if (!(sessionId in s.teleports)) return s
       const { [sessionId]: _, ...rest } = s.teleports
       return { teleports: rest }
+    }),
+  teleporting: {},
+  setTeleporting: (sessionId, on) =>
+    set((s) => {
+      if (on) return { teleporting: { ...s.teleporting, [sessionId]: true } }
+      if (!(sessionId in s.teleporting)) return s
+      const { [sessionId]: _, ...rest } = s.teleporting
+      return { teleporting: rest }
     }),
   teleportRuns: {},
   setTeleportRun: (state) => set((s) => ({ teleportRuns: { ...s.teleportRuns, [state.sessionId]: state } })),
@@ -68,4 +89,12 @@ export const useCloudSessionStore = create<CloudSessionState>((set) => ({
     })
     return true
   },
+  viewOverrides: {},
+  setViewOverride: (sessionId, mode) =>
+    set((s) => {
+      if (mode) return { viewOverrides: { ...s.viewOverrides, [sessionId]: mode } }
+      if (!(sessionId in s.viewOverrides)) return s
+      const { [sessionId]: _, ...rest } = s.viewOverrides
+      return { viewOverrides: rest }
+    }),
 }))

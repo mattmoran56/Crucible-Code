@@ -27,12 +27,13 @@ export function registerNotificationHandlers() {
   // A claude.ai page's web notification, attributed to a session by the renderer.
   handle(
     IPC.NOTIFICATION_CLOUD_RELAY,
-    async (_e, contextId: string | null, title: string, body: string, kind?: string) => {
+    async (_e, contextId: string | null, title: string, body: string, kind?: string, cloudSessionId?: string | null) => {
       handleCloudWebNotification(
         typeof contextId === 'string' && contextId ? contextId : null,
         String(title ?? ''),
         String(body ?? ''),
-        kind === 'completed' ? 'completed' : 'attention'
+        kind === 'completed' ? 'completed' : 'attention',
+        typeof cloudSessionId === 'string' && cloudSessionId ? cloudSessionId : null
       )
     }
   )

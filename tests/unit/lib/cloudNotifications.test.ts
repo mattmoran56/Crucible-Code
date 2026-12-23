@@ -57,13 +57,20 @@ describe('relayCloudWebNotification', () => {
       'Claude needs your input',
       'Approve?',
       'attention',
+      'session_LoadedOne1',
     )
   })
 
   it('still shows a notification about an unknown session, with no session', async () => {
     await relayCloudWebNotification({ ...event('session_Unknown001'), title: 'Session finished', body: '' }, deps())
     expect(useCloudNoticeStore.getState().notices).toEqual({})
-    expect((window as any).api.notification.relayCloudNotification).toHaveBeenCalledWith(null, 'Session finished', '', 'completed')
+    expect((window as any).api.notification.relayCloudNotification).toHaveBeenCalledWith(null, 'Session finished', '', 'completed', 'session_Unknown001')
+  })
+
+  it("drops a page's notification while the session's native agent is live (it notifies itself)", async () => {
+    await relayCloudWebNotification(event('session_LoadedOne1'), deps({ nativeLive: (id) => id === 's1' }))
+    expect(useCloudNoticeStore.getState().notices).toEqual({})
+    expect((window as any).api.notification.relayCloudNotification).not.toHaveBeenCalled()
   })
 
   it('dismiss clears the notice', async () => {

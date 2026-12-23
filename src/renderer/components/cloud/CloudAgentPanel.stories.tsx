@@ -2,7 +2,12 @@ import React, { useEffect, useLayoutEffect, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import type { CloudTeleportState, Session } from '../../../shared/types'
 import type { CloudNotice } from '../../../shared/cloud-session'
-import { CloudAgentPanel, type BranchNotice, type CloudAgentPhase } from './CloudAgentPanel'
+import type { CloudNativeStatus } from '../../../shared/cloud-native'
+import { cloudAgentId, cloudAgentStartOptions, decideCloudView } from '../../lib/cloudView'
+import { useVisualAgentStore } from '../../stores/visualAgentStore'
+import { conversationSnapshot } from '../visual-agent/__fixtures__/demo'
+import { CloudViewSetting } from '../settings/CloudViewSetting'
+import { CloudAgentPanel, type BranchNotice, type CloudAgentPhase, type CloudNativeView } from './CloudAgentPanel'
 
 /** A fixed cloud session — no clock-dependent fields, so baselines stay stable. */
 const SESSION: Session = {
@@ -75,6 +80,57 @@ const TRANSCRIPTS = {
   ],
 } satisfies Record<string, string[]>
 
+/** The native view's states, by the cloud agent's link to claude.ai. */
+const NATIVE: Record<string, { status: CloudNativeStatus; settledAgoMs?: number; running?: boolean }> = {
+  live: { status: { kind: 'live' } },
+  working: { status: { kind: 'live' }, running: true },
+  unsupported: { status: { kind: 'unsupported', reason: 'events endpoint returned 404' } },
+  'signed-out': { status: { kind: 'signed-out' } },
+  'challenge-checking': { status: { kind: 'challenge', since: '2026-10-21T08:50:00.000Z' } },
+  'challenge-ask': { status: { kind: 'challenge', since: '2026-10-21T08:50:00.000Z' }, settledAgoMs: 20_000 },
+  reconnecting: { status: { kind: 'error', message: 'claude.ai answered 503', retryingAt: null } },
+}
+type NativeCase = keyof typeof NATIVE
+
+/** Seeds the cloud agent with a conversation in `which` state and builds the panel's native view. */
+function useNativeView(session: Session, which: NativeCase | undefined): CloudNativeView | null {
+  const [, setTick] = useState(0)
+  const agentId = cloudAgentId(session.id)
+  useLayoutEffect(() => {
+    if (!which) return
+    const { status, running } = NATIVE[which]
+    const snap = conversationSnapshot(agentId)
+    useVisualAgentStore.getState().seed({
+      ...snap,
+      claudeSessionId: null,
+      cloudStatus: status,
+      ...(running ? { state: 'running', turnStartedAt: '2026-10-21T08:51:00.000Z' } : { state: 'idle', turnStartedAt: null }),
+    })
+    setTick((n) => n + 1)
+  }, [agentId, which])
+  const startOptions = cloudAgentStartOptions(session, null, [])
+  if (!which || !startOptions) return null
+  const { status, settledAgoMs } = NATIVE[which]
+  const now = Date.now()
+  return {
+    agentId,
+    startOptions,
+    decision: decideCloudView({
+      mode: 'native',
+      override: null,
+      status,
+      checkOpened: false,
+      pageSettledAt: settledAgoMs === undefined ? null : now - settledAgoMs,
+      now,
+    }),
+    wanted: 'native',
+    onWanted: () => {},
+    onRetryNative: () => {},
+    onOpenCheck: () => {},
+    onCloseCheck: () => {},
+  }
+}
+
 interface MockBridge {
   __mock?: { pty?: (lines: string[]) => string }
 }
@@ -103,6 +159,8 @@ interface StoryProps {
   teleportRun?: Pick<CloudTeleportState, 'status' | 'steps'> & { error?: string }
   /** A notification the claude.ai page raised, relayed into Crucible. */
   notice?: CloudNotice
+  /** Show the native view, with the cloud agent's link in this state. */
+  native?: NativeCase
 }
 
 /** Spawns a fake PTY for the transcript (if any), then mounts the panel. */
@@ -120,7 +178,9 @@ function Harness({
   teleportIncomplete,
   teleportRun,
   notice,
+  native: nativeCase,
 }: StoryProps) {
+  const native = useNativeView(session, nativeCase)
   const [terminalId, setTerminalId] = useState<string | null>(null)
   const [ready, setReady] = useState(!transcript)
   useLayoutEffect(() => {
@@ -172,6 +232,7 @@ function Harness({
         onCloseCli={noop}
         notice={notice}
         onDismissNotice={noop}
+        native={native}
       />
     </div>
   )
@@ -189,6 +250,50 @@ type Story = StoryObj<typeof Harness>
 /** The claude.ai/code session page embedded in the tab (stubbed in Storybook). */
 export const Embedded: Story = {
   args: { phase: 'web' },
+}
+
+/** The native view: the cloud session in the same Agent view as a local one, read from claude.ai. */
+export const NativeLive: Story = {
+  args: { phase: 'web', native: 'live' },
+}
+
+/** A turn in flight: no streamed text from the cloud, so the log shows it is working. */
+export const NativeWorking: Story = {
+  args: { phase: 'web', native: 'working' },
+}
+
+/** claude.ai's API wasn't what the app expects: the page stands in, with a way to try native again. */
+export const NativeUnsupportedFallback: Story = {
+  args: { phase: 'web', native: 'unsupported' },
+}
+
+/** No claude.ai sign-in: the page is shown so the user can sign in. */
+export const NativeSignedOut: Story = {
+  args: { phase: 'web', native: 'signed-out' },
+}
+
+/** A browser check: the transcript stays up while the page loads in the background. */
+export const NativeChallengeChecking: Story = {
+  args: { phase: 'web', native: 'challenge-checking' },
+}
+
+/** The check didn't clear on its own: the user is asked to open it. */
+export const NativeChallengeBanner: Story = {
+  args: { phase: 'web', native: 'challenge-ask' },
+}
+
+/** A transient failure: the native view stays, with a reconnecting line. */
+export const NativeReconnecting: Story = {
+  args: { phase: 'web', native: 'reconnecting' },
+}
+
+/** Settings → Cloud Sessions: native view or the claude.ai page. */
+export const SettingsControl: StoryObj = {
+  render: () => (
+    <div className="max-w-[640px] bg-bg p-6!">
+      <CloudViewSetting />
+    </div>
+  ),
 }
 
 /** Creating: `claude --cloud` runs in the tab and may ask a question first. */

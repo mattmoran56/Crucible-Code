@@ -27,6 +27,7 @@ import { useButtonShortcuts } from './hooks/useButtonShortcuts'
 import { useSettingsShortcut } from './hooks/useSettingsShortcut'
 import { useReviewLoopStore } from './stores/reviewLoopStore'
 import { useCloudCreateBootstrap } from './lib/cloudCreate'
+import { useCloudAgentsBootstrap } from './lib/cloudAgents'
 import { useSchedulerBootstrap } from './hooks/useSchedulerBootstrap'
 import { useNotionBootstrap } from './hooks/useNotionBootstrap'
 import { useSessionDispatchBootstrap } from './lib/sessionDispatch'
@@ -57,6 +58,7 @@ export default function App() {
   useSchedulerBootstrap()
   useNotionBootstrap()
   useCloudCreateBootstrap()
+  useCloudAgentsBootstrap()
   useSessionDispatchBootstrap()
 
   const sidebar = useResizable({ direction: 'horizontal', initialSize: 224, minSize: 140, maxSize: 400 })

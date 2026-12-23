@@ -31,19 +31,24 @@ export interface ComposerProps {
   placeholder?: string
   model: string
   models?: readonly VisualAgentModel[]
-  onModel: (model: string) => void
+  /** The model pill shows only with `onModel` (a cloud session's model is set on claude.ai). */
+  onModel?: (model: string) => void
   /** Model effort (null: the account default). The effort pill shows only with `onEffort`. */
   effort?: ClaudeEffort | null
   onEffort?: (effort: ClaudeEffort | null) => void
   onSend: (text: string, attachments: VisualAgentAttachment[]) => void
-  onFork: (question: string) => void
+  /** Asking aside (/btw, the Ask aside button) is offered only with `onFork`. */
+  onFork?: (question: string) => void
   onInterrupt: () => void
-  onClear: () => void
+  /** /clear works only with `onClear`. */
+  onClear?: () => void
   commands?: readonly SlashCommand[]
   /** Files waiting to go with the next message. */
   attachments?: readonly VisualAgentAttachment[]
   /** Files picked or pasted: the owner reads them and adds them to `attachments`. */
   onAddFiles?: (files: File[]) => void
+  /** The file picker offers images only (a cloud session takes no other files). */
+  imagesOnly?: boolean
   onRemoveAttachment?: (index: number) => void
   /** A notice from outside (a dropped file turned away); the composer's own wins. */
   notice?: string | null
@@ -76,6 +81,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     commands = BUILTIN_COMMANDS,
     attachments = NO_ATTACHMENTS,
     onAddFiles,
+    imagesOnly = false,
     onRemoveAttachment,
     notice: outsideNotice = null,
     dictation = false,
@@ -134,13 +140,16 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         setNotice(intent.message)
         return
       case 'fork':
+        if (!onFork) return setNotice(UNAVAILABLE)
         onFork(intent.question)
         break
       case 'clear':
+        if (!onClear) return setNotice(UNAVAILABLE)
         onClear()
         break
       case 'model':
-        picker.current?.open()
+        if (!picker.current) return setNotice(UNAVAILABLE)
+        picker.current.open()
         break
       case 'effort':
         if (effortPicker.current) effortPicker.current.open()
@@ -158,6 +167,10 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   latest.current = { draft, submit }
 
   const askAside = (): void => {
+    if (!onFork) {
+      setNotice(UNAVAILABLE)
+      return
+    }
     const intent = intentOf(draft)
     const question = intent.kind === 'fork' ? intent.question : draft.trim()
     if (!question) {
@@ -247,7 +260,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 onClick={() => filePicker.current?.click()}
                 disabled={disabled}
                 aria-label="Attach files"
-                title="Attach images or files (or drop them here)"
+                title={imagesOnly ? 'Attach images (or drop them here)' : 'Attach images or files (or drop them here)'}
                 className="mb-[1px]! grid size-7 shrink-0 place-items-center rounded-lg border border-border text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
               >
                 <Plus size={13} />
@@ -256,6 +269,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 ref={filePicker}
                 type="file"
                 multiple
+                accept={imagesOnly ? 'image/*' : undefined}
                 hidden
                 data-testid="composer-file-input"
                 onChange={(e) => {
@@ -287,15 +301,17 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             {...menu.field}
             className="max-h-[220px] min-h-[22px] flex-1 resize-none bg-transparent py-[2px]! text-[13px] leading-[1.5] text-text outline-none placeholder:text-text-muted"
           />
-          <button
-            type="button"
-            onClick={askAside}
-            disabled={disabled || !draft.trim()}
-            title={`Ask aside in a fork (${MOD}Enter)`}
-            className="mb-[1px]! shrink-0 rounded-md border border-border px-2! py-1! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
-          >
-            ✦ Ask aside
-          </button>
+          {onFork ? (
+            <button
+              type="button"
+              onClick={askAside}
+              disabled={disabled || !draft.trim()}
+              title={`Ask aside in a fork (${MOD}Enter)`}
+              className="mb-[1px]! shrink-0 rounded-md border border-border px-2! py-1! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
+            >
+              ✦ Ask aside
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => submit()}
@@ -309,14 +325,16 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         </div>
       </div>
       <div className="mt-1.5! flex min-h-[20px] items-center gap-2 text-[10.5px] text-text-muted">
-        <ModelPicker
-          ref={picker}
-          model={model}
-          models={models}
-          onChange={onModel}
-          disabled={running || disabled}
-          disabledReason={running ? 'The model can be changed between turns' : 'Session is not running'}
-        />
+        {onModel ? (
+          <ModelPicker
+            ref={picker}
+            model={model}
+            models={models}
+            onChange={onModel}
+            disabled={running || disabled}
+            disabledReason={running ? 'The model can be changed between turns' : 'Session is not running'}
+          />
+        ) : null}
         {onEffort ? (
           <EffortPicker
             ref={effortPicker}
@@ -369,7 +387,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           </span>
         ) : (
           <span className="truncate">
-            Enter to send · Shift+Enter for a new line · {MOD}Enter to ask aside · / for commands
+            Enter to send · Shift+Enter for a new line · {onFork ? `${MOD}Enter to ask aside · ` : ''}/ for commands
           </span>
         )}
       </div>
@@ -378,6 +396,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
 })
 
 const NO_ATTACHMENTS: readonly VisualAgentAttachment[] = []
+
+const UNAVAILABLE = 'Not available in this session'
 
 const askClipboard = (): Promise<boolean> =>
   window.api?.dictation?.isDictatedPaste() ?? Promise.resolve(false)

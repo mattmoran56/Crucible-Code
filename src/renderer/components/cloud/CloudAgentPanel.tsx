@@ -1,16 +1,21 @@
 // The Agent tab for a cloud session: a slim toolbar (styled like the visual
 // agent's session bar) over, in turn: the `claude --cloud` terminal that
-// creates the cloud session, the embedded claude.ai/code session page, and —
-// while teleporting — the progress view over the `claude --teleport` PTY
+// creates the cloud session, the session itself — natively in the visual
+// agent's view, or the embedded claude.ai/code page (lib/cloudView picks) —
+// and, while teleporting, the progress view over the `claude --teleport` PTY
 // (TeleportProgress). Once the conversation is local the Agent tab becomes
-// the visual agent.
+// the local visual agent.
 
 import React, { useState } from 'react'
+import type { CloudViewMode } from '../../../shared/cloud-native'
 import type { CloudTeleportState, Session } from '../../../shared/types'
+import type { VisualAgentStartOptions } from '../../../shared/visual-agent'
 import { shortCloudId, type CloudNotice } from '../../../shared/cloud-session'
 import { cn } from '../../lib/cn'
+import type { CloudViewBanner, CloudViewDecision } from '../../lib/cloudView'
 import { TerminalView } from '../terminal/TerminalView'
 import { Spinner } from '../visual-agent/icons'
+import { VisualAgentPanel } from '../visual-agent/VisualAgentPanel'
 import { CloudWebView } from './CloudWebView'
 import { TeleportProgress } from './TeleportProgress'
 import { BranchIcon, CloudIcon, ExternalIcon, TeleportIcon } from './icons'
@@ -48,6 +53,26 @@ const BAR_BTN =
 
 const TELEPORT_BTN =
   'inline-flex items-center gap-1 rounded-md border border-accent/60 bg-accent/10 px-2! py-[2px]! text-[11px] font-medium text-accent transition-colors hover:bg-accent/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none'
+
+/** The session's cloud agent and how its tab shows it (CloudAgentHost). */
+export interface CloudNativeView {
+  agentId: string
+  startOptions: VisualAgentStartOptions
+  decision: CloudViewDecision
+  /** What the toolbar toggle shows: this session's choice, else the setting. */
+  wanted: CloudViewMode
+  onWanted: (mode: CloudViewMode) => void
+  /** Ask the agent to try claude.ai again (after unsupported, a sign-in). */
+  onRetryNative: () => void
+  /** Show the browser check (the page) in the tab. */
+  onOpenCheck: () => void
+  onCloseCheck: () => void
+}
+
+const VIEW_TOGGLE: { value: CloudViewMode; label: string; title: string }[] = [
+  { value: 'native', label: 'Native', title: 'Show this session in the Agent view' },
+  { value: 'web', label: 'Page', title: 'Show the claude.ai page for this session' },
+]
 
 export interface CloudAgentPanelProps {
   session: Session
@@ -99,6 +124,8 @@ export interface CloudAgentPanelProps {
   notice?: CloudNotice | null
   /** Hide the notice. */
   onDismissNotice?: () => void
+  /** The native view; without it the tab shows the claude.ai page. */
+  native?: CloudNativeView | null
 }
 
 const formatNoticeTime = (at: number): string =>
@@ -132,6 +159,7 @@ export function CloudAgentPanel({
   onCloseCli,
   notice,
   onDismissNotice,
+  native,
 }: CloudAgentPanelProps) {
   const [confirming, setConfirming] = useState(false)
   const cloud = session.cloud
@@ -176,6 +204,7 @@ export function CloudAgentPanel({
 
         <span className="flex-1" />
 
+        {native && cloud && !teleported && !terminalId ? <ViewToggle value={native.wanted} onChange={native.onWanted} /> : null}
         {cloud ? (
           <button type="button" onClick={onOpenInBrowser} className={BAR_BTN} title={cloud.url}>
             <ExternalIcon size={11} /> Open in browser
@@ -289,6 +318,9 @@ export function CloudAgentPanel({
         </div>
       ) : null}
       {branchNotice ? <BranchNoticeBar notice={branchNotice} onCleanup={onCleanupBranch} /> : null}
+      {native?.decision.banner && cloud && !teleported && !terminalId ? (
+        <NativeBanner banner={native.decision.banner} view={native} />
+      ) : null}
 
       {terminalId && teleported ? (
         <TeleportProgress
@@ -303,12 +335,111 @@ export function CloudAgentPanel({
         <div className="relative min-h-0 flex-1">
           <TerminalView terminalId={terminalId} sessionId={session.id} sessionName={session.name} visible={visible} />
         </div>
+      ) : cloud && !teleported && native?.decision.view === 'native' ? (
+        // The composer is the only writer while it is shown; the page is unmounted.
+        <VisualAgentPanel agentId={native.agentId} startOptions={native.startOptions} visible={visible} />
       ) : cloud && !teleported ? (
         // The page goes away (and its guest is torn down) once teleported.
         <CloudWebView sessionId={session.id} url={cloud.url} visible={visible} embed={embedWebview} />
       ) : (
         <div className="relative min-h-0 flex-1" />
       )}
+    </div>
+  )
+}
+
+/** The toolbar's "Native | Page" switch for this session. */
+function ViewToggle({ value, onChange }: { value: CloudViewMode; onChange: (mode: CloudViewMode) => void }) {
+  return (
+    <span className="inline-flex overflow-hidden rounded-md border border-border" role="radiogroup" aria-label="Cloud session view">
+      {VIEW_TOGGLE.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          title={option.title}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            'px-1.5! py-[1px]! text-[10.5px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            value === option.value ? 'bg-accent/15 text-text' : 'text-text-muted hover:text-text',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+/** Why the native view isn't (fully) working right now, and what to do. */
+function NativeBanner({ banner, view }: { banner: CloudViewBanner; view: CloudNativeView }) {
+  let body: React.ReactNode
+  let action: React.ReactNode = null
+  let tone: 'warning' | 'muted' = 'warning'
+  switch (banner.kind) {
+    case 'unsupported':
+      body = (
+        <>
+          Couldn&apos;t read this session natively <span className="text-text-muted">({banner.reason})</span> — showing the
+          claude.ai page.
+        </>
+      )
+      action = (
+        <button type="button" onClick={view.onRetryNative} className={BAR_BTN}>
+          Try native again
+        </button>
+      )
+      break
+    case 'signed-out':
+      body = "Sign in to claude.ai below. The native view comes back once you're signed in."
+      break
+    case 'challenge-checking':
+      tone = 'muted'
+      body = (
+        <span className="flex items-center gap-1.5">
+          <Spinner className="size-2.5 text-accent" /> claude.ai is running a browser check. This view catches up once it
+          clears.
+        </span>
+      )
+      break
+    case 'challenge-ask':
+      body = 'claude.ai wants a quick browser check before this view can update.'
+      action = (
+        <button type="button" onClick={view.onOpenCheck} className={TELEPORT_BTN}>
+          Open the check
+        </button>
+      )
+      break
+    case 'challenge-open':
+      body = 'Pass the browser check below. The native view comes back once it clears.'
+      action = (
+        <button type="button" onClick={view.onCloseCheck} className={BAR_BTN}>
+          Back to native
+        </button>
+      )
+      break
+    case 'reconnecting':
+      tone = 'muted'
+      body = (
+        <span className="flex items-center gap-1.5" title={banner.message}>
+          <Spinner className="size-2.5 text-text-muted" /> Reconnecting to claude.ai…
+        </span>
+      )
+      break
+  }
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex shrink-0 items-center gap-2 border-b px-3! py-1! text-[11.5px]',
+        tone === 'warning' ? 'border-warning/50 bg-warning/10 text-text' : 'border-border bg-bg-secondary text-text-muted',
+      )}
+      data-testid="cloud-native-banner"
+      data-kind={banner.kind}
+    >
+      <span className="min-w-0 flex-1">{body}</span>
+      {action}
     </div>
   )
 }

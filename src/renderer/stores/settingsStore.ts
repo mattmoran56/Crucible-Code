@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { THEMES, type ThemeName, type ClaudeTheme } from '../../shared/themes'
+import { DEFAULT_CLOUD_VIEW_MODE, type CloudViewMode } from '../../shared/cloud-native'
 
 export type { ThemeName, ClaudeTheme }
 
@@ -18,6 +19,8 @@ interface PersistedSettings {
   mergedCleanupDelay: MergedCleanupDelay
   autoQueueContinue: boolean
   usageResetDelayMinutes: number
+  /** How a cloud session's Agent tab shows it: natively, or the embedded claude.ai page. */
+  cloudViewMode: CloudViewMode
 }
 
 export const USAGE_RESET_DELAY_MIN = 0
@@ -32,7 +35,7 @@ function loadSettings(): PersistedSettings {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) return JSON.parse(raw)
   } catch { /* ignore */ }
-  return { theme: 'dark', matchSystem: false, preferredLight: 'light', preferredDark: 'dark', claudeTheme: 'dark', mergedCleanupAction: 'deleteSession', mergedCleanupDelay: 30, autoQueueContinue: false, usageResetDelayMinutes: 1 }
+  return { theme: 'dark', matchSystem: false, preferredLight: 'light', preferredDark: 'dark', claudeTheme: 'dark', mergedCleanupAction: 'deleteSession', mergedCleanupDelay: 30, autoQueueContinue: false, usageResetDelayMinutes: 1, cloudViewMode: DEFAULT_CLOUD_VIEW_MODE }
 }
 
 function clampDelay(n: number): number {
@@ -65,6 +68,7 @@ interface SettingsState {
   mergedCleanupDelay: MergedCleanupDelay
   autoQueueContinue: boolean
   usageResetDelayMinutes: number
+  cloudViewMode: CloudViewMode
   openSettings: () => void
   closeSettings: () => void
   setTheme: (theme: ThemeName) => void
@@ -76,6 +80,7 @@ interface SettingsState {
   setMergedCleanupDelay: (delay: MergedCleanupDelay) => void
   setAutoQueueContinue: (enabled: boolean) => void
   setUsageResetDelayMinutes: (minutes: number) => void
+  setCloudViewMode: (mode: CloudViewMode) => void
 }
 
 const initial = loadSettings()
@@ -96,6 +101,7 @@ function persist(get: () => SettingsState, overrides: Partial<PersistedSettings>
     mergedCleanupDelay: s.mergedCleanupDelay,
     autoQueueContinue: s.autoQueueContinue,
     usageResetDelayMinutes: s.usageResetDelayMinutes,
+    cloudViewMode: s.cloudViewMode,
     ...overrides,
   })
 }
@@ -111,6 +117,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   mergedCleanupDelay: initial.mergedCleanupDelay ?? 30,
   autoQueueContinue: initial.autoQueueContinue ?? false,
   usageResetDelayMinutes: clampDelay(initial.usageResetDelayMinutes ?? 1),
+  cloudViewMode: initial.cloudViewMode === 'web' ? 'web' : DEFAULT_CLOUD_VIEW_MODE,
   openSettings: () => set({ isOpen: true }),
   closeSettings: () => set({ isOpen: false }),
   setTheme: (theme) => {
@@ -179,6 +186,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ usageResetDelayMinutes: clamped })
     persist(get, { usageResetDelayMinutes: clamped })
   },
+  setCloudViewMode: (mode) => {
+    set({ cloudViewMode: mode })
+    persist(get, { cloudViewMode: mode })
+  },
 }))
 
 // Listen for OS color scheme changes. The listener is installed once per
@@ -193,7 +204,7 @@ const onSystemThemeChange = (): void => {
     applyTheme(resolved)
     const claudeTheme = getDefaultClaudeTheme(resolved)
     useSettingsStore.setState({ theme: resolved, claudeTheme })
-    saveSettings({ theme: resolved, matchSystem: true, preferredLight: s.preferredLight, preferredDark: s.preferredDark, claudeTheme, mergedCleanupAction: s.mergedCleanupAction, mergedCleanupDelay: s.mergedCleanupDelay, autoQueueContinue: s.autoQueueContinue, usageResetDelayMinutes: s.usageResetDelayMinutes })
+    saveSettings({ theme: resolved, matchSystem: true, preferredLight: s.preferredLight, preferredDark: s.preferredDark, claudeTheme, mergedCleanupAction: s.mergedCleanupAction, mergedCleanupDelay: s.mergedCleanupDelay, autoQueueContinue: s.autoQueueContinue, usageResetDelayMinutes: s.usageResetDelayMinutes, cloudViewMode: s.cloudViewMode })
   }
 }
 mq.addEventListener('change', onSystemThemeChange)
