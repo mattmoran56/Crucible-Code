@@ -588,3 +588,45 @@ describe('cloud agent: stuck turns', () => {
     expect(cloud.getCloudAgentState(AGENT)?.state).toBe('idle')
   })
 })
+
+describe('cloudMessageLanded', () => {
+  const landed = () => cloud.cloudMessageLanded(CLOUD_ID, 'Start the task now.')
+
+  it('finds the message as text or as content blocks, without an agent', async () => {
+    fake.s.add(userMsg('Do not start yet. … Start the task now. comes later'))
+    await expect(landed()).resolves.toBe(false)
+    fake.s.add({ ...userMsg(''), message: { role: 'user', content: [{ type: 'text', text: ' Start the\ntask now. (Sent…)' }] } })
+    await expect(landed()).resolves.toBe(true)
+    expect(fake.s.posts()).toHaveLength(0)
+  })
+
+  it("ignores Claude's own text, tool results and sub-agent prompts", async () => {
+    fake.s.add(assistant('Start the task now.'))
+    fake.s.add({ ...userMsg('Start the task now.'), parent_tool_use_id: 'toolu_1' })
+    fake.s.add({ ...userMsg(''), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Start the task now.' }] } })
+    await expect(landed()).resolves.toBe(false)
+  })
+
+  it('reads back past the newest page', async () => {
+    fake.s.add(userMsg('Start the task now.'))
+    for (let i = 0; i < 150; i++) fake.s.add(assistant(`a${i}`))
+    const read = landed()
+    await tick(60_000)
+    await expect(read).resolves.toBe(true)
+  })
+
+  it('cannot tell (null) when the session is unreadable or too long to read in full', async () => {
+    fake.s.overrides = [new Error('offline'), json(404, {}), json(503, {})]
+    await expect(landed()).resolves.toBeNull()
+    await expect(landed()).resolves.toBeNull()
+    await expect(landed()).resolves.toBeNull()
+    for (let i = 0; i < cloud.LANDED_CAP + 1; i++) fake.s.add(assistant(`a${i}`))
+    const read = landed()
+    await tick(120_000)
+    await expect(read).resolves.toBeNull()
+  })
+
+  it('refuses something that is not a session id', async () => {
+    await expect(cloud.cloudMessageLanded('../x', 'hi')).rejects.toThrow(/Not a cloud session id/)
+  })
+})

@@ -1,5 +1,6 @@
 import { BrowserWindow, shell } from 'electron'
 import { handle } from './handle'
+import { CLOUD_KICKOFF_MARKER } from '../../shared/cloud-session'
 import { IPC } from '../../shared/constants'
 import type { CloudCreateState, CloudSessionResult, CloudTeleportResult, CloudTeleportState } from '../../shared/types'
 import { writeClaudeHookSettings } from '../services/hook.service'
@@ -19,6 +20,7 @@ import {
   type DiscoverOptions,
   type SendCloudMessageOptions,
 } from '../services/cloud-session.service'
+import { cloudMessageLanded } from '../services/visual-agent/cloud-agent'
 
 /** What the renderer passes to put a cloud session's PTY in a session's Agent tab. */
 export interface CloudPtyOptions {
@@ -48,6 +50,10 @@ export function registerCloudSessionHandlers(window: BrowserWindow): void {
 
   handle(IPC.CLOUD_SESSION_SEND, async (_e, opts: SendCloudMessageOptions): Promise<CloudSessionResult> =>
     sendCloudMessage(opts)
+  )
+
+  handle(IPC.CLOUD_SESSION_KICKOFF_LANDED, async (_e, cloudSessionId: string): Promise<boolean | null> =>
+    cloudMessageLanded(cloudSessionId, CLOUD_KICKOFF_MARKER)
   )
 
   handle(IPC.CLOUD_SESSION_TELEPORT, async (_e, opts: CloudPtyOptions): Promise<CloudTeleportResult> => {

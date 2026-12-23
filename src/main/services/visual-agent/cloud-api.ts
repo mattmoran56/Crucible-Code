@@ -221,6 +221,23 @@ export interface WireEvent {
   createdAt: string | null
 }
 
+/**
+ * Whether the event is a message to the session (not a sub-agent's prompt or
+ * a tool result) that starts with `opening`, ignoring whitespace differences.
+ */
+export function isMessageStarting(event: WireEvent, opening: string): boolean {
+  const { payload } = event
+  if (payload.type !== 'user' || payload.parent_tool_use_id) return false
+  const content = (payload.message as { content?: unknown } | undefined)?.content
+  const squash = (text: string): string => text.replace(/\s+/g, ' ').trim()
+  const texts = Array.isArray(content)
+    ? content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)
+    : typeof content === 'string'
+      ? [content]
+      : []
+  return texts.some((text) => squash(text).startsWith(squash(opening)))
+}
+
 export interface EventsPage {
   /** Newest first, as the API sends them. */
   events: WireEvent[]

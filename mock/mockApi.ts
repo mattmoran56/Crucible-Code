@@ -688,6 +688,7 @@ export const mockApi = {
         if (i >= 0) cloudTeleportCallbacks.splice(i, 1)
       }
     },
+    kickoffLanded: async () => true,
     discoverLocal: async () => null,
     openUrl: async () => {},
     up: async (_repoPath: string, worktreePath: string) => ({

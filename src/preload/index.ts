@@ -652,6 +652,9 @@ const api = {
     /** Queue a follow-up message to a cloud session (`claude -p --cloud <id>`). */
     send: (opts: { worktreePath: string; cloudSessionId: string; message: string; configDir?: string | null }): Promise<CloudSessionResult> =>
       ipcRenderer.invoke(IPC.CLOUD_SESSION_SEND, opts),
+    /** Whether the session has the kickoff message: true / false, or null when it can't be read. */
+    kickoffLanded: (cloudSessionId: string): Promise<boolean | null> =>
+      ipcRenderer.invoke(IPC.CLOUD_SESSION_KICKOFF_LANDED, cloudSessionId),
     /** Check the worktree is clean, then spawn `claude --teleport <id>` in the Agent tab; progress arrives via onTeleportEvent. */
     teleport: (opts: { sessionId: string; projectId?: string; worktreePath: string; cloudSessionId: string; configDir?: string | null; repoPath?: string; claudeTheme?: string }): Promise<CloudTeleportResult> =>
       ipcRenderer.invoke(IPC.CLOUD_SESSION_TELEPORT, opts),

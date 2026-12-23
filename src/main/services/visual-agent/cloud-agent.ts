@@ -38,6 +38,7 @@ import {
   eventsPath,
   interruptBody,
   isApiSessionId,
+  isMessageStarting,
   newUuid,
   parseEventsPage,
   parsePostResult,
@@ -75,6 +76,9 @@ export const STUCK_AFTER_MS = 10 * 60_000
 export const SHALLOW_PAGE_SIZE = 50
 /** Between two pages of a history load: long enough for other sessions' due polls to go first. */
 export const HISTORY_PAGE_GAP_MS = 250
+
+/** Most events read to tell whether a message landed. */
+export const LANDED_CAP = 500
 
 export const OLDER_ON_CLAUDE_AI = 'Older messages are on claude.ai'
 export const ECHO_MISSING =
@@ -246,7 +250,7 @@ function onCredentialsChanged(): void {
 class StaleRead extends Error {}
 
 async function call(
-  a: CloudAgent,
+  a: Pick<CloudAgent, 'apiSessionId'>,
   method: 'GET' | 'POST',
   path: string,
   body?: unknown,
@@ -271,7 +275,7 @@ async function call(
 }
 
 /** Pages of `a`'s events; `current` false (disposed, reset) stops before the request goes out. */
-function pageFetcher(a: CloudAgent, current?: () => boolean): PageFetcher {
+function pageFetcher(a: Pick<CloudAgent, 'apiSessionId'>, current?: () => boolean): PageFetcher {
   return async (cursor, limit) => {
     const json = await call(a, 'GET', eventsPath(a.apiSessionId, limit, cursor), undefined, current)
     const page = parseEventsPage(json)
@@ -829,6 +833,30 @@ export async function sendCloudAgentMessage(agentId: string, text: string, attac
   syncState(a, false)
   a.dueAt = Math.min(a.dueAt, now() + 1_000)
   wake()
+}
+
+/**
+ * Whether the session has a message starting with `opening`: true, false (its
+ * events were read back to the start without one), or null when that can't be
+ * told — not readable right now, or too long to read in full. Needs no agent,
+ * and leaves the link state to the pollers.
+ */
+export async function cloudMessageLanded(cloudSessionId: string, opening: string): Promise<boolean | null> {
+  const apiSessionId = cloudApiSessionId(cloudSessionId)
+  if (!isApiSessionId(apiSessionId)) throw new Error(`Not a cloud session id: ${String(cloudSessionId)}`)
+  if (link.kind !== 'ok' || pausedUntil > now()) return null
+  const fetchPage = pageFetcher({ apiSessionId })
+  const p = newHistoryProgress()
+  try {
+    while (!p.done) {
+      const seen = p.read.length
+      await historyStep(p, fetchPage, { cap: LANDED_CAP })
+      if (p.read.slice(seen).some((e) => isMessageStarting(e, opening))) return true
+    }
+  } catch {
+    return null
+  }
+  return p.capped ? null : false
 }
 
 export async function interruptCloudAgent(agentId: string): Promise<void> {
