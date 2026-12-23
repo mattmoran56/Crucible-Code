@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useSchedulerStore } from '../../stores/schedulerStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -57,6 +57,7 @@ export function CreateSessionDialog({
   defaultAdvancedOpen = false,
   defaultCloudOptionsOpen = false,
 }: Props) {
+  const formId = useId()
   const [name, setName] = useState('')
   const [baseBranch, setBaseBranch] = useState('')
   const [branches, setBranches] = useState<string[]>([])
@@ -359,8 +360,30 @@ export function CreateSessionDialog({
   const submitLabel = scheduleEnabled ? 'Schedule' : cloud ? 'Start in cloud' : 'Start'
 
   return (
-    <Dialog open={open} onClose={onClose} title="New Session">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="New Session"
+      footer={
+        <div className="flex gap-3 justify-end">
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          {/* Outside the form, so it submits by id. */}
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            size="sm"
+            disabled={!canSubmit}
+            loading={scheduling}
+          >
+            {submitLabel}
+          </Button>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
         {usesChip && selectedPrompt ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -730,21 +753,6 @@ export function CreateSessionDialog({
             {autoNamingHint}
           </p>
         )}
-
-        <div className="flex gap-3 justify-end">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={!canSubmit}
-            loading={scheduling}
-          >
-            {submitLabel}
-          </Button>
-        </div>
       </form>
     </Dialog>
   )

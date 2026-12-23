@@ -38,4 +38,18 @@ describe('Dialog', () => {
     render(<Dialog open onClose={() => {}} title="x" width="40rem"><div>body</div></Dialog>)
     expect(screen.getByRole('dialog')).toHaveStyle({ width: '40rem' })
   })
+
+  it('caps its height to the window and scrolls only the body, not the title or footer', () => {
+    render(
+      <Dialog open onClose={() => {}} title="Tall" footer={<button>Save</button>}>
+        <div>body</div>
+      </Dialog>
+    )
+    expect(screen.getByRole('dialog')).toHaveStyle({ maxHeight: 'calc(100vh - 32px)' })
+    const body = screen.getByTestId('dialog-body')
+    expect(body).toHaveClass('overflow-y-auto')
+    expect(body).toContainElement(screen.getByText('body'))
+    expect(body).not.toContainElement(screen.getByText('Tall'))
+    expect(body).not.toContainElement(screen.getByRole('button', { name: 'Save' }))
+  })
 })
