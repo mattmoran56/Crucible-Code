@@ -290,6 +290,25 @@ describe('fireQueuedMessage', () => {
     expect(visualAgentApi.send).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['local', {}],
+    ['cloud', { location: 'cloud', cloud: { sessionId: 'cse_1', url: 'https://claude.ai/code/cse_1' } }],
+  ])('offers the message for naming a %s session', async (_kind, extra) => {
+    const sess = session({ namePending: true, ...extra } as Partial<Session>)
+    persisted['proj-A'] = [sess]
+    ;(window as any).api.cloudSession = { send: vi.fn(async () => {}) }
+    const nameFromFirstMessage = vi.fn(async () => {})
+    const original = useSessionStore.getState().nameFromFirstMessage
+    useProjectStore.setState({ projects: [project()], activeProjectId: 'proj-A' } as any)
+    useSessionStore.setState({ sessions: [sess], currentProjectId: 'proj-A', nameFromFirstMessage } as any)
+    try {
+      await fireQueuedMessage(queuedMessage({ message: 'fix the login' }))
+      expect(nameFromFirstMessage.mock.calls).toEqual([['sess-1', 'fix the login']])
+    } finally {
+      useSessionStore.setState({ nameFromFirstMessage: original })
+    }
+  })
+
   it('sends the message to the running visual agent when there is one', async () => {
     const sess = session({ id: 'sess-1', projectId: 'proj-A' })
     persisted['proj-A'] = [sess]

@@ -13,7 +13,8 @@ import { buildVisualAgentStartOptions, type VisualAgentTabKey } from './visualAg
  * Start (or resume) the session's core Agent tab with `prompt` as its next
  * turn — its first message when this starts it, or sent to it when it is
  * already running — and remember the Claude session it lands on so a restart
- * resumes it.
+ * resumes it. A session still on its placeholder name takes its name from
+ * `prompt`, as it does from a message typed into the Agent tab.
  */
 export async function startSessionVisualAgent(
   session: Session,
@@ -23,6 +24,7 @@ export async function startSessionVisualAgent(
 ): Promise<void> {
   const accounts = useProjectStore.getState().claudeAccounts
   const opts = buildVisualAgentStartOptions({ session, project, accounts, tabKey, initialPrompt: prompt })
+  if (prompt) void useSessionStore.getState().nameFromFirstMessage(session.id, prompt)
   await useVisualAgentStore.getState().startWithPrompt(opts)
   const snap = useVisualAgentStore.getState().agents[opts.agentId]
   if (snap?.claudeSessionId) {

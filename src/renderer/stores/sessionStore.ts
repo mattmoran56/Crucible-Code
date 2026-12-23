@@ -9,7 +9,7 @@ import {
   sessionRemoteBranch,
   uniqueBranchName,
 } from '../../shared/branch-name'
-import { uniqueSessionName } from '../../shared/session-name'
+import { namesTask, uniqueSessionName } from '../../shared/session-name'
 import { canAssignSessionPR, withAssignedPR } from '../../shared/session-pr'
 import { useTerminalStore } from './terminalStore'
 import { useCloudSessionStore } from './cloudSessionStore'
@@ -303,9 +303,6 @@ async function freeBranchName(repoPath: string, branch: string, ignore?: string)
  */
 const followsWorktreeBranch = (s: Session): boolean =>
   !s.repoRoot && !!s.branchName && !!s.worktreePath && !s.cloud && !s.cloudPending && s.location !== 'cloud'
-
-/** A message worth naming a session from: not empty and not a slash command. */
-const namesTask = (text: string): boolean => !!text && !text.startsWith('/')
 
 /** The first free `agent-N` name, so a new repo-root agent never clashes with a session. */
 export function nextRepoAgentName(sessions: Session[]): string {
@@ -796,7 +793,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   nameFromFirstMessage: async (sessionId, message) => {
     const session = get().sessions.find((s) => s.id === sessionId)
     const text = message.trim()
-    // A slash command says nothing about the task: wait for a real message.
+    // A bare slash command says nothing about the task: wait for a real message.
     if (!session || !(session.namePending || session.branchPending) || !namesTask(text) || naming.has(sessionId)) return
     naming.add(sessionId)
     const { projectId, name: placeholder, branchName: placeholderBranch } = session

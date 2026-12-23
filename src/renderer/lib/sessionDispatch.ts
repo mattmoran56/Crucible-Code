@@ -212,6 +212,7 @@ export async function sendToSession(origin: DispatchOrigin, args: SendToSessionA
       message: args.message,
       configDir: projectConfigDir(origin.project, useProjectStore.getState().claudeAccounts),
     })
+    void useSessionStore.getState().nameFromFirstMessage(target.id, args.message)
     return `Sent to cloud session "${target.name}".`
   }
   await startSessionVisualAgent(target, origin.project, args.message)

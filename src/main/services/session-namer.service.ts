@@ -6,7 +6,7 @@
  */
 import { tmpdir } from 'node:os'
 import { runHeadlessClaude } from './claude-headless.service'
-import { toSessionName } from '../../shared/session-name'
+import { parseSlashCommand, toSessionName } from '../../shared/session-name'
 import { toTypedBranchName } from '../../shared/branch-name'
 import type { SessionNameSuggestion } from '../../shared/types'
 
@@ -20,10 +20,20 @@ export const NAMER_SYSTEM_PROMPT =
   'Line 2: the git branch, type/short-description: feat/ for new features or behaviour, fix/ for bug fixes, ' +
   'chore/ for everything else (refactors, docs, tests, dependencies, tooling). The description is 2 to 4 ' +
   'lowercase words joined by hyphens, like fix/login-redirect or feat/dark-mode-toggle.\n' +
+  'When the message runs a slash command, name the task in its arguments, not the command: /ship-it add dark mode is ' +
+  'Add dark mode. Only when the arguments are just a number, id or link, name what the command does to it: ' +
+  '/check-pr 42 is Check PR 42 and chore/check-pr-42.\n' +
   'No quotes, labels, punctuation or explanation.'
 
 export function buildNamerPrompt(firstMessage: string): string {
   const message = firstMessage.trim().slice(0, MAX_PROMPT_CHARS)
+  const slash = parseSlashCommand(message)
+  if (slash?.args) {
+    return (
+      'Name the session that starts by running this slash command with these arguments, and its branch:\n\n' +
+      `<command>${slash.command}</command>\n<arguments>\n${slash.args}\n</arguments>`
+    )
+  }
   return `Name the session that starts with this message, and its branch:\n\n<message>\n${message}\n</message>`
 }
 
