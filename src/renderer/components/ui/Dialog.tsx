@@ -7,10 +7,12 @@ interface DialogProps {
   onClose: () => void
   title: string
   children: React.ReactNode
+  /** Action buttons kept in view below the body while it scrolls. */
+  footer?: React.ReactNode
   width?: string
 }
 
-export function Dialog({ open, onClose, title, children, width = '24rem' }: DialogProps) {
+export function Dialog({ open, onClose, title, children, footer, width = '24rem' }: DialogProps) {
   const titleId = useId()
   const containerRef = useFocusTrap(open)
 
@@ -34,13 +36,27 @@ export function Dialog({ open, onClose, title, children, width = '24rem' }: Dial
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose()
         }}
-        className="relative bg-bg-secondary border border-border shadow-2xl"
-        style={{ width, padding: '16px 20px' }}
+        className="relative flex flex-col bg-bg-secondary border border-border shadow-2xl"
+        style={{ width, maxHeight: 'calc(100vh - 32px)', padding: '16px 0' }}
       >
-        <h2 id={titleId} className="text-sm font-semibold mb-4">
+        <h2 id={titleId} className="shrink-0 text-sm font-semibold" style={{ padding: '0 20px 8px' }}>
           {title}
         </h2>
-        {children}
+        {/* The side padding is inside the scroller so its scrollbar sits at the
+            panel edge. The 2px of vertical padding (cancelled by the margin)
+            keeps focus rings from being clipped. */}
+        <div
+          data-testid="dialog-body"
+          className="min-h-0 overflow-y-auto"
+          style={{ padding: '2px 20px', margin: '-2px 0' }}
+        >
+          {children}
+        </div>
+        {footer && (
+          <div className="shrink-0" style={{ padding: '16px 20px 0' }}>
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body
