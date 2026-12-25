@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PRDeskBoard, groupByProject, placePRs, type PRDeskBoardProps } from '../../../../src/renderer/components/prdesk/PRDeskBoard'
+import { PRDeskBoard, type PRDeskBoardProps } from '../../../../src/renderer/components/prdesk/PRDeskBoard'
+import { groupByProject, placePRs } from '../../../../src/renderer/components/prdesk/placePRs'
 import { mockDeskPRs, mockDeskProjects, mockDeskTickets } from '../../../../mock/mockData'
 
 const setup = (over: Partial<PRDeskBoardProps> = {}) => {
@@ -116,6 +117,13 @@ describe('PRDeskBoard', () => {
     expect(within(card).getByText('Parked by you')).toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: 'Unpark' }))
     expect(props.onTogglePark).toHaveBeenCalledWith(47)
+  })
+
+  it('says so when nothing is open, or nothing is yours', () => {
+    setup({ prs: [] })
+    expect(screen.getByText('No open pull requests')).toBeInTheDocument()
+    setup({ scope: 'mine', me: 'nobody' })
+    expect(screen.getByText('None of the open pull requests involve you')).toBeInTheDocument()
   })
 
   it('compact cards show number, title and author only', () => {

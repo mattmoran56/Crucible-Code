@@ -160,6 +160,7 @@ export const IPC = {
   FILE_CREATE: 'file:create',
   FILE_STAT: 'file:stat',
   FILE_MOVE: 'file:move',
+  FILE_TRASH: 'file:trash',
   FILE_READ_BASE64: 'file:read-base64',
   FILE_WATCH: 'file:watch',
   FILE_UNWATCH: 'file:unwatch',

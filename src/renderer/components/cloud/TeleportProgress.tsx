@@ -12,8 +12,8 @@ import type { CloudTeleportState } from '../../../shared/types'
 import { cn } from '../../lib/cn'
 import { TerminalView } from '../terminal/TerminalView'
 import { focusTerminal } from '../terminal/useTerminal'
-import { Check, Spinner } from '../visual-agent/icons'
-import { TeleportIcon } from './icons'
+import { Banner, Button, Spinner, StatusDot } from '../ui'
+import { CheckIcon } from '../ui/icons'
 
 /** The CLI's progress lines (cloud-teleport.service) and how we show them. */
 export const TELEPORT_STEPS: Array<{ cli: string; label: string }> = [
@@ -52,25 +52,18 @@ export function teleportStepStates(run: CloudTeleportState | null): Array<{ labe
 const headline = (run: CloudTeleportState | null): string => {
   switch (run?.status) {
     case 'needs-input':
-      if (run.waiting === 'first-message') {
-        return run.claudeSessionId
-          ? 'Saved locally — open it in the Agent view when this turn is done'
-          : 'Send a message in the terminal below. Claude saves the conversation locally only after your first message; then you can open it in the Agent view'
-      }
-      if (run.waiting === 'timeout') return 'This is taking longer than expected — check the terminal below'
-      return 'Claude needs your input — answer in the terminal below'
+      if (run.claudeSessionId && run.waiting === 'first-message') return 'Saved locally. Open it in the Agent view when this turn is done.'
+      if (run.waiting === 'timeout') return 'This is taking longer than expected. Check the terminal below.'
+      return 'Claude needs your input. Answer in the terminal below.'
     case 'finishing':
     case 'done':
       return 'Opening the teleported conversation…'
     case 'failed':
       return "The teleport didn't finish"
     default:
-      return 'Teleporting this session to your machine…'
+      return 'Bringing this session to your machine…'
   }
 }
-
-const BTN =
-  'inline-flex items-center gap-1 rounded-md border border-border px-2 py-[2px] text-xs text-text-muted transition-colors hover:border-accent hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface TeleportProgressProps {
   run: CloudTeleportState | null
@@ -101,8 +94,7 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
   // view" — clicking that and watching the CLI terminate read as a crash.
   const saved = !!run?.claudeSessionId
   // Handed over with nothing saved yet: the user has to send a message in the
-  // terminal. Easy to miss in the status line, so say it right above the
-  // terminal too, and put the cursor there.
+  // terminal, so say so and put the cursor there.
   const needsMessage = status === 'needs-input' && waiting === 'first-message' && !saved
   useEffect(() => {
     if (!visible || !showTerminal || status !== 'needs-input' || saved) return
@@ -110,69 +102,56 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
     return () => cancelAnimationFrame(raf)
   }, [visible, showTerminal, status, waiting, saved, terminalId])
 
+  const actions = (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setShowTerminal((v) => !v)}
+        aria-expanded={showTerminal}
+        data-testid="teleport-terminal-toggle"
+      >
+        {showTerminal ? 'Hide terminal' : 'Show terminal'}
+      </Button>
+      {canLeave && !saved ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onFinish}
+          title="Close the terminal and stop the teleport. Nothing is saved locally yet, so the session stays in the cloud."
+          data-testid="teleport-cancel"
+        >
+          Cancel teleport
+        </Button>
+      ) : null}
+      {canLeave && saved ? (
+        <Button size="sm" onClick={onFinish} title="Close the terminal and continue in the Agent view" data-testid="teleport-finish">
+          Open in Agent view
+        </Button>
+      ) : null}
+    </>
+  )
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="teleport-progress">
-      <div
-        role="status"
-        className={cn(
-          'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-sm',
-          status === 'needs-input'
-            ? 'border-accent-border bg-accent-subtle text-text'
-            : status === 'failed'
-              ? 'border-danger-border bg-danger-subtle text-text'
-              : 'border-border bg-bg-secondary text-text-muted'
-        )}
-      >
-        {busy ? <Spinner className="text-accent" /> : <TeleportIcon size={12} className="text-accent" />}
-        <span className="min-w-0 flex-1">{headline(run)}</span>
-        {canLeave && saved ? (
-          <button
-            type="button"
-            onClick={onFinish}
-            className={BTN}
-            title="Close the terminal and continue in the Agent view"
-            data-testid="teleport-finish"
-          >
-            Open in Agent view
-          </button>
-        ) : null}
-        {canLeave && !saved ? (
-          <button
-            type="button"
-            onClick={onFinish}
-            className={BTN}
-            title="Close the terminal and stop the teleport. Nothing is saved locally yet, so the session stays in the cloud. To bring it here, send a message in the terminal first."
-            data-testid="teleport-cancel"
-          >
-            Cancel teleport
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => setShowTerminal((v) => !v)}
-          className={BTN}
-          aria-expanded={showTerminal}
-          data-testid="teleport-terminal-toggle"
-        >
-          {showTerminal ? 'Hide terminal' : 'Show terminal'}
-        </button>
-      </div>
-
-      {needsMessage && showTerminal ? (
-        <div
-          role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-accent bg-accent-subtle px-3 py-2 text-base font-medium text-text"
-          data-testid="teleport-send-message"
-        >
-          <TeleportIcon size={14} className="shrink-0 text-accent" />
-          <span>
-            Send any message below to finish bringing this session down.
-            <span className="ml-1 font-normal text-text-muted">
-              Type it in the terminal and press Enter: Claude writes the conversation to this machine only once you do.
+      {status === 'needs-input' ? (
+        <Banner edge tone={saved ? 'success' : 'warning'} role={needsMessage ? 'alert' : 'status'} actions={actions}>
+          {needsMessage ? (
+            <span data-testid="teleport-send-message">
+              <span className="font-medium">Send any message below to finish bringing this session down.</span> Claude saves the
+              conversation locally only after your first message.
             </span>
-          </span>
+          ) : (
+            headline(run)
+          )}
+        </Banner>
+      ) : (
+        <div role="status" className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-muted">
+          {busy ? <Spinner className="text-accent" /> : null}
+          <span className="min-w-0 flex-1 truncate">{headline(run)}</span>
+          {actions}
         </div>
-      ) : null}
+      )}
 
       <div className="relative min-h-0 flex-1">
         <TerminalView terminalId={terminalId} sessionId={sessionId} sessionName={sessionName} visible={visible && showTerminal} />
@@ -182,20 +161,16 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
               {teleportStepStates(run).map((step) => (
                 <li
                   key={step.label}
-                  className={cn('flex items-center gap-2', step.state === 'todo' ? 'text-text-muted/60' : 'text-text')}
+                  className={cn('flex items-center gap-2', step.state === 'active' ? 'font-medium text-text' : 'text-text-muted')}
                   data-state={step.state}
                 >
                   <span className="flex w-4 justify-center">
                     {step.state === 'done' ? (
-                      <Check size={12} className="text-accent" />
-                    ) : step.state === 'active' ? (
-                      status === 'needs-input' || status === 'failed' ? (
-                        <span className="h-1.5 w-1.5 rounded-full bg-text-muted" />
-                      ) : (
-                        <Spinner className="text-accent" />
-                      )
+                      <CheckIcon size={12} className="text-success" />
+                    ) : step.state === 'active' && busy ? (
+                      <Spinner className="text-accent" />
                     ) : (
-                      <span className="h-1.5 w-1.5 rounded-full bg-border" />
+                      <StatusDot tone={step.state === 'active' ? 'warning' : 'neutral'} />
                     )}
                   </span>
                   {step.label}

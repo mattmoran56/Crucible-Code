@@ -29,13 +29,30 @@ export function ToggleGroup<T extends string>({
   className,
   label,
 }: ToggleGroupProps<T>) {
+  const current = Math.max(0, options.findIndex((o) => o.value === value))
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = ['ArrowRight', 'ArrowDown'].includes(e.key)
+      ? 1
+      : ['ArrowLeft', 'ArrowUp'].includes(e.key)
+        ? -1
+        : 0
+    if (!step) return
+    e.preventDefault()
+    e.stopPropagation()
+    const next = (current + step + options.length) % options.length
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+    onChange(options[next].value)
+  }
+
   return (
     <div
       role="radiogroup"
       aria-label={label}
+      onKeyDown={onKeyDown}
       className={cn('inline-flex shrink-0 gap-0.5 rounded-md bg-bg-tertiary p-0.5', className)}
     >
-      {options.map((option) => {
+      {options.map((option, i) => {
         const active = option.value === value
         const Icon = option.icon
         return (
@@ -44,9 +61,10 @@ export function ToggleGroup<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={i === current ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cn(
-              'inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-sm px-2 text-xs transition-colors focus-ring',
+              'inline-flex h-5 pointer-coarse:h-9 items-center gap-1 whitespace-nowrap rounded-sm px-2 pointer-coarse:px-3 text-xs transition-colors focus-ring',
               active
                 ? 'bg-bg font-medium text-text ring-1 ring-border-strong'
                 : 'text-text-muted hover:text-text'

@@ -24,7 +24,7 @@ export function ToastContainer() {
             key={toast.id}
             role={toast.type === 'error' ? 'alert' : 'status'}
             data-type={toast.type}
-            className="flex animate-pop items-start gap-2 rounded-md border border-border bg-bg-secondary py-2 pl-3 pr-2 text-sm text-text shadow-popover"
+            className="flex animate-pop items-start gap-2 rounded-md border border-border bg-raised py-2 pl-3 pr-2 text-sm text-text shadow-popover"
           >
             <Icon className={cn('mt-0.5', icon)} />
             <span className="min-w-0 flex-1 break-words">{toast.message}</span>

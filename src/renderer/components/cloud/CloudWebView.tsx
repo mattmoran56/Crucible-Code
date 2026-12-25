@@ -13,7 +13,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { useCloudWebPoolStore } from '../../stores/cloudWebPoolStore'
-import { CloudIcon } from './icons'
+import { EmptyState } from '../ui'
+import { CloudIcon } from '../ui/icons'
 
 /** Whether this renderer can host a <webview> (i.e. it is the Electron app). */
 export const canEmbedWebview = (): boolean => typeof navigator !== 'undefined' && /\bElectron\//.test(navigator.userAgent)
@@ -73,10 +74,8 @@ function StubView({ url, visible }: { url: string; visible: boolean }) {
 /** Stand-in for the page where <webview> does not exist (Storybook, tests). */
 function WebStub({ url }: { url: string }) {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg-secondary text-center" data-testid="cloud-web-stub">
-      <CloudIcon size={22} className="text-accent" />
-      <p className="text-sm text-text">The claude.ai session page appears here in the app.</p>
-      <code className="font-mono text-xs text-text-muted">{url}</code>
+    <div className="absolute inset-0 flex bg-bg-secondary" data-testid="cloud-web-stub">
+      <EmptyState icon={CloudIcon} title="The claude.ai page for this session shows here in the app" description={<code className="font-mono">{url}</code>} />
     </div>
   )
 }

@@ -1,13 +1,15 @@
-import React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { Dialog } from './Dialog'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
 import { Input } from './Input'
+
+const noop = () => {}
 
 const meta: Meta<typeof Dialog> = {
   title: 'UI/Dialog',
   component: Dialog,
   parameters: { layout: 'centered' },
+  args: { open: true, onClose: noop },
 }
 export default meta
 
@@ -15,36 +17,44 @@ type Story = StoryObj<typeof Dialog>
 
 export const Default: Story = {
   args: {
-    open: true,
-    onClose: () => {},
-    title: 'Create New Session',
-    children: (
-      <div>
-        <Input label="Session name" placeholder="fix-auth-bug" className="mb-4" />
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" size="sm">Cancel</Button>
-          <Button variant="primary" size="sm">Create</Button>
-        </div>
-      </div>
+    title: 'New session',
+    description: 'A worktree and a branch of its own.',
+    children: <Input label="Session name" placeholder="fix-auth-bug" />,
+    footer: (
+      <>
+        <Button variant="ghost">Cancel</Button>
+        <Button>Create session</Button>
+      </>
     ),
   },
 }
 
 export const Confirmation: Story = {
   args: {
-    open: true,
-    onClose: () => {},
     title: 'Delete session?',
     children: (
-      <div>
-        <p className="text-sm text-text-muted mb-5">
-          This will remove the worktree and branch for <strong className="text-text">fix-auth-bug</strong>. This cannot be undone.
-        </p>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" size="sm">Cancel</Button>
-          <Button variant="danger" size="sm">Delete</Button>
-        </div>
-      </div>
+      <p className="text-text-muted">
+        This removes the worktree and branch of <strong className="text-text">fix-auth-bug</strong>. It can't be
+        undone.
+      </p>
     ),
+    footer: (
+      <>
+        <Button variant="ghost">Cancel</Button>
+        <Button variant="danger">Delete session</Button>
+      </>
+    ),
+  },
+}
+
+export const Tall: Story = {
+  args: {
+    title: 'Release notes',
+    children: Array.from({ length: 60 }, (_, i) => (
+      <p key={i} className="py-1">
+        Line {i + 1}
+      </p>
+    )),
+    footer: <Button>Done</Button>,
   },
 }

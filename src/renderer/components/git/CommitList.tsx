@@ -1,96 +1,70 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { useGitStore, WORKING_CHANGES_HASH } from '../../stores/gitStore'
-import { ListBox, ListItem } from '../ui/ListBox'
-import { Tooltip } from '../ui/Tooltip'
+import { cn } from '../../lib/cn'
+import { absoluteTime, relativeTime } from '../../lib/time'
+import { CountBadge, ListBox, ListItem, PanelHeader } from '../ui'
+import { ArrowUpIcon } from '../ui/icons'
 
-interface Props {
-  repoPath: string
-}
-
-export function CommitList({ repoPath }: Props) {
+export function CommitList({ repoPath }: { repoPath: string }) {
   const { commits, selectedCommitHash, selectCommit, loading, workingFiles, commitStatuses } = useGitStore()
-
-  const unpushedSet = new Set(commitStatuses.unpushedHashes)
-  const newBranchSet = new Set(commitStatuses.newBranchHashes)
-
-  if (loading && commits.length === 0) {
-    return <div className="p-3 text-text-muted text-sm">Loading commits...</div>
-  }
+  const unpushed = useMemo(() => new Set(commitStatuses.unpushedHashes), [commitStatuses])
+  const ownCommits = useMemo(() => new Set(commitStatuses.newBranchHashes), [commitStatuses])
+  const select = (hash: string) => void selectCommit(repoPath, hash)
 
   return (
-    <ListBox
-      label="Commits"
-      className="flex-1 overflow-y-auto"
-      onSelect={(index) => {
-        // index 0 is always the WORKING_CHANGES entry
-        if (index === 0) {
-          selectCommit(repoPath, WORKING_CHANGES_HASH)
-        } else {
-          selectCommit(repoPath, commits[index - 1].hash)
-        }
-      }}
-    >
-      {/* Uncommitted changes pseudo-commit */}
-      <ListItem
-        key={WORKING_CHANGES_HASH}
-        selected={selectedCommitHash === WORKING_CHANGES_HASH}
-        onClick={() => selectCommit(repoPath, WORKING_CHANGES_HASH)}
-        className="border-b border-border text-sm"
-        style={{ padding: '8px 12px' }}
+    <>
+      <PanelHeader title="Commits" meta={unpushed.size > 0 ? `${unpushed.size} unpushed` : undefined} />
+      <ListBox
+        label="Commits"
+        className="min-h-0 flex-1 overflow-y-auto"
+        onSelect={(index) => select(index === 0 ? WORKING_CHANGES_HASH : commits[index - 1].hash)}
       >
-        <div className="flex items-center justify-between">
-          <span className={workingFiles.length > 0 ? 'text-warning font-medium' : 'text-text-muted font-medium'}>
-            Uncommitted Changes
-          </span>
-          {workingFiles.length > 0 && (
-            <span className="text-xs bg-warning-subtle text-warning px-1.5 py-0.5 rounded-full font-mono">
-              {workingFiles.length}
-            </span>
+        <ListItem
+          key={WORKING_CHANGES_HASH}
+          selected={selectedCommitHash === WORKING_CHANGES_HASH}
+          onClick={() => select(WORKING_CHANGES_HASH)}
+          className="flex h-9 items-center gap-2 border-b border-border px-3 text-sm"
+        >
+          {workingFiles.length > 0 ? (
+            <>
+              <span className="truncate font-medium">Uncommitted changes</span>
+              <CountBadge count={workingFiles.length} className="ml-auto" />
+            </>
+          ) : (
+            <span className="truncate text-text-muted">No uncommitted changes</span>
           )}
-        </div>
-        <div className="text-text-muted text-xs mt-1">
-          {workingFiles.length === 0
-            ? 'No changes'
-            : `${workingFiles.length} file${workingFiles.length !== 1 ? 's' : ''} modified`}
-        </div>
-      </ListItem>
-
+        </ListItem>
+        {commits.map((commit) => {
+          // Once the branch has commits of its own, the ones it started from step back.
+          const inherited = ownCommits.size > 0 && !ownCommits.has(commit.hash)
+          return (
+            <ListItem
+              key={commit.hash}
+              selected={commit.hash === selectedCommitHash}
+              onClick={() => select(commit.hash)}
+              title={inherited ? `${commit.message}\n\nAlready on the base branch` : commit.message}
+              className="px-3 py-1.5 text-sm"
+            >
+              <div className="flex items-center gap-2">
+                <span className={cn('min-w-0 flex-1 truncate', inherited && 'text-text-muted')}>{commit.message}</span>
+                {unpushed.has(commit.hash) ? (
+                  <ArrowUpIcon size={12} className="text-text-muted" aria-label="Not pushed" />
+                ) : null}
+                <span title={absoluteTime(commit.date)} className="shrink-0 text-xs tabular-nums text-text-muted">
+                  {relativeTime(commit.date)}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-2 text-xs text-text-muted">
+                <span className="font-mono">{commit.hash.slice(0, 7)}</span>
+                <span className="truncate">{commit.author}</span>
+              </div>
+            </ListItem>
+          )
+        })}
+      </ListBox>
       {commits.length === 0 ? (
-        <div className="p-3 text-text-muted text-sm">No commits yet</div>
-      ) : (
-        commits.map((commit) => (
-          <ListItem
-            key={commit.hash}
-            selected={commit.hash === selectedCommitHash}
-            onClick={() => selectCommit(repoPath, commit.hash)}
-            className="border-b border-border text-sm"
-            style={{ padding: '8px 12px' }}
-          >
-            <div className="flex items-start gap-1">
-              <div className="font-medium truncate flex-1 min-w-0">{commit.message}</div>
-              {(unpushedSet.has(commit.hash) || newBranchSet.has(commit.hash)) && (
-                <div className="flex items-center gap-0.5 shrink-0 mt-px">
-                  {unpushedSet.has(commit.hash) && (
-                    <Tooltip content="Not pushed to remote">
-                      <span className="text-text-muted text-xs leading-none cursor-default">↑</span>
-                    </Tooltip>
-                  )}
-                  {newBranchSet.has(commit.hash) && (
-                    <Tooltip content="New commit — not on base branch">
-                      <span className="text-accent text-2xs leading-none cursor-default">◆</span>
-                    </Tooltip>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="flex gap-2 mt-1 text-text-muted text-xs">
-              <span className="font-mono">{commit.hash.slice(0, 7)}</span>
-              <span>{commit.author}</span>
-              <span>{new Date(commit.date).toLocaleDateString()}</span>
-            </div>
-          </ListItem>
-        ))
-      )}
-    </ListBox>
+        <p className="px-3 py-1.5 text-sm text-text-muted">{loading ? 'Loading commits...' : 'No commits yet'}</p>
+      ) : null}
+    </>
   )
 }

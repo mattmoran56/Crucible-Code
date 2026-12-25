@@ -1,9 +1,4 @@
-// Story fixtures. The first half mirrors the backend's mock/visualAgentDemo.ts
-// (copied rather than imported: tsconfig.web.json is a composite project that
-// cannot pull in files from mock/). The second half adds rows that exercise the
-// rest of the panel — MultiEdit/Write/TodoWrite cards, a nested sub-agent, a
-// failed tool, compaction, retry, an AskUserQuestion prompt and a streaming
-// partial.
+// Demo Visual Agent conversations for the mock app, stories and tests.
 
 import {
   DEFAULT_VISUAL_AGENT_MODEL,
@@ -12,7 +7,7 @@ import {
   type VisualAgentSnapshot,
 } from '../../../../shared/visual-agent'
 
-/* --- mirrored from mock/visualAgentDemo.ts -------------------------------- */
+/* --- the mock app's conversation --- */
 
 export const DEMO_CLAUDE_SESSION_ID = '5f0c2a8e-7d41-4b1e-9a43-2c1d9e0b7f10'
 export const DEMO_CWD = '/Users/demo/code/acme-web'

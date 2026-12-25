@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CustomButtonBar } from '../../../../src/renderer/components/buttons/CustomButtonBar'
 import { useButtonStore } from '../../../../src/renderer/stores/buttonStore'
@@ -38,6 +38,8 @@ function makeGroup(overrides: Partial<CustomButtonGroup> = {}): CustomButtonGrou
   }
 }
 
+const toolbar = () => screen.getByRole('toolbar', { name: 'Custom buttons' })
+
 let executeButton: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -63,11 +65,26 @@ describe('CustomButtonBar', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('renders session-toolbar buttons inside the toolbar wrapper', () => {
+  it('renders the buttons in a toolbar', () => {
     useButtonStore.setState({ buttons: [makeButton({ id: 'b1', label: 'Build' })] })
-    const { container } = render(<CustomButtonBar placement="session-toolbar" />)
-    expect(screen.getByRole('button', { name: 'Build' })).toBeInTheDocument()
-    expect(container.querySelector('.border-b')).not.toBeNull()
+    render(<CustomButtonBar placement="session-toolbar" />)
+    expect(within(toolbar()).getByRole('button', { name: 'Build' })).toBeInTheDocument()
+  })
+
+  it('offers the same buttons, groups opened out, in one menu for when the row is tight', async () => {
+    const user = userEvent.setup()
+    useButtonStore.setState({
+      buttons: [
+        makeButton({ id: 'b1', label: 'Build', order: 1 }),
+        makeButton({ id: 'b2', label: 'Member', groupId: 'g1' }),
+      ],
+      groups: [makeGroup({ id: 'g1', label: 'Tools' })],
+    })
+    render(<CustomButtonBar placement="session-toolbar" />)
+    await user.click(screen.getByRole('button', { name: 'More custom buttons' }))
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Member', 'Build'])
+    await user.click(screen.getByRole('menuitem', { name: 'Build' }))
+    expect(executeButton).toHaveBeenCalledWith('b1')
   })
 
   it('only shows buttons whose placement matches', () => {
@@ -120,7 +137,7 @@ describe('CustomButtonBar', () => {
       ],
     })
     render(<CustomButtonBar placement="session-toolbar" />)
-    const buttons = screen.getAllByRole('button')
+    const buttons = within(toolbar()).getAllByRole('button')
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['First', 'Second'])
   })
 
@@ -134,7 +151,7 @@ describe('CustomButtonBar', () => {
       groups: [grp],
     })
     render(<CustomButtonBar placement="session-toolbar" />)
-    const labels = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    const labels = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
     expect(labels).toEqual(['Tools', 'Solo'])
   })
 
@@ -159,25 +176,22 @@ describe('CustomButtonBar', () => {
     expect(executeButton).toHaveBeenCalledWith('b1')
   })
 
-  it('renders a divider plus vertical buttons for the right activity bar', () => {
+  it('shows icons only in the right activity bar', () => {
     useButtonStore.setState({
       buttons: [makeButton({ id: 'b1', label: 'Deploy', placement: 'right-activity-bar' })],
     })
-    const { container } = render(<CustomButtonBar placement="right-activity-bar" />)
-    expect(container.querySelector('.bg-border')).not.toBeNull()
-    // vertical orientation: aria-label only, no visible text
+    render(<CustomButtonBar placement="right-activity-bar" />)
     expect(screen.getByRole('button', { name: 'Deploy' })).toBeInTheDocument()
     expect(screen.queryByText('Deploy')).not.toBeInTheDocument()
   })
 
-  it('renders project-tabs buttons inline without the toolbar wrapper', () => {
+  it('shows labels in the title bar', () => {
     useButtonStore.setState({
       buttons: [makeButton({ id: 'b1', label: 'Tab Btn', placement: 'project-tabs' })],
     })
-    const { container } = render(<CustomButtonBar placement="project-tabs" />)
+    render(<CustomButtonBar placement="project-tabs" />)
     expect(screen.getByRole('button', { name: 'Tab Btn' })).toBeInTheDocument()
     expect(screen.getByText('Tab Btn')).toBeInTheDocument()
-    expect(container.querySelector('.border-b')).toBeNull()
   })
 
   it('hides the built-in review-loop button when the loop is disabled for the project', () => {

@@ -1,70 +1,42 @@
 import React from 'react'
-import { FileExplorer } from './FileExplorer'
-import { CodeEditorPanel } from './CodeEditorPanel'
-import { ResizeHandle } from '../ui/ResizeHandle'
 import { useResizable } from '../../hooks/useResizable'
 import { useEditorStore } from '../../stores/editorStore'
-import { Dialog } from '../ui/Dialog'
-import { Button } from '../ui/Button'
+import { Button, Dialog, ResizeHandle } from '../ui'
+import { CodeEditorPanel } from './CodeEditorPanel'
+import { FileExplorer } from './FileExplorer'
 
-interface EditorPanelProps {
-  repoPath: string
-}
-
-export function EditorPanel({ repoPath }: EditorPanelProps) {
-  const fileTree = useResizable({
-    direction: 'horizontal',
-    initialSize: 240,
-    minSize: 160,
-    maxSize: 400,
-  })
-
+export function EditorPanel({ repoPath }: { repoPath: string }) {
+  const tree = useResizable({ direction: 'horizontal', initialSize: 240, minSize: 160, maxSize: 400 })
   const { pendingLargeFile, forceOpenFile, dismissLargeFile } = useEditorStore()
 
   return (
     <div className="flex h-full min-h-0">
-      {/* File tree */}
-      <div style={{ width: fileTree.size }} className="flex-shrink-0">
+      <div style={{ width: tree.size }} className="min-w-36">
         <FileExplorer repoPath={repoPath} />
       </div>
-      <ResizeHandle direction="horizontal" onMouseDown={fileTree.onMouseDown} />
-
-      {/* Code editor */}
-      <div className="flex-1 min-w-0">
+      <ResizeHandle direction="horizontal" onMouseDown={tree.onMouseDown} />
+      <div className="min-w-0 flex-1">
         <CodeEditorPanel repoPath={repoPath} />
       </div>
-
-      {/* Large file warning dialog */}
       <Dialog
-        open={pendingLargeFile != null}
+        open={pendingLargeFile !== null}
         onClose={dismissLargeFile}
-        title="Large File"
+        title="Open large file"
+        footer={
+          <>
+            <Button variant="ghost" onClick={dismissLargeFile}>
+              Cancel
+            </Button>
+            <Button onClick={() => pendingLargeFile && void forceOpenFile(pendingLargeFile.path, repoPath)}>
+              Open anyway
+            </Button>
+          </>
+        }
       >
-        <p className="text-text text-sm" style={{ marginBottom: 12 }}>
-          This file is{' '}
-          <strong>
-            {pendingLargeFile
-              ? `${(pendingLargeFile.size / 1024 / 1024).toFixed(1)}MB`
-              : ''}
-          </strong>
-          . Opening large files may slow down the editor.
+        <p>
+          This file is {((pendingLargeFile?.size ?? 0) / 1024 / 1024).toFixed(1)} MB. Files this large can make the
+          editor slow.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={dismissLargeFile}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              if (pendingLargeFile) {
-                forceOpenFile(pendingLargeFile.path, repoPath)
-              }
-            }}
-          >
-            Open Anyway
-          </Button>
-        </div>
       </Dialog>
     </div>
   )

@@ -53,14 +53,13 @@ describe('editorStore.openFile', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  it('opens small files immediately, infers language and name', async () => {
+  it('opens small files immediately and names them', async () => {
     stat.mockResolvedValue({ exists: true, size: 100 })
     read.mockResolvedValue('console.log("hi")')
     await useEditorStore.getState().openFile('/src/foo/bar.ts', '/repo')
     const f = useEditorStore.getState().openFiles[0]
     expect(f.path).toBe('/src/foo/bar.ts')
     expect(f.name).toBe('bar.ts')
-    expect(f.language).toBe('typescript')
     expect(f.content).toBe('console.log("hi")')
     expect(useEditorStore.getState().activeFilePath).toBe('/src/foo/bar.ts')
   })
@@ -68,7 +67,7 @@ describe('editorStore.openFile', () => {
   it('does not re-fetch when the file is already open — it just activates', async () => {
     useEditorStore.setState({
       openFiles: [{
-        path: '/a.ts', name: 'a.ts', content: '', savedContent: '', language: 'typescript',
+        path: '/a.ts', name: 'a.ts', content: '', savedContent: '',
       }],
       activeFilePath: null,
     })
@@ -90,7 +89,6 @@ describe('editorStore.forceOpenFile', () => {
     await useEditorStore.getState().forceOpenFile('/icon.png', '/repo')
     expect(read).not.toHaveBeenCalled()
     expect(useEditorStore.getState().openFiles[0].content).toBe('')
-    expect(useEditorStore.getState().openFiles[0].language).toBe('text')
   })
 })
 
@@ -106,9 +104,9 @@ describe('editorStore.closeFile', () => {
   it('removes the file and activates the next tab', async () => {
     useEditorStore.setState({
       openFiles: [
-        { path: '/a', name: 'a', content: '', savedContent: '', language: 'text' },
-        { path: '/b', name: 'b', content: '', savedContent: '', language: 'text' },
-        { path: '/c', name: 'c', content: '', savedContent: '', language: 'text' },
+        { path: '/a', name: 'a', content: '', savedContent: '', },
+        { path: '/b', name: 'b', content: '', savedContent: '', },
+        { path: '/c', name: 'c', content: '', savedContent: '', },
       ],
       activeFilePath: '/b',
     })
@@ -120,8 +118,8 @@ describe('editorStore.closeFile', () => {
   it('keeps activeFilePath unchanged when closing a non-active tab', async () => {
     useEditorStore.setState({
       openFiles: [
-        { path: '/a', name: 'a', content: '', savedContent: '', language: 'text' },
-        { path: '/b', name: 'b', content: '', savedContent: '', language: 'text' },
+        { path: '/a', name: 'a', content: '', savedContent: '', },
+        { path: '/b', name: 'b', content: '', savedContent: '', },
       ],
       activeFilePath: '/a',
     })
@@ -131,7 +129,7 @@ describe('editorStore.closeFile', () => {
 
   it('clears activeFilePath when the last tab is closed', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: '', savedContent: '', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: '', savedContent: '', }],
       activeFilePath: '/a',
     })
     await useEditorStore.getState().closeFile('/a')
@@ -142,7 +140,7 @@ describe('editorStore.closeFile', () => {
 describe('editorStore.updateFileContent', () => {
   it('updates content but leaves savedContent unchanged (so dirty marker still shows)', () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', }],
     })
     useEditorStore.getState().updateFileContent('/a', 'new')
     const file = useEditorStore.getState().openFiles[0] as any
@@ -154,7 +152,7 @@ describe('editorStore.updateFileContent', () => {
 describe('editorStore.saveFile', () => {
   it('writes through and updates savedContent on success', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', }],
     })
     write.mockResolvedValue(undefined)
     await useEditorStore.getState().saveFile('/a', '/repo')
@@ -164,7 +162,7 @@ describe('editorStore.saveFile', () => {
 
   it('does nothing when the file is not dirty', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'x', savedContent: 'x', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'x', savedContent: 'x', }],
     })
     await useEditorStore.getState().saveFile('/a', '/repo')
     expect(write).not.toHaveBeenCalled()
@@ -172,28 +170,11 @@ describe('editorStore.saveFile', () => {
 
   it('emits a toast on write error', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', }],
     })
     write.mockRejectedValue(new Error('readonly'))
     await useEditorStore.getState().saveFile('/a', '/repo')
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'readonly' })
-  })
-})
-
-describe('editorStore.saveActiveFile', () => {
-  it('saves the active file', async () => {
-    useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', language: 'text' }],
-      activeFilePath: '/a',
-    })
-    write.mockResolvedValue(undefined)
-    await useEditorStore.getState().saveActiveFile('/repo')
-    expect(write).toHaveBeenCalled()
-  })
-
-  it('is a no-op when there is no active file', async () => {
-    await useEditorStore.getState().saveActiveFile('/repo')
-    expect(write).not.toHaveBeenCalled()
   })
 })
 
@@ -214,7 +195,7 @@ describe('editorStore.loadBranch', () => {
 describe('editorStore.handleExternalChange', () => {
   it('reloads content when the file is clean', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', }],
     })
     read.mockResolvedValue('fresh')
     await useEditorStore.getState().handleExternalChange('/a', '/repo')
@@ -225,7 +206,7 @@ describe('editorStore.handleExternalChange', () => {
 
   it('keeps in-memory edits when the file is dirty', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'edited', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'edited', savedContent: 'old', }],
     })
     await useEditorStore.getState().handleExternalChange('/a', '/repo')
     expect(read).not.toHaveBeenCalled()
@@ -266,7 +247,7 @@ describe('editorStore.openFile (extended)', () => {
 describe('editorStore.forceOpenFile (extended)', () => {
   it('just activates an already-open file and clears pendingLargeFile', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a.ts', name: 'a.ts', content: '', savedContent: '', language: 'typescript' }],
+      openFiles: [{ path: '/a.ts', name: 'a.ts', content: '', savedContent: '', }],
       activeFilePath: null,
       pendingLargeFile: { path: '/a.ts', size: 99 },
     })
@@ -285,40 +266,11 @@ describe('editorStore.forceOpenFile (extended)', () => {
     expect(useEditorStore.getState().openFiles).toHaveLength(0)
   })
 
-  it('treats svg as an image (no read) but maps its language to xml', async () => {
+  it('treats svg as an image (no read)', async () => {
     await useEditorStore.getState().forceOpenFile('/logo.svg', '/repo')
     expect(read).not.toHaveBeenCalled()
     const f = useEditorStore.getState().openFiles[0]
     expect(f.content).toBe('')
-    expect(f.language).toBe('xml')
-  })
-
-  it('maps common extensions to languages', async () => {
-    read.mockResolvedValue('')
-    const cases: Array<[string, string]> = [
-      ['/readme.md', 'markdown'],
-      ['/conf.yml', 'yaml'],
-      ['/run.sh', 'shell'],
-      ['/main.rs', 'rust'],
-      ['/app.jsx', 'javascript-jsx'],
-    ]
-    for (const [path, lang] of cases) {
-      await useEditorStore.getState().forceOpenFile(path, '/repo')
-      const f = useEditorStore.getState().openFiles.find((x: any) => x.path === path) as any
-      expect(f.language).toBe(lang)
-    }
-  })
-
-  it('falls back to text for files without a known extension', async () => {
-    read.mockResolvedValue('')
-    await useEditorStore.getState().forceOpenFile('/repo/Makefile', '/repo')
-    expect((useEditorStore.getState().openFiles[0] as any).language).toBe('text')
-  })
-
-  it('uppercase extensions are matched case-insensitively', async () => {
-    read.mockResolvedValue('')
-    await useEditorStore.getState().forceOpenFile('/MOD.TS', '/repo')
-    expect((useEditorStore.getState().openFiles[0] as any).language).toBe('typescript')
   })
 
   it('uses the whole path as the name when there is no slash', async () => {
@@ -331,7 +283,7 @@ describe('editorStore.forceOpenFile (extended)', () => {
 describe('editorStore.closeFile (extended)', () => {
   it('is a no-op when the file is not open', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: '', savedContent: '', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: '', savedContent: '', }],
       activeFilePath: '/a',
     })
     await useEditorStore.getState().closeFile('/nope')
@@ -342,8 +294,8 @@ describe('editorStore.closeFile (extended)', () => {
   it('activates the previous tab when closing the last (active) tab of several', async () => {
     useEditorStore.setState({
       openFiles: [
-        { path: '/a', name: 'a', content: '', savedContent: '', language: 'text' },
-        { path: '/b', name: 'b', content: '', savedContent: '', language: 'text' },
+        { path: '/a', name: 'a', content: '', savedContent: '', },
+        { path: '/b', name: 'b', content: '', savedContent: '', },
       ],
       activeFilePath: '/b',
     })
@@ -355,7 +307,7 @@ describe('editorStore.closeFile (extended)', () => {
 describe('editorStore.updateFileContent / saveFile (extended)', () => {
   it('updateFileContent ignores paths that are not open', () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'x', savedContent: 'x', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'x', savedContent: 'x', }],
     })
     useEditorStore.getState().updateFileContent('/nope', 'new')
     expect((useEditorStore.getState().openFiles[0] as any).content).toBe('x')
@@ -368,7 +320,7 @@ describe('editorStore.updateFileContent / saveFile (extended)', () => {
 
   it('saveFile keeps savedContent unchanged when the write fails', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'new', savedContent: 'old', }],
     })
     write.mockRejectedValue(new Error('nope'))
     await useEditorStore.getState().saveFile('/a', '/repo')
@@ -404,7 +356,7 @@ describe('editorStore.loadBranch / handleExternalChange (extended)', () => {
 
   it('handleExternalChange swallows read errors (file may be deleted)', async () => {
     useEditorStore.setState({
-      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', language: 'text' }],
+      openFiles: [{ path: '/a', name: 'a', content: 'old', savedContent: 'old', }],
     })
     read.mockRejectedValue(new Error('gone'))
     await useEditorStore.getState().handleExternalChange('/a', '/repo')

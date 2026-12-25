@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -10,6 +10,7 @@ import {
   moveFile,
   readFileBase64,
   readFileContent,
+  trashFile,
   unwatchDirectory,
   watchDirectory,
   writeFileContent,
@@ -25,6 +26,43 @@ beforeEach(async () => {
 afterEach(async () => {
   unwatchDirectory(root)
   await rm(root, { recursive: true, force: true })
+})
+
+describe('file.service trashFile', () => {
+  it('hands the file to the trash and touches nothing else', async () => {
+    const trash = vi.fn(async () => {})
+    await mkdir(join(root, 'src'))
+    await writeFile(join(root, 'src', 'a.ts'), 'a')
+    await trashFile(join(root, 'src', 'a.ts'), root, trash)
+    expect(trash).toHaveBeenCalledExactlyOnceWith(join(await realpath(root), 'src', 'a.ts'))
+  })
+
+  it('refuses anything outside the repository, the repository itself, and folders', async () => {
+    const trash = vi.fn(async () => {})
+    const outside = `${root}-sibling`
+    await mkdir(outside)
+    await writeFile(join(outside, 'secret.txt'), 's')
+    await symlink(outside, join(root, 'link'))
+    await mkdir(join(root, 'dir'))
+    try {
+      for (const path of [
+        join(outside, 'secret.txt'),
+        join(root, '..', 'x.txt'),
+        join(root, 'link', 'secret.txt'),
+        join(root, 'dir'),
+        root,
+      ]) {
+        await expect(trashFile(path, root, trash), path).rejects.toThrow()
+      }
+      expect(trash).not.toHaveBeenCalled()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('reports a file that is not there', async () => {
+    await expect(trashFile(join(root, 'nope.txt'), root, async () => {})).rejects.toThrow(/ENOENT/)
+  })
 })
 
 describe('file.service listDirectory', () => {
@@ -89,14 +127,12 @@ describe('file.service read/write/create/move', () => {
     await expect(readFileContent(p, root)).rejects.toThrow('File is too large')
   })
 
-  it('path validation is prefix-based: a sibling dir sharing the root prefix is allowed', async () => {
-    // Current behavior: `resolved.startsWith(resolvedRoot)` without a trailing
-    // separator check, so /tmp/<root>-evil passes validation for root /tmp/<root>.
+  it('treats a sibling folder that shares the root prefix as outside', async () => {
     const sibling = `${root}-evil`
     await mkdir(sibling, { recursive: true })
     const p = join(sibling, 'f.txt')
     await writeFile(p, 'sneaky')
-    await expect(readFileContent(p, root)).resolves.toBe('sneaky')
+    await expect(readFileContent(p, root)).rejects.toThrow('outside the repository root')
     await rm(sibling, { recursive: true, force: true })
   })
 
@@ -116,6 +152,16 @@ describe('file.service read/write/create/move', () => {
     const p = join(root, 'deep', 'nested', 'new.txt')
     await createFile(p, root)
     await expect(readFile(p, 'utf-8')).resolves.toBe('')
+  })
+
+  it('neither createFile nor moveFile overwrites a file that is already there', async () => {
+    const taken = join(root, 'taken.txt')
+    const other = join(root, 'other.txt')
+    await writeFile(taken, 'keep me')
+    await writeFile(other, 'x')
+    await expect(createFile(taken, root)).rejects.toThrow('taken.txt already exists')
+    await expect(moveFile(other, taken, root)).rejects.toThrow('already exists')
+    await expect(readFile(taken, 'utf-8')).resolves.toBe('keep me')
   })
 
   it('moveFile renames a file, creating the destination directory', async () => {

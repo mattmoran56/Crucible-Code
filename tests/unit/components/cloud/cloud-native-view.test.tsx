@@ -16,7 +16,8 @@ vi.mock('../../../../src/renderer/components/visual-agent/VisualAgentPanel', () 
 vi.mock('../../../../src/renderer/components/terminal/TerminalView', () => ({ TerminalView: () => null }))
 vi.mock('../../../../src/renderer/components/terminal/useTerminal', () => ({ destroyTerminal: vi.fn(), focusTerminal: vi.fn() }))
 
-import { CloudAgentHost, CHALLENGE_TOAST } from '../../../../src/renderer/components/cloud/CloudAgentHost'
+import { CloudAgentHost } from '../../../../src/renderer/components/cloud/CloudAgentHost'
+import { CHALLENGE_TOAST } from '../../../../src/renderer/components/cloud/useCloudNativeView'
 import { _resetCloudAgents, useCloudAgentsBootstrap } from '../../../../src/renderer/lib/cloudAgents'
 import { CHALLENGE_ASK_MS } from '../../../../src/renderer/lib/cloudView'
 import { useCloudSessionStore } from '../../../../src/renderer/stores/cloudSessionStore'
@@ -217,7 +218,7 @@ describe('native cloud session view', () => {
     mount()
     await waitFor(() => expect(visualAgent.start).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    fireEvent.click(screen.getAllByRole('button', { name: /^Teleport$/ }).at(-1)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Teleport session' }))
     await waitFor(() => expect(cloudApi.teleport).toHaveBeenCalled())
     expect(visualAgent.stop).toHaveBeenCalledWith(AGENT)
     expect(visualAgent.stop.mock.invocationCallOrder[0]).toBeLessThan(cloudApi.teleport.mock.invocationCallOrder[0])
@@ -236,7 +237,7 @@ describe('native cloud session view', () => {
     )
     await waitFor(() => expect(visualAgent.start).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    fireEvent.click(screen.getAllByRole('button', { name: /^Teleport$/ }).at(-1)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Teleport session' }))
     await waitFor(() => expect(cloudApi.teleport).toHaveBeenCalled())
     expect(useVisualAgentStore.getState().agents[AGENT]?.cloudStatus).toBeUndefined()
     // Any change to the sessions re-runs the bootstrap mid-teleport.

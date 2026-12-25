@@ -31,10 +31,9 @@ interface DictationState {
   smart: boolean
   setEnabled: (enabled: boolean) => void
   setSmart: (smart: boolean) => void
-  toggle: () => void
 }
 
-export const useDictationStore = create<DictationState>((set, get) => ({
+export const useDictationStore = create<DictationState>((set) => ({
   enabled: load(STORAGE_KEY),
   smart: load(SMART_STORAGE_KEY),
   setEnabled: (enabled) => {
@@ -45,5 +44,4 @@ export const useDictationStore = create<DictationState>((set, get) => ({
     save(SMART_STORAGE_KEY, smart)
     set({ smart })
   },
-  toggle: () => get().setEnabled(!get().enabled),
 }))

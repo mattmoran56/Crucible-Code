@@ -42,16 +42,5 @@ export type CloudNativeStatus =
   /** A transient failure (network, 5xx); retried with backoff. */
   | { kind: 'error'; message: string; retryingAt: string | null }
 
-/** Whether the native view can show the session (else the page should). */
-export const cloudStatusUsable = (status: CloudNativeStatus | undefined): boolean =>
-  !status || status.kind === 'live' || status.kind === 'connecting' || status.kind === 'error'
-
 /** The claude.ai API id for an app-side cloud session id: `session_X` → `cse_X`. */
 export const cloudApiSessionId = (cloudSessionId: string): string => cloudSessionId.replace(/^session_/, 'cse_')
-
-/**
- * The agent id of a session's cloud-backed agent. Distinct from the local
- * `${sessionId}:agent` the session's Agent tab uses after a teleport; its
- * tab-status events are still reported on the `agent` tab.
- */
-export const cloudAgentId = (sessionId: string): string => `${sessionId}:cloud`

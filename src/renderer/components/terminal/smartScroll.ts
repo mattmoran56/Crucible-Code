@@ -8,46 +8,6 @@
 
 import type { Terminal } from '@xterm/xterm'
 
-export interface BufferState {
-  /** Buffer line index of the top of the viewport. */
-  viewportY: number
-  /** Buffer line index of the top of the bottom-most page (i.e. fully scrolled down). */
-  baseY: number
-}
-
-/** Lines of slack near the bottom that still count as "anchored". */
-export const ANCHOR_THRESHOLD = 3
-
-export function isAnchoredToBottom(buf: BufferState, threshold = ANCHOR_THRESHOLD): boolean {
-  return buf.viewportY >= buf.baseY - threshold
-}
-
-export function linesFromBottom(buf: BufferState): number {
-  return Math.max(0, buf.baseY - buf.viewportY)
-}
-
-export type ScrollAction =
-  | { type: 'none' }
-  | { type: 'scrollToBottom' }
-  | { type: 'scrollLines'; delta: number }
-
-export function computeScrollAction(args: {
-  wasAnchored: boolean
-  savedLinesFromBottom: number
-  buf: BufferState
-  visible: boolean
-}): ScrollAction {
-  const { wasAnchored, savedLinesFromBottom, buf, visible } = args
-
-  if (wasAnchored) {
-    return visible ? { type: 'scrollToBottom' } : { type: 'none' }
-  }
-
-  const targetY = Math.max(0, buf.baseY - savedLinesFromBottom)
-  const delta = targetY - buf.viewportY
-  return delta === 0 ? { type: 'none' } : { type: 'scrollLines', delta }
-}
-
 /** Pixel slack near the bottom that still counts as "anchored" in DOM space. */
 export const DOM_ANCHOR_TOLERANCE_PX = 8
 

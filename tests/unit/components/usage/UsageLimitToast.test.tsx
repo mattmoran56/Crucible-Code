@@ -6,7 +6,7 @@ import { useSettingsStore } from '../../../../src/renderer/stores/settingsStore'
 import { useSchedulerStore } from '../../../../src/renderer/stores/schedulerStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { useToastStore } from '../../../../src/renderer/stores/toastStore'
-import { formatClockTime } from '../../../../src/renderer/lib/scheduleTime'
+import { clockTime } from '../../../../src/renderer/lib/time'
 import type { QueuedMessage, UsageLimitEvent } from '../../../../src/shared/types'
 
 const RESETS_AT = Math.floor(Date.now() / 1000) + 3600 // unix seconds, one hour out
@@ -93,7 +93,7 @@ describe('UsageLimitToast', () => {
     useSettingsStore.setState({ usageResetDelayMinutes: 5 })
     render(<UsageLimitToast />)
     emit()
-    const clock = formatClockTime(expectedScheduledFor(5))
+    const clock = clockTime(expectedScheduledFor(5))
     expect(screen.getByText(new RegExp(`Send at ${clock.replace(/\s/g, '\\s')}`))).toBeInTheDocument()
   })
 
@@ -101,13 +101,13 @@ describe('UsageLimitToast', () => {
     useSettingsStore.setState({ usageResetDelayMinutes: 5 })
     render(<UsageLimitToast />)
     emit()
-    expect(screen.getByText('Fires 5 minutes after the window resets.')).toBeInTheDocument()
+    expect(screen.getByText('5 minutes after the limit resets.')).toBeInTheDocument()
   })
 
   it('uses the singular hint for a one-minute delay', () => {
     render(<UsageLimitToast />)
     emit()
-    expect(screen.getByText('Fires 1 minute after the window resets.')).toBeInTheDocument()
+    expect(screen.getByText('1 minute after the limit resets.')).toBeInTheDocument()
   })
 
   it('disables the queue button when the draft is emptied', async () => {
@@ -115,7 +115,7 @@ describe('UsageLimitToast', () => {
     render(<UsageLimitToast />)
     emit()
     await user.clear(screen.getByPlaceholderText('continue'))
-    expect(screen.getByRole('button', { name: /Queue at/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Queue message' })).toBeDisabled()
   })
 
   it('Dismiss closes the dialog without queueing anything', async () => {
@@ -134,7 +134,7 @@ describe('UsageLimitToast', () => {
     const input = screen.getByPlaceholderText('continue')
     await user.clear(input)
     await user.type(input, '  keep going  ')
-    await user.click(screen.getByRole('button', { name: /Queue at/ }))
+    await user.click(screen.getByRole('button', { name: 'Queue message' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(addQueuedMessageApi).toHaveBeenCalledTimes(1)
     const queued = addQueuedMessageApi.mock.calls[0][0] as QueuedMessage
@@ -148,7 +148,7 @@ describe('UsageLimitToast', () => {
     const user = userEvent.setup()
     render(<UsageLimitToast />)
     emit()
-    await user.click(screen.getByRole('button', { name: /Queue at/ }))
+    await user.click(screen.getByRole('button', { name: 'Queue message' }))
     await waitFor(() => {
       const toasts = useToastStore.getState().toasts
       expect(toasts.some((t) => t.type === 'success' && /My Session/.test(t.message))).toBe(true)

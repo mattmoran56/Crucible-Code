@@ -1,58 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import type { PRDetail, PRReviewSummary, GitHubCollaborator } from '../../../shared/types'
-import { Avatar } from '../ui/Avatar'
+import React, { useMemo, useRef, useState } from 'react'
+import type { GitHubCollaborator, PRDetail, PRReviewSummary } from '../../../shared/types'
+import { cn } from '../../lib/cn'
+import { absoluteTime, timeAgo } from '../../lib/time'
+import { Avatar, Button, IconButton, ListBox, ListItem, Popover, SearchInput, SectionLabel, TONE_TEXT, type Tone } from '../ui'
+import { CloseIcon, PlusIcon } from '../ui/icons'
+import { awaitingReview } from './reviewSummary'
 
-const STATE_LABEL: Record<PRReviewSummary['state'], string> = {
-  APPROVED: 'Approved',
-  CHANGES_REQUESTED: 'Changes requested',
-  COMMENTED: 'Commented',
-  PENDING: 'Pending',
-  DISMISSED: 'Dismissed',
-}
-
-const STATE_COLOR: Record<PRReviewSummary['state'], string> = {
-  APPROVED: 'text-success',
-  CHANGES_REQUESTED: 'text-danger',
-  COMMENTED: 'text-text-muted',
-  PENDING: 'text-warning',
-  DISMISSED: 'text-text-muted',
-}
-
-interface ReviewerRowProps {
-  login: string
-  state?: PRReviewSummary['state']
-  onRemove?: () => void
-  removing?: boolean
-}
-
-function ReviewerRow({ login, state, onRemove, removing }: ReviewerRowProps) {
-  return (
-    <div
-      className="flex items-center gap-2 text-sm"
-      style={{ padding: '4px 0' }}
-    >
-      <Avatar login={login} />
-      <span className="text-text">{login}</span>
-      {state && (
-        <span className={`text-xs ${STATE_COLOR[state]}`}>
-          {STATE_LABEL[state]}
-        </span>
-      )}
-      {onRemove && (
-        <button
-          className="ml-auto text-text-muted hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm disabled:opacity-50"
-          style={{ padding: '2px 4px', fontSize: '12px' }}
-          onClick={onRemove}
-          disabled={removing}
-          aria-label={`Remove ${login} as reviewer`}
-          title="Remove reviewer"
-        >
-          ×
-        </button>
-      )}
-    </div>
-  )
+const STATES: Record<PRReviewSummary['state'], { label: string; tone: Tone; order: number }> = {
+  CHANGES_REQUESTED: { label: 'Changes requested', tone: 'danger', order: 0 },
+  PENDING: { label: 'Awaiting review', tone: 'neutral', order: 1 },
+  APPROVED: { label: 'Approved', tone: 'success', order: 2 },
+  COMMENTED: { label: 'Commented', tone: 'neutral', order: 3 },
+  DISMISSED: { label: 'Dismissed', tone: 'neutral', order: 4 },
 }
 
 interface ReviewersSectionProps {
@@ -63,6 +22,7 @@ interface ReviewersSectionProps {
   busy?: boolean
 }
 
+/** Everyone asked to review and what they said, the ones in the way first. */
 export function ReviewersSection({
   detail,
   collaborators,
@@ -70,257 +30,142 @@ export function ReviewersSection({
   onRemoveReviewer,
   busy,
 }: ReviewersSectionProps) {
-  // Group reviewers by review state. Pending reviewers (requested but not yet reviewed)
-  // come from `requestedReviewers`; everyone else from `reviews`.
-  const grouped = useMemo(() => {
-    const approved: PRReviewSummary[] = []
-    const changes: PRReviewSummary[] = []
-    const commented: PRReviewSummary[] = []
-    const dismissed: PRReviewSummary[] = []
-    for (const r of detail.reviews) {
-      switch (r.state) {
-        case 'APPROVED': approved.push(r); break
-        case 'CHANGES_REQUESTED': changes.push(r); break
-        case 'COMMENTED': commented.push(r); break
-        case 'DISMISSED': dismissed.push(r); break
-        default: break
-      }
-    }
-    const reviewedAuthors = new Set(detail.reviews.map((r) => r.author))
-    const pending = detail.requestedReviewers.filter((l) => !reviewedAuthors.has(l))
-    return { approved, changes, commented, dismissed, pending }
+  const rows = useMemo(() => {
+    const reviewed = detail.reviews
+      .filter((r) => r.state !== 'PENDING')
+      .map((r) => ({ login: r.author, state: r.state, at: r.submittedAt as string | null }))
+    const awaiting = awaitingReview(detail).map((login) => ({ login, state: 'PENDING' as const, at: null }))
+    return [...reviewed, ...awaiting].sort((a, b) => STATES[a.state].order - STATES[b.state].order)
   }, [detail])
 
   return (
-    <div className="border border-border rounded-sm" style={{ marginBottom: '12px', padding: '8px 12px' }}>
-      <div className="text-sm font-medium text-text mb-2">Reviewers</div>
-
-      {grouped.approved.length === 0 &&
-        grouped.changes.length === 0 &&
-        grouped.commented.length === 0 &&
-        grouped.pending.length === 0 && (
-          <div className="text-xs text-text-muted italic mb-2">
-            No reviewers yet.
-          </div>
-        )}
-
-      {grouped.changes.length > 0 && (
-        <ReviewerGroup label="Changes requested">
-          {grouped.changes.map((r) => (
-            <ReviewerRow key={r.author} login={r.author} state={r.state} />
-          ))}
-        </ReviewerGroup>
-      )}
-
-      {grouped.approved.length > 0 && (
-        <ReviewerGroup label="Approved">
-          {grouped.approved.map((r) => (
-            <ReviewerRow key={r.author} login={r.author} state={r.state} />
-          ))}
-        </ReviewerGroup>
-      )}
-
-      {grouped.commented.length > 0 && (
-        <ReviewerGroup label="Commented">
-          {grouped.commented.map((r) => (
-            <ReviewerRow key={r.author} login={r.author} state={r.state} />
-          ))}
-        </ReviewerGroup>
-      )}
-
-      {grouped.pending.length > 0 && (
-        <ReviewerGroup label="Awaiting review">
-          {grouped.pending.map((login) => (
-            <ReviewerRow
-              key={login}
-              login={login}
-              state="PENDING"
-              onRemove={() => onRemoveReviewer(login)}
-              removing={busy}
-            />
-          ))}
-        </ReviewerGroup>
-      )}
-
-      <ReviewerPicker
-        collaborators={collaborators}
-        existingLogins={new Set([
-          ...detail.requestedReviewers,
-          ...detail.reviews.map((r) => r.author),
-        ])}
-        prAuthor={detail.author}
-        onPick={onAddReviewer}
-        disabled={busy}
-      />
-    </div>
-  )
-}
-
-function ReviewerGroup({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: '6px' }}>
-      <div className="text-xs uppercase tracking-wide text-text-muted" style={{ marginBottom: '2px' }}>
-        {label}
+    <section aria-label="Reviewers">
+      <div className="flex h-6 items-center justify-between">
+        <SectionLabel>Reviewers</SectionLabel>
+        <ReviewerPicker
+          collaborators={collaborators}
+          taken={[detail.author, ...rows.map((r) => r.login)]}
+          onPick={onAddReviewer}
+          disabled={busy}
+        />
       </div>
-      {children}
-    </div>
+      {rows.length === 0 ? <p className="py-1 text-sm text-text-muted">Nobody asked yet</p> : null}
+      <ul>
+        {rows.map(({ login, state, at }) => (
+          <li key={login} className="group relative flex h-7 items-center gap-2 text-sm">
+            <Avatar login={login} size={18} />
+            <span className="min-w-0 truncate text-text">{login}</span>
+            <span
+              className={cn(
+                'ml-auto shrink-0 text-xs',
+                TONE_TEXT[STATES[state].tone],
+                state === 'PENDING' && 'group-focus-within:invisible group-hover:invisible'
+              )}
+              title={at ? `${timeAgo(at)}, ${absoluteTime(at)}` : undefined}
+            >
+              {STATES[state].label}
+            </span>
+            {state === 'PENDING' ? (
+              <span className="absolute -right-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+                <IconButton
+                  label={`Remove ${login} as reviewer`}
+                  disabled={busy}
+                  onClick={() => void onRemoveReviewer(login)}
+                >
+                  <CloseIcon size={12} />
+                </IconButton>
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
-interface ReviewerPickerProps {
-  collaborators: GitHubCollaborator[]
-  existingLogins: Set<string>
-  prAuthor: string
-  onPick: (login: string) => void
-  disabled?: boolean
-}
+const MAX_SHOWN = 50
 
-function ReviewerPicker({ collaborators, existingLogins, prAuthor, onPick, disabled }: ReviewerPickerProps) {
+function ReviewerPicker({
+  collaborators,
+  taken,
+  onPick,
+  disabled,
+}: {
+  collaborators: GitHubCollaborator[]
+  /** Already on the pull request, its author included. */
+  taken: string[]
+  onPick: (login: string) => void | Promise<void>
+  disabled?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [highlight, setHighlight] = useState(0)
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 })
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
 
-  const candidates = useMemo(() => {
-    const lower = query.toLowerCase()
-    const list = collaborators
-      .filter((c) => c.login !== prAuthor && !existingLogins.has(c.login))
-      .filter((c) => !lower || c.login.toLowerCase().includes(lower))
-      .slice(0, 50)
-    if (query.trim() && !list.some((c) => c.login.toLowerCase() === lower)) {
-      // Always offer the typed value as a free-form candidate (e.g. teams or
-      // collaborators not in the cached list).
-      list.unshift({ login: query.trim() })
-    }
-    return list
-  }, [collaborators, existingLogins, prAuthor, query])
+  const typed = query.trim()
+  const matches = collaborators
+    .map((c) => c.login)
+    .filter((login) => !taken.includes(login) && login.toLowerCase().includes(typed.toLowerCase()))
+    .slice(0, MAX_SHOWN)
+  // GitHub may know someone the list doesn't, such as a team.
+  const logins = typed && !matches.some((m) => m.toLowerCase() === typed.toLowerCase()) ? [...matches, typed] : matches
 
-  useEffect(() => {
-    setHighlight(0)
-  }, [candidates.length])
-
-  useEffect(() => {
-    if (!open) return
-    const update = () => {
-      if (!triggerRef.current) return
-      const rect = triggerRef.current.getBoundingClientRect()
-      setPos({ top: rect.bottom + 2, left: rect.left, width: Math.max(rect.width, 220) })
-    }
-    update()
-    window.addEventListener('scroll', update, true)
-    window.addEventListener('resize', update)
-    return () => {
-      window.removeEventListener('scroll', update, true)
-      window.removeEventListener('resize', update)
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    inputRef.current?.focus()
-    const onMouseDown = (e: MouseEvent) => {
-      if (
-        triggerRef.current && !triggerRef.current.contains(e.target as Node) &&
-        dropdownRef.current && !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const pick = (login: string) => {
-    if (!login) return
+  const close = () => {
     setOpen(false)
     setQuery('')
-    onPick(login)
+  }
+  const pick = (login: string | undefined) => {
+    if (!login) return
+    close()
+    void onPick(login)
   }
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        className="text-xs text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm disabled:opacity-50"
-        style={{ padding: '2px 0' }}
-        onClick={() => setOpen((v) => !v)}
+      <Button
+        ref={trigger}
+        variant="ghost"
+        size="sm"
+        icon={PlusIcon}
+        className="-mr-2"
         disabled={disabled}
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
       >
-        + Request review
-      </button>
-      {open && createPortal(
-        <div
-          ref={dropdownRef}
-          style={{
-            position: 'fixed',
-            top: pos.top,
-            left: pos.left,
-            width: pos.width,
-            zIndex: 9999,
-          }}
-          className="rounded-sm border border-border bg-bg-secondary shadow-popover"
-        >
-          <input
-            ref={inputRef}
-            type="text"
+        Request review
+      </Button>
+      <Popover open={open} onClose={close} anchorRef={trigger} align="end" className="w-60" aria-label="Request a review">
+        <div className="border-b border-border p-1.5">
+          <SearchInput
+            autoFocus
+            aria-label="GitHub username"
+            placeholder="GitHub username"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
+              if (e.key === 'Enter') {
                 e.preventDefault()
-                setHighlight((i) => Math.min(i + 1, candidates.length - 1))
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setHighlight((i) => Math.max(i - 1, 0))
-              } else if (e.key === 'Enter') {
-                e.preventDefault()
-                pick(candidates[highlight]?.login || query.trim())
+                pick(logins[0])
               }
             }}
-            placeholder="Type a GitHub username..."
-            className="w-full bg-bg text-text text-sm border-b border-border focus:outline-none"
-            style={{ padding: '6px 10px' }}
           />
-          <div style={{ maxHeight: 200, overflowY: 'auto' }}>
-            {candidates.length === 0 ? (
-              <div className="text-xs text-text-muted" style={{ padding: '6px 10px' }}>
-                No matching collaborators
-              </div>
-            ) : (
-              candidates.map((c, i) => (
-                <div
-                  key={c.login}
-                  role="option"
-                  aria-selected={i === highlight}
-                  className={`text-sm cursor-pointer flex items-center gap-2 ${
-                    i === highlight ? 'bg-accent-subtle text-accent' : 'text-text hover:bg-bg-tertiary'
-                  }`}
-                  style={{ padding: '6px 10px' }}
-                  onMouseEnter={() => setHighlight(i)}
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    pick(c.login)
-                  }}
-                >
-                  <Avatar login={c.login} />
-                  <span>{c.login}</span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+        </div>
+        {logins.length === 0 ? (
+          <p className="px-3 py-2 text-xs text-text-muted">Everyone is on it already</p>
+        ) : (
+          <ListBox label="People" className="max-h-52 overflow-y-auto p-1" onSelect={(i) => pick(logins[i])}>
+            {logins.map((login) => (
+              <ListItem
+                key={login}
+                className="flex h-7 items-center gap-2 rounded-sm px-2 text-sm"
+                onClick={() => pick(login)}
+              >
+                <Avatar login={login} size={18} />
+                <span className="truncate">{login}</span>
+              </ListItem>
+            ))}
+          </ListBox>
+        )}
+      </Popover>
     </>
   )
 }

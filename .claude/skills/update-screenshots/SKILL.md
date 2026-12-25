@@ -37,6 +37,7 @@ If you've added new features, update the mock data so Storybook stories show the
 
 If you need new screenshots, edit `scripts/capture-screenshots.ts`:
 - Add entries to the `targets` array with the story ID and desired filename
+- For a Settings page, set `clickNav` to its label in the sidebar (e.g. `'Startup prompts'`)
 - Story IDs are lowercase-hyphenated: `title: 'App/Full Layout'` → `app-full-layout--story-name`
 
 ### 4. Capture screenshots
@@ -45,7 +46,7 @@ If you need new screenshots, edit `scripts/capture-screenshots.ts`:
 npm run screenshots
 ```
 
-This runs Playwright headless against the running Storybook and saves PNGs to `docs/screenshots/`.
+This runs Playwright headless against the running Storybook and saves PNGs to `docs/screenshots/`. To redo only some, name them: `SCREENSHOT_ONLY=hero,sessions npm run screenshots` (theme shots are `theme-<name>`, e.g. `theme-light`).
 
 ### 5. Review screenshots
 
@@ -57,6 +58,7 @@ This runs Playwright headless against the running Storybook and saves PNGs to `d
 - Session sidebar shows status indicators (spinner, dot, checkmark)
 - No error messages or broken layouts
 - Text is readable and not clipped
+- It follows [DESIGN.md](../../../DESIGN.md)
 
 If any screenshot looks wrong:
 1. Check the story renders correctly in the browser at http://localhost:6006

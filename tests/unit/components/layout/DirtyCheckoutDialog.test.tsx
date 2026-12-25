@@ -65,10 +65,11 @@ describe('DirtyCheckoutDialog', () => {
   it('disables Cancel and shows loading on action buttons while busy', () => {
     renderDialog({ busy: true })
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
-    // Both loading buttons render the Button component's "Loading..." text.
-    const loading = screen.getAllByRole('button', { name: 'Loading...' })
-    expect(loading).toHaveLength(2)
-    loading.forEach((btn) => expect(btn).toBeDisabled())
+    for (const name of ['Leave changes here', 'Bring them with me']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('aria-busy', 'true')
+    }
   })
 
   it('pressing Escape inside the dialog calls onCancel when not busy', async () => {

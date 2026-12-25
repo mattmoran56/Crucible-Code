@@ -1,4 +1,4 @@
-// The slash-command menu: slides up above the composer while the draft is a
+// The slash-command menu: opens above the composer while the draft is a
 // bare `/word`, and is driven from the textarea's keydown (↑/↓/Enter/Tab/Esc)
 // as an ARIA combobox so focus never leaves the composer. Tab inserts the
 // command; Enter inserts and sends it.
@@ -115,7 +115,7 @@ export function useCommandMenu({
 }
 
 export function CommandMenu({ menu }: { menu: CommandMenuState }) {
-  // Keep the last list while it animates closed.
+  // Keep the last list while it fades out.
   const last = useRef<SlashCommand[]>([])
   if (menu.items.length) last.current = menu.items
   const items = menu.open ? menu.items : last.current
@@ -124,12 +124,11 @@ export function CommandMenu({ menu }: { menu: CommandMenuState }) {
     <div
       aria-hidden={!menu.open}
       className={cn(
-        'absolute inset-x-0 bottom-[calc(100%+6px)] z-30 overflow-hidden rounded-lg border border-border bg-bg-secondary shadow-dialog',
-        'origin-bottom transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none',
-        menu.open ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-2 scale-[0.98] opacity-0',
+        'absolute inset-x-0 bottom-full z-sticky mb-1.5 overflow-hidden rounded-md border border-border bg-bg-secondary shadow-popover transition-opacity',
+        menu.open ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
     >
-      <ul id={menu.listId} ref={menu.listRef} role="listbox" aria-label="Slash commands" className="max-h-64 overflow-y-auto py-1">
+      <ul id={menu.listId} ref={menu.listRef} role="listbox" aria-label="Slash commands" className="max-h-64 overflow-y-auto p-1">
         {items.map((command, index) => {
           const chosen = menu.open && index === menu.at
           return (
@@ -143,23 +142,16 @@ export function CommandMenu({ menu }: { menu: CommandMenuState }) {
                 event.preventDefault()
                 menu.choose(index)
               }}
-              className={cn('flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-sm', chosen && 'bg-accent-subtle')}
+              className={cn('flex items-baseline gap-2 rounded-sm px-2 py-1 text-sm', chosen && 'bg-hover')}
             >
-              <span className="shrink-0 font-mono text-sm text-text">{command.name}</span>
+              <span className="shrink-0 font-mono text-text">{command.name}</span>
               {command.args ? <span className="shrink-0 font-mono text-xs text-text-muted">{command.args}</span> : null}
-              <span className="min-w-0 flex-1 truncate text-sm text-text-muted">{command.description}</span>
-              {command.handledBy === 'panel' ? (
-                <span className="shrink-0 rounded-sm border border-accent-border px-1 text-2xs uppercase tracking-wide text-accent">
-                  here
-                </span>
-              ) : null}
+              <span className="min-w-0 flex-1 truncate text-text-muted">{command.description}</span>
             </li>
           )
         })}
       </ul>
-      <p className="border-t border-border bg-bg-tertiary px-3 py-1.5 text-xs text-text-muted">
-        ↑↓ to move · Enter to run · Tab to insert · Esc to close
-      </p>
+      <p className="border-t border-border px-3 py-1.5 text-xs text-text-muted">Enter to run · Tab to insert · Esc to close</p>
     </div>
   )
 }

@@ -2,33 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { useEffect } from 'react'
 import { RemoteTogglePopover } from './RemoteTogglePopover'
 
-interface PendingPairing {
-  id: string
-  label: string
-  mode: 'lan' | 'cloud'
-  code: string | null
-  createdAt: number
-}
-
-interface RemoteStatus {
-  enabled: boolean
-  running: boolean
-  port: number
-  urls: string[]
-  pairingCode: string | null
-  pairingMode: 'qr' | 'code'
-  qrPayload: string | null
-  devices: { token: string; label: string; createdAt: number }[]
-  cloud: {
-    enabled: boolean
-    handle: string | null
-    ticket: string | null
-    connected: boolean
-    safetyNumber: string | null
-  }
-  requireApproval: boolean
-  pendingPairings: PendingPairing[]
-}
+type RemoteStatus = Awaited<ReturnType<Window['api']['remote']['getStatus']>>
+type PendingPairing = RemoteStatus['pendingPairings'][number]
 
 function baseStatus(): RemoteStatus {
   return {
@@ -55,15 +30,16 @@ function baseStatus(): RemoteStatus {
 // The popover reads `window.api.remote`. Storybook's global preview mock
 // (mock/mockApi.ts) doesn't include a remote namespace, so each story injects
 // its own scenario via this decorator and clears it on unmount.
-function withRemoteApi(status: RemoteStatus, opts: { autoOpen?: boolean } = {}) {
+function withRemoteApi(status: RemoteStatus, opts: { autoOpen?: boolean; fail?: string } = {}) {
   return (Story: React.ComponentType) => {
-    const api = window.api as Record<string, unknown>
+    const api = window.api as unknown as Record<string, unknown>
     const prev = api.remote
     let current = status
     const listeners = new Set<(s: RemoteStatus) => void>()
     api.remote = {
       getStatus: async () => current,
       setEnabled: async (enabled: boolean) => {
+        if (opts.fail) throw new Error(opts.fail)
         current = { ...current, enabled, running: enabled }
         listeners.forEach((cb) => cb(current))
         return current
@@ -119,7 +95,7 @@ function withRemoteApi(status: RemoteStatus, opts: { autoOpen?: boolean } = {}) 
       }
     }, [])
     return (
-      <div style={{ padding: 80, minHeight: 480, background: '#f5f5f5' }}>
+      <div className="flex h-screen items-start justify-end p-2">
         <Story />
       </div>
     )
@@ -151,9 +127,6 @@ export const Open_LanOnly: Story = {
         'http://192.168.1.42:9876/#pair=eyJ2IjoxLCJzZWNyZXQiOiJBN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMiJ9',
     }),
   ],
-  // Click the toggle so the popover renders. Story renders the closed button;
-  // a manual click in the Storybook UI opens it. To make a static screenshot,
-  // we expose a play function via beforeEach if needed.
 }
 
 export const Open_CloudConnected: Story = {
@@ -186,6 +159,7 @@ export const Open_PendingPairing: Story = {
         running: true,
         urls: ['http://192.168.1.42:9876'],
         pairingCode: 'KX7QM2',
+        pairingMode: 'code',
         requireApproval: true,
         cloud: {
           enabled: true,
@@ -234,6 +208,18 @@ export const Open_RequireApprovalOn: Story = {
       qrPayload:
         'http://192.168.1.42:9876/#pair=eyJ2IjoxLCJzZWNyZXQiOiJBN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMktYN1FNMiJ9',
       requireApproval: true,
+      devices: [
+        { token: 'a1b2', label: 'iPhone; CPU iPhone OS 26_1 like Mac OS X', createdAt: Date.now() - 3 * 86_400_000 },
+        { token: 'c3d4', label: 'Macintosh; Intel Mac OS X 10_15_7', createdAt: Date.now() - 7_200_000 },
+      ],
     }),
   ],
+}
+
+export const Open_Off: Story = {
+  decorators: [withRemoteApi(baseStatus())],
+}
+
+export const Open_Failed: Story = {
+  decorators: [withRemoteApi(baseStatus(), { fail: 'listen EADDRINUSE: address already in use 0.0.0.0:7878' })],
 }

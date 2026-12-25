@@ -25,9 +25,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger: 'bg-danger text-on-accent enabled:hover:brightness-110',
 }
 
+// On a touch screen (the web receiver) every control grows to a finger's size.
 const SIZES = {
-  sm: 'h-6 gap-1.5 px-2 text-xs',
-  md: 'h-7 gap-1.5 px-3 text-sm',
+  sm: 'h-6 gap-1.5 px-2 text-xs pointer-coarse:h-10 pointer-coarse:px-3',
+  md: 'h-7 gap-1.5 px-3 text-sm pointer-coarse:h-11 pointer-coarse:px-4',
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(

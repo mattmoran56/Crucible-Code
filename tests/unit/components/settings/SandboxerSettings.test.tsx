@@ -25,7 +25,7 @@ beforeEach(() => {
 describe('SandboxerSettings', () => {
   it('is off by default and does not touch sandboxer', () => {
     render(<SandboxerSettings project={project} />)
-    expect(screen.getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch')).not.toBeChecked()
     expect(screen.queryByLabelText('Config file')).not.toBeInTheDocument()
     expect(checkConfig).not.toHaveBeenCalled()
   })
@@ -33,7 +33,7 @@ describe('SandboxerSettings', () => {
   it('turning it on saves enabled on the project', async () => {
     const user = userEvent.setup()
     render(<SandboxerSettings project={project} />)
-    await user.click(screen.getByRole('radio', { name: 'On' }))
+    await user.click(screen.getByRole('switch'))
     expect(updateProject).toHaveBeenCalledWith({ ...project, sandboxer: { enabled: true } })
   })
 

@@ -11,11 +11,8 @@ interface PersistedShape {
 interface PRListDisplayState {
   default: PRListDisplay
   byRepo: Record<string, PRListDisplay>
-  getEffective: (repoPath: string) => PRListDisplay
   setDefault: (next: PRListDisplay) => void
-  patchDefault: (partial: Partial<PRListDisplay>) => void
   setForRepo: (repoPath: string, next: PRListDisplay) => void
-  patchForRepo: (repoPath: string, partial: Partial<PRListDisplay>) => void
   resetForRepo: (repoPath: string) => void
   hasOverride: (repoPath: string) => boolean
 }
@@ -56,11 +53,6 @@ export const usePRListDisplayStore = create<PRListDisplayState>((set, get) => ({
   default: initial.default,
   byRepo: initial.byRepo,
 
-  getEffective: (repoPath: string) => {
-    const state = get()
-    return state.byRepo[repoPath] ?? state.default
-  },
-
   setDefault: (next: PRListDisplay) =>
     set((state) => {
       const persisted = { default: next, byRepo: state.byRepo }
@@ -68,25 +60,8 @@ export const usePRListDisplayStore = create<PRListDisplayState>((set, get) => ({
       return { default: next }
     }),
 
-  patchDefault: (partial: Partial<PRListDisplay>) =>
-    set((state) => {
-      const next = { ...state.default, ...partial }
-      const persisted = { default: next, byRepo: state.byRepo }
-      save(persisted)
-      return { default: next }
-    }),
-
   setForRepo: (repoPath: string, next: PRListDisplay) =>
     set((state) => {
-      const byRepo = { ...state.byRepo, [repoPath]: next }
-      save({ default: state.default, byRepo })
-      return { byRepo }
-    }),
-
-  patchForRepo: (repoPath: string, partial: Partial<PRListDisplay>) =>
-    set((state) => {
-      const current = state.byRepo[repoPath] ?? state.default
-      const next = { ...current, ...partial }
       const byRepo = { ...state.byRepo, [repoPath]: next }
       save({ default: state.default, byRepo })
       return { byRepo }

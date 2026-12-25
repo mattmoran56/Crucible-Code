@@ -1,8 +1,11 @@
 import { create } from 'zustand'
 import type { PRFile, Commit } from '../../shared/types'
+import { keepIfEqual } from '../lib/keepIfEqual'
+import { parseDiffFiles } from '../lib/parseDiffFiles'
+import { WORKING_CHANGES_HASH } from './gitStore'
 import { useToastStore } from './toastStore'
 
-export const WORKING_CHANGES_HASH = 'WORKING_CHANGES'
+export { WORKING_CHANGES_HASH }
 
 interface PRPreviewState {
   active: boolean
@@ -17,10 +20,13 @@ interface PRPreviewState {
   workingDiff: string | null
   /** Working files as PRFile[] */
   workingFiles: PRFile[]
+  /** Oldest first. */
   commits: Commit[]
   selectedFilePath: string | null
   selectedCommitHash: string | null
   commitDiff: string | null
+  /** The files of the selected commit. */
+  commitFiles: PRFile[]
   viewMode: 'single' | 'scroll'
   loading: boolean
   /** True while a non-blocking refresh is in flight (preserves selection). */
@@ -30,8 +36,6 @@ interface PRPreviewState {
   deactivate: (sessionId?: string) => void
   setBaseBranch: (repoPath: string, branch: string) => Promise<void>
   selectFile: (filePath: string) => void
-  selectNextFile: () => void
-  selectPrevFile: () => void
   selectCommit: (repoPath: string, hash: string | null) => Promise<void>
   nextCommit: (repoPath: string) => Promise<void>
   prevCommit: (repoPath: string) => Promise<void>
@@ -39,24 +43,67 @@ interface PRPreviewState {
   refresh: (repoPath: string) => Promise<void>
 }
 
-/** Merge committed files with working files, deduping by path (working wins) */
-function mergeFiles(committedFiles: PRFile[], workingFiles: PRFile[]): PRFile[] {
-  const seen = new Set<string>()
-  const result: PRFile[] = []
-  // Working files first so they take precedence in the set
-  for (const f of workingFiles) {
-    seen.add(f.path)
-    result.push(f)
+/** Committed and uncommitted files as one list; a file in both has the lines of both. */
+function mergeFiles(committed: PRFile[], working: PRFile[]): PRFile[] {
+  const files = new Map(committed.map((f) => [f.path, f]))
+  for (const f of working) {
+    const before = files.get(f.path)
+    files.set(
+      f.path,
+      before
+        ? {
+            path: f.path,
+            status: before.status === 'added' && f.status !== 'deleted' ? 'added' : f.status,
+            additions: before.additions + f.additions,
+            deletions: before.deletions + f.deletions,
+          }
+        : f
+    )
   }
-  for (const f of committedFiles) {
-    if (!seen.has(f.path)) {
-      result.push(f)
-    }
-  }
-  // Sort alphabetically by path
-  result.sort((a, b) => a.path.localeCompare(b.path))
-  return result
+  return [...files.values()].sort((a, b) => a.path.localeCompare(b.path))
 }
+
+/** The files of what is being looked at: everything, one commit, or the uncommitted changes. */
+export function listedFiles(state: Pick<PRPreviewState, 'files' | 'workingFiles' | 'commitFiles' | 'selectedCommitHash'>): PRFile[] {
+  if (state.selectedCommitHash === null) return state.files
+  return state.selectedCommitHash === WORKING_CHANGES_HASH ? state.workingFiles : state.commitFiles
+}
+
+/** What there is to step through: the commits, oldest first, then the uncommitted changes. */
+export function previewSteps(state: Pick<PRPreviewState, 'commits' | 'workingFiles'>): string[] {
+  const hashes = state.commits.map((c) => c.hash)
+  return state.workingFiles.length > 0 ? [...hashes, WORKING_CHANGES_HASH] : hashes
+}
+
+async function loadComparison(repoPath: string, branch: string) {
+  const [committedFiles, compareDiff, commits, workingFiles, workingDiff] = await Promise.all([
+    window.api.git.compareFiles(repoPath, branch),
+    window.api.git.compareDiff(repoPath, branch),
+    window.api.git.compareCommits(repoPath, branch),
+    window.api.git.workingFilesPR(repoPath),
+    window.api.git.workingDiff(repoPath),
+  ])
+  return {
+    files: mergeFiles(committedFiles, workingFiles),
+    fullDiff: [compareDiff, workingDiff].filter(Boolean).join('\n'),
+    workingDiff: workingDiff || null,
+    workingFiles,
+    // Git lists the newest first; a review reads from the start.
+    commits: [...commits].reverse(),
+  }
+}
+
+const NOTHING_LOADED = {
+  files: [],
+  fullDiff: null,
+  workingDiff: null,
+  workingFiles: [],
+  commits: [],
+  selectedFilePath: null,
+  selectedCommitHash: null,
+  commitDiff: null,
+  commitFiles: [],
+} satisfies Partial<PRPreviewState>
 
 const SAVED_BRANCHES_KEY = 'codecrucible-pr-preview-branches'
 
@@ -85,199 +132,105 @@ export function getSavedBranchForSession(sessionId: string): string | null {
   return loadSavedBranches()[sessionId] ?? null
 }
 
-export const usePRPreviewStore = create<PRPreviewState>((set, get) => ({
-  active: false,
-  baseBranch: null,
-  sessionId: null,
-  files: [],
-  fullDiff: null,
-  workingDiff: null,
-  workingFiles: [],
-  commits: [],
-  selectedFilePath: null,
-  selectedCommitHash: null,
-  commitDiff: null,
-  viewMode: 'single',
-  loading: false,
-  refreshing: false,
+export const usePRPreviewStore = create<PRPreviewState>((set, get) => {
+  const toastError = (err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err)
+    const { toasts, addToast } = useToastStore.getState()
+    // Errors stay up, and a poll that keeps failing would stack them.
+    if (!toasts.some((t) => t.message === message)) addToast('error', message)
+  }
 
-  activate: async (repoPath, branch, sessionId) => {
-    set({ active: true, loading: true, sessionId: sessionId ?? null })
-    if (sessionId) saveBranchForSession(sessionId, branch)
-    await get().setBaseBranch(repoPath, branch)
-  },
+  const step = async (repoPath: string, by: 1 | -1) => {
+    const { selectedCommitHash, selectCommit } = get()
+    const steps = previewSteps(get())
+    const to = (selectedCommitHash ? steps.indexOf(selectedCommitHash) : -1) + by
+    if (to >= 0 && to < steps.length) await selectCommit(repoPath, steps[to])
+    // Back from the first commit is the whole comparison.
+    else if (to === -1 && selectedCommitHash) await selectCommit(repoPath, null)
+  }
 
-  deactivate: (sessionId) => {
-    if (sessionId) clearBranchForSession(sessionId)
-    set({
-      active: false,
-      baseBranch: null,
-      sessionId: null,
-      files: [],
-      fullDiff: null,
-      workingDiff: null,
-      workingFiles: [],
-      commits: [],
-      selectedFilePath: null,
-      selectedCommitHash: null,
-      commitDiff: null,
-      loading: false,
-    })
-  },
+  return {
+    active: false,
+    baseBranch: null,
+    sessionId: null,
+    ...NOTHING_LOADED,
+    viewMode: 'single',
+    loading: false,
+    refreshing: false,
 
-  setBaseBranch: async (repoPath, branch) => {
-    const { sessionId } = get()
-    if (sessionId) saveBranchForSession(sessionId, branch)
-    set({
-      baseBranch: branch,
-      loading: true,
-      files: [],
-      fullDiff: null,
-      workingDiff: null,
-      workingFiles: [],
-      commits: [],
-      selectedFilePath: null,
-      selectedCommitHash: null,
-      commitDiff: null,
-    })
-    const { addToast } = useToastStore.getState()
-    try {
-      const [committedFiles, compareDiff, commits, wFiles, wDiff] = await Promise.all([
-        window.api.git.compareFiles(repoPath, branch),
-        window.api.git.compareDiff(repoPath, branch),
-        window.api.git.compareCommits(repoPath, branch),
-        window.api.git.workingFilesPR(repoPath),
-        window.api.git.workingDiff(repoPath),
-      ])
-      // Merge committed + working into full view
-      const allFiles = mergeFiles(committedFiles, wFiles)
-      const fullDiff = wDiff
-        ? [compareDiff, wDiff].filter(Boolean).join('\n')
-        : compareDiff
-      set({
-        files: allFiles,
-        fullDiff,
-        workingDiff: wDiff || null,
-        workingFiles: wFiles,
-        commits,
-        selectedFilePath: allFiles.length > 0 ? allFiles[0].path : null,
-        loading: false,
-      })
-    } catch (err) {
-      addToast('error', err instanceof Error ? err.message : String(err))
-      set({ loading: false })
-    }
-  },
+    activate: async (repoPath, branch, sessionId) => {
+      set({ active: true, loading: true, sessionId: sessionId ?? null })
+      if (sessionId) saveBranchForSession(sessionId, branch)
+      await get().setBaseBranch(repoPath, branch)
+    },
 
-  selectFile: (filePath) => {
-    set({ selectedFilePath: filePath })
-  },
+    deactivate: (sessionId) => {
+      if (sessionId) clearBranchForSession(sessionId)
+      set({ active: false, baseBranch: null, sessionId: null, ...NOTHING_LOADED, loading: false })
+    },
 
-  selectNextFile: () => {
-    const { files, selectedFilePath } = get()
-    if (files.length === 0) return
-    const idx = selectedFilePath ? files.findIndex((f) => f.path === selectedFilePath) : -1
-    const nextIdx = Math.min(idx + 1, files.length - 1)
-    set({ selectedFilePath: files[nextIdx].path })
-  },
+    setBaseBranch: async (repoPath, branch) => {
+      const { sessionId } = get()
+      if (sessionId) saveBranchForSession(sessionId, branch)
+      set({ baseBranch: branch, loading: true, ...NOTHING_LOADED })
+      // The user can pick another branch, or another session, before this ends.
+      const current = () => get().baseBranch === branch && get().sessionId === sessionId
+      try {
+        const loaded = await loadComparison(repoPath, branch)
+        if (current()) set({ ...loaded, selectedFilePath: loaded.files[0]?.path ?? null, loading: false })
+      } catch (err) {
+        if (!current()) return
+        toastError(err)
+        set({ loading: false })
+      }
+    },
 
-  selectPrevFile: () => {
-    const { files, selectedFilePath } = get()
-    if (files.length === 0 || !selectedFilePath) return
-    const idx = files.findIndex((f) => f.path === selectedFilePath)
-    const prevIdx = Math.max(idx - 1, 0)
-    set({ selectedFilePath: files[prevIdx].path })
-  },
+    selectFile: (filePath) => set({ selectedFilePath: filePath }),
 
-  selectCommit: async (repoPath, hash) => {
-    if (hash === null) {
-      set({ selectedCommitHash: null, commitDiff: null, selectedFilePath: null })
-      const { files } = get()
-      if (files.length > 0) set({ selectedFilePath: files[0].path })
-      return
-    }
-    // Working changes pseudo-commit — use already-loaded working diff
-    if (hash === WORKING_CHANGES_HASH) {
-      const { workingDiff } = get()
-      set({ selectedCommitHash: WORKING_CHANGES_HASH, commitDiff: workingDiff, selectedFilePath: null })
-      return
-    }
-    set({ selectedCommitHash: hash, selectedFilePath: null })
-    const { addToast } = useToastStore.getState()
-    try {
-      const commitDiff = await window.api.git.commitFullDiff(repoPath, hash)
-      set({ commitDiff })
-    } catch (err) {
-      addToast('error', err instanceof Error ? err.message : String(err))
-      set({ commitDiff: null })
-    }
-  },
+    selectCommit: async (repoPath, hash) => {
+      if (hash === null || hash === WORKING_CHANGES_HASH) {
+        const { workingDiff } = get()
+        set({ selectedCommitHash: hash, commitDiff: hash === null ? null : workingDiff, commitFiles: [] })
+        set({ selectedFilePath: listedFiles(get())[0]?.path ?? null })
+        return
+      }
+      set({ selectedCommitHash: hash, commitDiff: null, commitFiles: [], selectedFilePath: null })
+      try {
+        const commitDiff = await window.api.git.commitFullDiff(repoPath, hash)
+        if (get().selectedCommitHash !== hash) return
+        const commitFiles = parseDiffFiles(commitDiff)
+        set({ commitDiff, commitFiles, selectedFilePath: commitFiles[0]?.path ?? null })
+      } catch (err) {
+        toastError(err)
+      }
+    },
 
-  nextCommit: async (repoPath) => {
-    const { commits, selectedCommitHash, workingFiles } = get()
-    // Build full list: commits + working changes pseudo-entry
-    const allHashes = commits.map((c) => c.hash)
-    if (workingFiles.length > 0) allHashes.push(WORKING_CHANGES_HASH)
+    nextCommit: (repoPath) => step(repoPath, 1),
+    prevCommit: (repoPath) => step(repoPath, -1),
 
-    if (allHashes.length === 0) return
-    const idx = selectedCommitHash ? allHashes.indexOf(selectedCommitHash) : -1
-    const nextIdx = idx + 1
-    if (nextIdx < allHashes.length) {
-      await get().selectCommit(repoPath, allHashes[nextIdx])
-    }
-  },
+    setViewMode: (mode) => set({ viewMode: mode }),
 
-  prevCommit: async (repoPath) => {
-    const { commits, selectedCommitHash, workingFiles } = get()
-    const allHashes = commits.map((c) => c.hash)
-    if (workingFiles.length > 0) allHashes.push(WORKING_CHANGES_HASH)
-
-    if (allHashes.length === 0 || !selectedCommitHash) return
-    const idx = allHashes.indexOf(selectedCommitHash)
-    if (idx > 0) {
-      await get().selectCommit(repoPath, allHashes[idx - 1])
-    } else if (idx === 0) {
-      await get().selectCommit(repoPath, null)
-    }
-  },
-
-  setViewMode: (mode) => {
-    set({ viewMode: mode })
-  },
-
-  refresh: async (repoPath) => {
-    const { baseBranch, selectedFilePath, selectedCommitHash } = get()
-    if (!baseBranch) return
-    set({ refreshing: true })
-    const { addToast } = useToastStore.getState()
-    try {
-      const [committedFiles, compareDiff, commits, wFiles, wDiff] = await Promise.all([
-        window.api.git.compareFiles(repoPath, baseBranch),
-        window.api.git.compareDiff(repoPath, baseBranch),
-        window.api.git.compareCommits(repoPath, baseBranch),
-        window.api.git.workingFilesPR(repoPath),
-        window.api.git.workingDiff(repoPath),
-      ])
-      const allFiles = mergeFiles(committedFiles, wFiles)
-      const fullDiff = wDiff ? [compareDiff, wDiff].filter(Boolean).join('\n') : compareDiff
-      // Preserve selection if it still exists in the refreshed file list.
-      const stillThere = selectedFilePath && allFiles.some((f) => f.path === selectedFilePath)
-      // If user is viewing the working-changes pseudo-commit, refresh its diff too.
-      const commitDiffNext =
-        selectedCommitHash === WORKING_CHANGES_HASH ? wDiff || null : get().commitDiff
-      set({
-        files: allFiles,
-        fullDiff,
-        workingDiff: wDiff || null,
-        workingFiles: wFiles,
-        commits,
-        commitDiff: commitDiffNext,
-        selectedFilePath: stillThere ? selectedFilePath : (allFiles[0]?.path ?? null),
-        refreshing: false,
-      })
-    } catch (err) {
-      addToast('error', err instanceof Error ? err.message : String(err))
-      set({ refreshing: false })
-    }
-  },
-}))
+    refresh: async (repoPath) => {
+      const { baseBranch, sessionId } = get()
+      if (!baseBranch) return
+      set({ refreshing: true })
+      try {
+        const loaded = await loadComparison(repoPath, baseBranch)
+        const state = get()
+        if (state.baseBranch !== baseBranch || state.sessionId !== sessionId) return
+        set({
+          ...loaded,
+          files: keepIfEqual(state.files, loaded.files),
+          workingFiles: keepIfEqual(state.workingFiles, loaded.workingFiles),
+          commits: keepIfEqual(state.commits, loaded.commits),
+          commitDiff:
+            state.selectedCommitHash === WORKING_CHANGES_HASH ? loaded.workingDiff : state.commitDiff,
+        })
+      } catch (err) {
+        toastError(err)
+      } finally {
+        set({ refreshing: false })
+      }
+    },
+  }
+})

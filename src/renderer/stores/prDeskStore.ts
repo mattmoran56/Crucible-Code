@@ -33,8 +33,6 @@ export interface PRDeskProjectData {
   tickets: Record<string, DeskTicket>
   /** Notion projects of the tickets, keyed by id. */
   projects: Record<string, DeskProject>
-  /** The project's Notion integration has a token and database. */
-  notionConfigured: boolean
   notionError: string | null
   parked: number[]
 }
@@ -46,7 +44,6 @@ const EMPTY_PROJECT: PRDeskProjectData = {
   error: null,
   tickets: {},
   projects: {},
-  notionConfigured: false,
   notionError: null,
   parked: [],
 }
@@ -118,7 +115,6 @@ export const usePRDeskStore = create<PRDeskState>((set, get) => {
         patchProject(projectId, {
           tickets: { ...deskProject(get(), projectId).tickets, ...res.tickets },
           projects: { ...deskProject(get(), projectId).projects, ...(res.projects ?? {}) },
-          notionConfigured: res.configured,
           notionError: res.error ?? null,
         })
       } catch (err) {

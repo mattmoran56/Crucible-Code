@@ -6,7 +6,7 @@
  * also rendering correctly.
  *
  *   1) Dialog → "Schedule for later" → submit → queued card appears in the
- *      "Scheduled" sidebar panel. (User's first concern: visibility.)
+ *      "Scheduled" group of the Sessions list. (User's first concern: visibility.)
  *
  *   2) Programmatic addQueuedSession with a near-future scheduledFor →
  *      wait → the new session card appears in the regular sidebar AND its
@@ -40,7 +40,7 @@ test.describe('Scheduled sessions — dialog flow', () => {
 
   test('toggling "Schedule for later" reveals the prompt textarea and time picker', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
-    await expect(page.getByRole('dialog', { name: 'New Session' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'New session' })).toBeVisible()
     // Scheduling lives under Advanced.
     await page.getByRole('button', { name: /Advanced/ }).click()
 
@@ -59,7 +59,7 @@ test.describe('Scheduled sessions — dialog flow', () => {
     await expect(page.getByRole('button', { name: 'Schedule', exact: true })).toBeVisible()
   })
 
-  test('submitting Schedule creates a queued session card in the sidebar panel', async ({ page }) => {
+  test('submitting Schedule creates a queued session card in the Sessions list', async ({ page }) => {
     await page.getByRole('button', { name: 'New session' }).click()
     await page.getByRole('button', { name: /Advanced/ }).click()
     await page.getByPlaceholder('e.g. fix-auth-bug').fill('feat/scheduled-test')
@@ -76,13 +76,13 @@ test.describe('Scheduled sessions — dialog flow', () => {
 
     await page.getByRole('button', { name: 'Schedule', exact: true }).click()
 
-    // The "Scheduled" panel only appears when there's at least one queued
+    // The "Scheduled" group only appears when there's at least one queued
     // session. After submit, both should be visible.
     await expect(
       page.getByRole('heading', { name: /^Scheduled$/i })
     ).toBeVisible({ timeout: 5_000 })
     await expect(page.getByText('feat/scheduled-test')).toBeVisible()
-    await expect(page.getByText('do the thing')).toBeVisible()
+    await expect(page.getByText('do the thing', { exact: true })).toBeVisible()
   })
 
   test('submit is blocked until the user fills in a prompt', async ({ page }) => {
@@ -127,7 +127,7 @@ test.describe('Scheduled sessions — fire path', () => {
       [projectId]
     )
 
-    // The card shows up in the Scheduled panel before fire time.
+    // The card shows up in the Scheduled group before fire time.
     await expect(
       page.getByRole('heading', { name: /^Scheduled$/i })
     ).toBeVisible({ timeout: 3_000 })
@@ -137,7 +137,7 @@ test.describe('Scheduled sessions — fire path', () => {
     // margin for the renderer's own session.list/save round-trip.
     await page.waitForTimeout(2_500)
 
-    // The session is no longer in the Scheduled panel — the panel itself
+    // The session is no longer in the Scheduled group — the group itself
     // disappears when the queue is empty.
     await expect(
       page.getByRole('heading', { name: /^Scheduled$/i })
@@ -162,7 +162,7 @@ test.describe('Scheduled sessions — fire path', () => {
     )
   })
 
-  test('cancelling a queued session removes it from the panel and never fires', async ({ page }) => {
+  test('cancelling a queued session removes it from the list and never fires', async ({ page }) => {
     const projectId = await page.evaluate(async () => {
       const list = await (window as any).api.project.list()
       return list.find((p: any) => p.name === 'CodeCrucible')!.id

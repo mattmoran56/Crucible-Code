@@ -22,7 +22,9 @@ export function Switch({ checked, onChange, disabled, label, className }: Switch
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border p-0.5 transition-colors focus-ring disabled:opacity-50',
+        'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border p-0.5 transition-colors focus-ring disabled:opacity-50',
+        // The visible track is small; what can be tapped isn't.
+        'after:absolute after:-inset-x-1.5 after:-inset-y-3',
         checked ? 'border-accent bg-accent' : 'border-border-strong bg-bg-tertiary',
         className
       )}
@@ -45,21 +47,25 @@ interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>
 }
 
 export function Checkbox({ checked, onChange, label, hint, disabled, className, ...rest }: CheckboxProps) {
-  const id = useId()
+  const ownId = useId()
+  const id = rest.id ?? ownId
   return (
     <label
       htmlFor={id}
-      className={cn('flex items-start gap-2 text-sm text-text', disabled && 'opacity-50', className)}
+      className={cn('flex items-start gap-2 text-sm text-text pointer-coarse:py-2.5', disabled && 'opacity-50', className)}
     >
       <span className="relative mt-0.5 inline-flex size-3.5 shrink-0">
         <input
-          id={id}
           type="checkbox"
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
           className="peer size-3.5 appearance-none rounded-sm border border-border-strong bg-bg transition-colors checked:border-accent checked:bg-accent focus-ring"
+          // The hint sits inside the label to be clickable, but isn't the name.
+          aria-labelledby={`${id}-label`}
+          aria-describedby={hint ? `${id}-hint` : undefined}
           {...rest}
+          id={id}
         />
         <CheckIcon
           size={10}
@@ -68,8 +74,12 @@ export function Checkbox({ checked, onChange, label, hint, disabled, className, 
         />
       </span>
       <span className="min-w-0">
-        {label}
-        {hint ? <span className="block text-xs text-text-muted">{hint}</span> : null}
+        <span id={`${id}-label`}>{label}</span>
+        {hint ? (
+          <span id={`${id}-hint`} className="block text-xs text-text-muted">
+            {hint}
+          </span>
+        ) : null}
       </span>
     </label>
   )

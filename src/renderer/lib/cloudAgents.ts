@@ -143,8 +143,6 @@ const setChallenge = (next: CloudChallengeEpisode | null): void => {
   for (const listener of listeners) listener()
 }
 
-export const cloudChallenge = (): CloudChallengeEpisode | null => challenge
-
 /** The current browser-check episode, re-rendering as it moves on. */
 export const useCloudChallenge = (): CloudChallengeEpisode | null =>
   useSyncExternalStore(

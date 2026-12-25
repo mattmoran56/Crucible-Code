@@ -1,132 +1,78 @@
 import { useEffect, useState } from 'react'
-import { wsClient, api, pair, pairCloud } from './api/wsClient'
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  DropdownMenu,
+  EmptyState,
+  IconButton,
+  Spinner,
+  ToastContainer,
+} from '@renderer/components/ui'
+import { AgentIcon, BellIcon, FolderIcon, MoreIcon, UnlinkIcon } from '@renderer/components/ui/icons'
+import { useToastStore } from '@renderer/stores/toastStore'
+import { clearStoredHandle, getCloudToken, getStoredHandle, getStoredTicket } from './api/cloud'
 import {
   initRemoteNotifications,
   requestNotificationPermission,
   useNotificationPermission,
 } from './api/notifications'
-import { initSessionStatus, clearContextStatus } from './api/sessionStatus'
-import { PairingPage } from './pages/PairingPage'
-import { HandlePage } from './pages/HandlePage'
-import { getStoredHandle, getCloudToken, getStoredTicket } from './api/cloud'
+import { consumePairPayload, defaultDeviceLabel } from './api/pairPayload'
+import { clearContextStatus, initSessionStatus } from './api/sessionStatus'
+import { api, pair, pairCloud, wsClient } from './api/wsClient'
+import { HamburgerButton, MobileNav } from './components/MobileNav'
 import { ProjectTabs } from './components/ProjectTabs'
 import { SessionSidebar } from './components/SessionSidebar'
 import { SessionWorkspace } from './components/SessionWorkspace'
 import { SettingsPanel } from './components/SettingsPanel'
-import { MobileNav, HamburgerButton } from './components/MobileNav'
+import { useDrawerSwipe } from './hooks/useDrawerSwipe'
+import { PairingPage } from './pages/PairingPage'
+import { buildHash, parseHash, type Route } from './route'
+import type { Project, Session } from './types'
 
-interface Project {
-  id: string
-  name: string
-  path: string
-}
-
-interface Session {
-  id: string
-  name: string
-  branchName?: string
-  worktreePath?: string
-}
-
-type Route =
-  | { name: 'home' }
-  | { name: 'project'; projectId: string; view: 'sessions' | 'settings' }
-  | { name: 'session'; projectId: string; sessionId: string }
-
-/**
- * Parse `#pair=<base64url(JSON)>` written into the URL by a QR-code scan.
- * Returns null if absent or malformed. Strips the hash from the URL as a
- * side-effect so a reload doesn't replay the pair attempt (and so the secret
- * stops being visible in the address bar).
- */
-function consumePairPayload(): { secret: string; handle?: string } | null {
-  const h = location.hash.replace(/^#/, '')
-  const params = new URLSearchParams(h)
-  const raw = params.get('pair')
-  if (!raw) return null
-  try {
-    const b64 = raw.replace(/-/g, '+').replace(/_/g, '/')
-    const json = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))
-    const data = JSON.parse(json) as { v?: number; secret?: string; handle?: string }
-    // Clear the hash so reloads don't re-trigger and the URL bar stops leaking
-    // the secret. preserveScroll by using replaceState.
-    history.replaceState(null, '', location.pathname + location.search)
-    if (!data.secret) return null
-    return { secret: data.secret, handle: data.handle }
-  } catch {
-    return null
-  }
-}
-
-function parseHash(): Route {
-  const h = location.hash.replace(/^#/, '')
-  const parts = h.split('/').filter(Boolean)
-  if (parts[0] === 'project' && parts[1] && parts[2] === 'session' && parts[3]) {
-    return { name: 'session', projectId: parts[1], sessionId: parts[3] }
-  }
-  if (parts[0] === 'project' && parts[1] && parts[2] === 'settings') {
-    return { name: 'project', projectId: parts[1], view: 'settings' }
-  }
-  if (parts[0] === 'project' && parts[1]) {
-    return { name: 'project', projectId: parts[1], view: 'sessions' }
-  }
-  return { name: 'home' }
-}
-
-function buildHash(r: Route): string {
-  if (r.name === 'home') return ''
-  if (r.name === 'project' && r.view === 'settings') return `/project/${r.projectId}/settings`
-  if (r.name === 'project') return `/project/${r.projectId}`
-  return `/project/${r.projectId}/session/${r.sessionId}`
-}
+/** The relay's own id for this phone's desktop, once paired. */
+const pairedHandle = () => (getStoredTicket() ? getStoredHandle() : null)
 
 export function App() {
   const [mode, setMode] = useState<'lan' | 'cloud' | null>(null)
-  const [token, setToken] = useState<string | null>(wsClient.getToken())
-  const [cloudHandle, setCloudHandle] = useState<string | null>(
-    getStoredHandle() && getStoredTicket() ? getStoredHandle() : null
-  )
-  const [connected, setConnected] = useState(false)
-  const [route, setRoute] = useState<Route>(parseHash())
-  const [projects, setProjects] = useState<Project[]>([])
-  const [sessionsByProject, setSessionsByProject] = useState<Record<string, Session[]>>({})
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-
+  const [token, setToken] = useState(wsClient.getToken())
+  const [cloudHandle, setCloudHandle] = useState(pairedHandle)
   const [autoPairError, setAutoPairError] = useState<string | null>(null)
+  const [connected, setConnected] = useState(false)
+  const [route, setRoute] = useState<Route>(parseHash)
+  const [projects, setProjects] = useState<Project[] | null>(null)
+  const [sessionsByProject, setSessionsByProject] = useState<Record<string, Session[]>>({})
+  const [navOpen, setNavOpen] = useState(false)
+
+  useDrawerSwipe(navOpen, setNavOpen)
 
   useEffect(() => {
     initRemoteNotifications()
     initSessionStatus()
-    const pairPayload = consumePairPayload()
-    void wsClient.detectMode().then(async (m) => {
-      setMode(m)
-      if (!pairPayload) return
-      const label = navigator.userAgent.split(/[()]/)[1] || 'browser'
+    const payload = consumePairPayload()
+    void wsClient.detectMode().then(async (detected) => {
+      setMode(detected)
+      if (!payload) return
       try {
-        if (m === 'cloud') {
-          if (!pairPayload.handle) {
-            setAutoPairError('QR is missing a cloud handle.')
-            return
-          }
-          await pairCloud(pairPayload.handle.trim().toLowerCase(), pairPayload.secret)
+        if (detected === 'lan') {
+          await pair(payload.secret, defaultDeviceLabel())
+          setToken(wsClient.getToken())
+        } else if (payload.handle) {
+          await pairCloud(payload.handle.trim().toLowerCase(), payload.secret)
           setCloudHandle(getStoredHandle())
         } else {
-          await pair(pairPayload.secret, label)
-          setToken(wsClient.getToken())
+          setAutoPairError('That code is for the same Wi-Fi only. Turn on "Through the relay" on your desktop.')
         }
-      } catch (err) {
-        setAutoPairError(err instanceof Error ? err.message : String(err))
+      } catch (e) {
+        setAutoPairError(e instanceof Error ? e.message : String(e))
       }
     })
   }, [])
 
   useEffect(() => {
     if (mode === null) return
-    const hasAuth =
-      mode === 'lan'
-        ? !!token
-        : !!cloudHandle && !!getStoredTicket() && !!getCloudToken()
-    if (hasAuth) wsClient.connect()
+    const paired = mode === 'lan' ? token : cloudHandle && getStoredTicket() && getCloudToken()
+    if (paired) wsClient.connect()
     return wsClient.onConnectionChange(setConnected)
   }, [mode, token, cloudHandle])
 
@@ -136,277 +82,210 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // Edge-swipe to open the mobile drawer (and swipe-left to close it).
-  // Swiping right from the left edge opens the drawer instead of triggering
-  // the browser's back gesture. Only active below the md breakpoint where
-  // the drawer exists.
-  useEffect(() => {
-    const EDGE_PX = 24
-    const THRESHOLD_PX = 50
-    const SLOPE = 1.2 // horizontal must dominate vertical by this factor
-    let startX = 0
-    let startY = 0
-    let tracking: 'open' | 'close' | null = null
-    let openAtStart = false
-
-    const onStart = (e: TouchEvent) => {
-      if (window.innerWidth >= 768) return
-      if (e.touches.length !== 1) return
-      const t = e.touches[0]
-      openAtStart = mobileNavOpen
-      if (!openAtStart && t.clientX <= EDGE_PX) {
-        tracking = 'open'
-        startX = t.clientX
-        startY = t.clientY
-      } else if (openAtStart) {
-        tracking = 'close'
-        startX = t.clientX
-        startY = t.clientY
-      } else {
-        tracking = null
-      }
-    }
-    const onMove = (e: TouchEvent) => {
-      if (!tracking) return
-      const t = e.touches[0]
-      const dx = t.clientX - startX
-      const dy = t.clientY - startY
-      if (Math.abs(dx) > Math.abs(dy) * SLOPE && Math.abs(dx) > 10) {
-        // Horizontal swipe — block browser back-swipe / scroll while we own it.
-        if (e.cancelable) e.preventDefault()
-      }
-    }
-    const onEnd = (e: TouchEvent) => {
-      if (!tracking) return
-      const t = e.changedTouches[0]
-      const dx = t.clientX - startX
-      const dy = t.clientY - startY
-      const horizontal = Math.abs(dx) > Math.abs(dy) * SLOPE
-      if (tracking === 'open' && horizontal && dx > THRESHOLD_PX) {
-        setMobileNavOpen(true)
-      } else if (tracking === 'close' && horizontal && dx < -THRESHOLD_PX) {
-        setMobileNavOpen(false)
-      }
-      tracking = null
-    }
-
-    window.addEventListener('touchstart', onStart, { passive: true })
-    window.addEventListener('touchmove', onMove, { passive: false })
-    window.addEventListener('touchend', onEnd, { passive: true })
-    window.addEventListener('touchcancel', onEnd, { passive: true })
-    return () => {
-      window.removeEventListener('touchstart', onStart)
-      window.removeEventListener('touchmove', onMove)
-      window.removeEventListener('touchend', onEnd)
-      window.removeEventListener('touchcancel', onEnd)
-    }
-  }, [mobileNavOpen])
+  const navigate = (next: Route) => {
+    // As on the desktop, opening a session clears its status.
+    if (next.name === 'session') clearContextStatus(next.sessionId)
+    location.hash = buildHash(next)
+  }
 
   useEffect(() => {
     if (!connected) return
     api.projects
       .list()
-      .then((list) => {
-        const arr = list as Project[]
-        setProjects(arr)
-        if (route.name === 'home' && arr.length > 0) {
-          navigate({ name: 'project', projectId: arr[0].id, view: 'sessions' })
+      .then((result) => {
+        const list = result as Project[]
+        setProjects(list)
+        if (parseHash().name === 'home' && list.length > 0) {
+          navigate({ name: 'project', projectId: list[0].id, view: 'sessions' })
         }
       })
       .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
 
-  const activeProjectId =
-    route.name === 'project' || route.name === 'session' ? route.projectId : null
+  const projectId = route.name === 'home' ? null : route.projectId
 
   useEffect(() => {
-    if (!activeProjectId) return
+    if (!projectId) return
     api.sessions
-      .list(activeProjectId)
-      .then((list) =>
-        setSessionsByProject((prev) => ({ ...prev, [activeProjectId]: list as Session[] }))
-      )
+      .list(projectId)
+      .then((list) => setSessionsByProject((was) => ({ ...was, [projectId]: list as Session[] })))
       .catch(() => {})
-  }, [activeProjectId])
-
-  const navigate = (next: Route) => {
-    // Mirror desktop behaviour: clicking into a session clears its status
-    // indicator so the sidebar dot reflects "user has seen this".
-    if (next.name === 'session') clearContextStatus(next.sessionId)
-    location.hash = buildHash(next)
-  }
+  }, [projectId, connected])
 
   if (mode === null) {
     return (
-      <div className="min-h-screen bg-bg text-text flex items-center justify-center text-base text-text-muted">
-        Connecting…
+      <div className="flex h-full items-center justify-center bg-bg text-text-muted">
+        <Spinner size={20} label="Connecting" />
       </div>
     )
   }
-
   if (mode === 'lan' && !token) {
-    return <PairingPage initialError={autoPairError} onPaired={() => setToken(wsClient.getToken())} />
+    return <PairingPage mode="lan" initialError={autoPairError} onPaired={() => setToken(wsClient.getToken())} />
   }
-
   if (mode === 'cloud' && !connected && (!cloudHandle || !getStoredTicket())) {
-    return <HandlePage initialError={autoPairError} onPaired={() => setCloudHandle(getStoredHandle())} />
+    return (
+      <PairingPage mode="cloud" initialError={autoPairError} onPaired={() => setCloudHandle(getStoredHandle())} />
+    )
   }
 
-  const handleUnpair = () => {
+  const unpair = () => {
     if (mode === 'lan') {
       wsClient.clearToken()
       setToken(null)
     } else {
-      // Cloud
-      localStorage.removeItem('codecrucible-remote-handle')
-      localStorage.removeItem('codecrucible-remote-cloud-token')
-      localStorage.removeItem('codecrucible-remote-ticket')
+      clearStoredHandle()
       setCloudHandle(null)
     }
     wsClient.disconnect()
   }
 
-  const activeSessions = activeProjectId ? sessionsByProject[activeProjectId] ?? null : null
+  const sessions = projectId ? (sessionsByProject[projectId] ?? null) : null
   const activeSessionId = route.name === 'session' ? route.sessionId : null
-  const activeSession =
-    activeSessionId && activeSessions
-      ? activeSessions.find((s) => s.id === activeSessionId) ?? null
-      : null
+  const activeSession = sessions?.find((s) => s.id === activeSessionId)
   const settingsOpen = route.name === 'project' && route.view === 'settings'
+  const projectName = projects?.find((p) => p.id === projectId)?.name
+
+  const openProject = (id: string) => navigate({ name: 'project', projectId: id, view: 'sessions' })
+  const nav = {
+    sessions,
+    activeSessionId,
+    settingsOpen,
+    onSelectSession: (sessionId: string) => {
+      if (projectId) navigate({ name: 'session', projectId, sessionId })
+      setNavOpen(false)
+    },
+    onOpenSettings: () => {
+      if (projectId) navigate({ name: 'project', projectId, view: 'settings' })
+      setNavOpen(false)
+    },
+  }
 
   return (
-    <div className="flex flex-col h-screen bg-bg text-text">
-      {/* Top bar — branding row. Taller on mobile for thumb-friendly hit area. */}
-      <header className="pwa-header flex items-center h-14 md:h-10 bg-bg-tertiary border-b border-border shrink-0">
-        <HamburgerButton onClick={() => setMobileNavOpen(true)} />
-        <div className="flex items-center gap-2 shrink-0" style={{ padding: '0 12px' }}>
-          <img src="/icon.png" alt="" className="w-7 h-7 md:w-5 md:h-5 rounded-sm" />
-          <span className="text-base md:text-base font-semibold">Crucible Code</span>
-          <span
-            className="rounded-sm text-xs uppercase tracking-wider bg-accent text-bg font-bold"
-            style={{ padding: '2px 6px' }}
-            title="Viewing via remote relay"
-          >
-            Remote
-          </span>
-          <span
-            className="inline-block w-2 h-2 rounded-full"
-            style={{
-              background: connected ? 'var(--color-success)' : 'var(--color-danger)',
-            }}
-            title={connected ? 'Connected to desktop' : 'Disconnected'}
-          />
-        </div>
-        <div className="flex-1" />
-        <div className="flex items-center gap-1 shrink-0" style={{ padding: '0 8px' }}>
-          <NotificationsButton />
-          <button
-            onClick={handleUnpair}
-            className="text-text-muted hover:text-text text-base md:text-sm"
-            style={{ padding: '8px 12px' }}
-          >
-            Unpair
-          </button>
+    <div className="flex h-full flex-col bg-bg text-sm text-text">
+      <header className="safe-top shrink-0 border-b border-border bg-bg-secondary">
+        <div className="flex h-12 items-center gap-2 px-1.5 md:h-10 md:pl-3">
+          <HamburgerButton onClick={() => setNavOpen(true)} />
+          <img src="/icon.png" alt="" className="hidden size-5 rounded-sm md:block" />
+          <span className="hidden font-semibold md:block">Crucible Code</span>
+          {/* The tabs and sidebar say where you are on a wide screen. */}
+          <div className="min-w-0 flex-1 md:invisible">
+            <div className="truncate font-semibold">
+              {settingsOpen ? 'Settings' : (activeSession?.name ?? projectName ?? 'Crucible Code')}
+            </div>
+            {settingsOpen || activeSession ? (
+              <div className="truncate text-xs text-text-muted">{projectName}</div>
+            ) : null}
+          </div>
+          <DeviceMenu onUnpair={unpair} />
         </div>
       </header>
 
-      {/* Project tabs row — hidden on mobile, shown on md+ */}
-      {projects.length > 0 && (
-        <div className="pwa-tabs hidden md:block h-11 bg-bg-tertiary border-b border-border shrink-0">
-          <ProjectTabs
-            projects={projects}
-            activeProjectId={activeProjectId}
-            onSelect={(pid) => navigate({ name: 'project', projectId: pid, view: 'sessions' })}
-          />
+      {projects?.length ? (
+        <div className="hidden shrink-0 border-b border-border bg-bg-secondary md:block">
+          <ProjectTabs projects={projects} activeProjectId={projectId} onSelect={openProject} />
         </div>
-      )}
+      ) : null}
 
-      {/* Mobile drawer */}
+      {!connected ? (
+        <Banner edge tone="warning" role="status">
+          Not connected. Trying your desktop again; check that it is awake and Crucible is open.
+        </Banner>
+      ) : null}
+
       <MobileNav
-        open={mobileNavOpen}
-        onClose={() => setMobileNavOpen(false)}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        onSelectProject={(pid) => {
-          navigate({ name: 'project', projectId: pid, view: 'sessions' })
-        }}
-        sessions={activeSessions}
-        activeSessionId={activeSessionId}
-        settingsOpen={settingsOpen}
-        onSelectSession={(sid) => {
-          if (activeProjectId) {
-            navigate({ name: 'session', projectId: activeProjectId, sessionId: sid })
-            setMobileNavOpen(false)
-          }
-        }}
-        onOpenSettings={() => {
-          if (activeProjectId) {
-            navigate({ name: 'project', projectId: activeProjectId, view: 'settings' })
-            setMobileNavOpen(false)
-          }
-        }}
+        {...nav}
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+        projects={projects ?? []}
+        activeProjectId={projectId}
+        onSelectProject={openProject}
       />
 
-      {/* Body — sidebar (md+) + workspace */}
-      <div className="flex-1 min-h-0 flex">
-        {activeProjectId ? (
+      <div className="flex min-h-0 flex-1">
+        {projectId ? (
           <>
             <div className="hidden md:flex">
-              <SessionSidebar
-                sessions={activeSessions}
-                activeSessionId={activeSessionId}
-                settingsOpen={settingsOpen}
-                onSelectSession={(sid) =>
-                  navigate({ name: 'session', projectId: activeProjectId, sessionId: sid })
-                }
-                onOpenSettings={() =>
-                  navigate({ name: 'project', projectId: activeProjectId, view: 'settings' })
-                }
-              />
+              <SessionSidebar {...nav} />
             </div>
-            <section className="flex-1 min-w-0">
+            <main className="min-w-0 flex-1">
               {settingsOpen ? (
-                <SettingsPanel projectId={activeProjectId} />
+                <SettingsPanel projectId={projectId} />
               ) : activeSession ? (
-                <SessionWorkspace session={activeSession} />
+                <SessionWorkspace key={activeSession.id} session={activeSession} />
+              ) : sessions?.length === 0 ? (
+                <EmptyState
+                  icon={AgentIcon}
+                  title="No sessions"
+                  description="Start one on your desktop and it shows up here."
+                />
               ) : (
-                <div className="h-full flex items-center justify-center text-base text-text-muted">
-                  Select a session from the sidebar.
-                </div>
+                <EmptyState
+                  icon={AgentIcon}
+                  title="Pick a session"
+                  description="See what its agent is doing, and answer it from here."
+                  action={
+                    <Button className="md:hidden" onClick={() => setNavOpen(true)}>
+                      Show sessions
+                    </Button>
+                  }
+                />
               )}
-            </section>
+            </main>
           </>
+        ) : projects ? (
+          <EmptyState icon={FolderIcon} title="No projects" description="Open one in Crucible on your desktop." />
         ) : (
-          <div className="flex-1 flex items-center justify-center text-base text-text-muted">
-            {connected ? 'No projects on this instance.' : 'Connecting…'}
+          <div className="flex flex-1 items-center justify-center text-text-muted">
+            <Spinner size={20} label="Loading projects" />
           </div>
         )}
       </div>
+      <ToastContainer />
     </div>
   )
 }
 
-function NotificationsButton() {
+function DeviceMenu({ onUnpair }: { onUnpair: () => void }) {
   const permission = useNotificationPermission()
-  if (permission === 'granted') return null
-  const label = permission === 'denied' ? 'Notifications blocked' : 'Enable notifications'
+  const addToast = useToastStore((s) => s.addToast)
+  const [confirming, setConfirming] = useState(false)
+
+  const enableNotifications = async () => {
+    if ((await requestNotificationPermission()) === 'denied') {
+      addToast(
+        'error',
+        'Your browser is blocking notifications. Allow them in its site settings; on an iPhone, first add this page to your Home Screen.'
+      )
+    }
+  }
+
   return (
-    <button
-      onClick={async () => {
-        const result = await requestNotificationPermission()
-        if (result === 'denied') {
-          alert(
-            'Notifications are blocked. On iOS: add this app to your home screen, then re-open and tap "Enable notifications".',
-          )
-        }
-      }}
-      className="text-text-muted hover:text-text text-base md:text-sm"
-      style={{ padding: '8px 12px' }}
-    >
-      {label}
-    </button>
+    <>
+      <DropdownMenu
+        items={[
+          ...(permission === 'granted'
+            ? []
+            : [{ label: 'Turn on notifications', icon: BellIcon, onClick: () => void enableNotifications() }]),
+          {
+            label: 'Unpair this device',
+            icon: UnlinkIcon,
+            variant: 'danger' as const,
+            onClick: () => setConfirming(true),
+          },
+        ]}
+      >
+        <IconButton size="md" label="This device">
+          <MoreIcon size={16} />
+        </IconButton>
+      </DropdownMenu>
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        action="Unpair this device"
+        onConfirm={onUnpair}
+      >
+        You'll need a new code from your desktop to connect again.
+      </ConfirmDialog>
+    </>
   )
 }
-
-export type { Route }

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { THEMES, type ThemeName, type ClaudeTheme } from '../../shared/themes'
 import { DEFAULT_CLOUD_VIEW_MODE, type CloudViewMode } from '../../shared/cloud-native'
+import type { SettingsSection } from '../components/settings/sections'
 
 export type { ThemeName, ClaudeTheme }
 
@@ -59,6 +60,8 @@ function getSystemTheme(preferredLight: ThemeName, preferredDark: ThemeName): Th
 
 interface SettingsState {
   isOpen: boolean
+  /** The settings page last looked at. Kept until the app closes. */
+  section: SettingsSection
   theme: ThemeName
   matchSystem: boolean
   preferredLight: ThemeName
@@ -69,8 +72,10 @@ interface SettingsState {
   autoQueueContinue: boolean
   usageResetDelayMinutes: number
   cloudViewMode: CloudViewMode
-  openSettings: () => void
+  /** Opens at `section`, or where it was left. Safe as an onClick: an event is ignored. */
+  openSettings: (section?: SettingsSection | object) => void
   closeSettings: () => void
+  setSection: (section: SettingsSection) => void
   setTheme: (theme: ThemeName) => void
   setMatchSystem: (enabled: boolean) => void
   setPreferredLight: (theme: ThemeName) => void
@@ -108,6 +113,7 @@ function persist(get: () => SettingsState, overrides: Partial<PersistedSettings>
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   isOpen: false,
+  section: 'appearance',
   theme: initialTheme,
   matchSystem: initial.matchSystem,
   preferredLight: initial.preferredLight,
@@ -118,8 +124,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   autoQueueContinue: initial.autoQueueContinue ?? false,
   usageResetDelayMinutes: clampDelay(initial.usageResetDelayMinutes ?? 1),
   cloudViewMode: initial.cloudViewMode === 'web' ? 'web' : DEFAULT_CLOUD_VIEW_MODE,
-  openSettings: () => set({ isOpen: true }),
-  closeSettings: () => set({ isOpen: false }),
+  openSettings: (section) =>
+    set(typeof section === 'string' ? { isOpen: true, section } : { isOpen: true }),
+  closeSettings: () => {
+    // Fields save when they lose focus, which unmounting them doesn't trigger.
+    if (get().isOpen) (document.activeElement as HTMLElement | null)?.blur?.()
+    set({ isOpen: false })
+  },
+  setSection: (section) => set({ section }),
   setTheme: (theme) => {
     applyTheme(theme)
     const claudeTheme = getDefaultClaudeTheme(theme)

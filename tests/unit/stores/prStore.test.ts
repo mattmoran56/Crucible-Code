@@ -21,7 +21,6 @@ beforeEach(() => {
     pullRequests: [],
     seenPRs: [],
     loading: false,
-    hasLoaded: false,
     currentUser: null,
   })
 })
@@ -36,7 +35,6 @@ describe('prStore.loadPRs', () => {
     expect(usePRStore.getState().pullRequests).toEqual([])
     await promise
     expect(usePRStore.getState().loading).toBe(false)
-    expect(usePRStore.getState().hasLoaded).toBe(true)
     expect(usePRStore.getState().pullRequests).toHaveLength(2)
   })
 
@@ -140,7 +138,6 @@ describe('prStore.clear', () => {
       seenPRs: [1],
       currentRepoPath: '/repo/a',
       currentProjectId: 'p1',
-      hasLoaded: true,
     })
     usePRStore.getState().clear()
     const s = usePRStore.getState()
@@ -148,7 +145,6 @@ describe('prStore.clear', () => {
     expect(s.seenPRs).toEqual([])
     expect(s.currentRepoPath).toBeNull()
     expect(s.currentProjectId).toBeNull()
-    expect(s.hasLoaded).toBe(false)
     expect(s.prCache).toEqual({ '/repo/a': [PR(1)] })
     expect(s.seenCache).toEqual({ p1: [1] })
   })
@@ -171,7 +167,6 @@ describe('prStore.loadPRs (extended)', () => {
     usePRStore.setState({ prCache: { '/repo/a': [] } })
     listPRs.mockResolvedValue([])
     const p = usePRStore.getState().loadPRs('/repo/a')
-    expect(usePRStore.getState().hasLoaded).toBe(true)
     await p
   })
 })

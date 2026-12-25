@@ -3,10 +3,8 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useSchedulerStore } from '../../stores/schedulerStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useToastStore } from '../../stores/toastStore'
-import { Dialog } from '../ui/Dialog'
-import { Input } from '../ui/Input'
-import { Button } from '../ui/Button'
-import { formatClockTime } from '../../lib/scheduleTime'
+import { Banner, Button, Dialog, Input } from '../ui'
+import { clockTime } from '../../lib/time'
 import type { UsageLimitEvent, QueuedMessage } from '../../../shared/types'
 
 interface PendingEvent extends UsageLimitEvent {
@@ -58,7 +56,7 @@ export function UsageLimitToast() {
         addQueuedMessage(item)
         useToastStore.getState().addToast(
           'info',
-          `Auto‑continue queued for ${formatClockTime(scheduledFor)}${session ? ` (${session.name})` : ''}`
+          `Auto-continue queued for ${clockTime(scheduledFor)}${session ? ` (${session.name})` : ''}`
         )
         return
       }
@@ -68,9 +66,7 @@ export function UsageLimitToast() {
     return () => { unsubscribe() }
   }, [autoQueueContinue, usageResetDelayMinutes, addQueuedMessage])
 
-  // When the dialog opens for a new event, reset the draft to default. We
-  // intentionally don't memoize — the user opening, editing, then dismissing
-  // shouldn't carry that draft over to the next event.
+  // Each event starts from the default message, not the last one's edits.
   const current = pending[0] ?? null
   useEffect(() => {
     if (current) setDraft(DEFAULT_MESSAGE)
@@ -96,43 +92,51 @@ export function UsageLimitToast() {
     await addQueuedMessage(item)
     useToastStore.getState().addToast(
       'success',
-      `Queued '${trimmed}' for ${formatClockTime(scheduledFor)}${session ? ` (${session.name})` : ''}`
+      `Queued '${trimmed}' for ${clockTime(scheduledFor)}${session ? ` (${session.name})` : ''}`
     )
     setPending((p) => p.slice(1))
   }
 
-  const handleDismiss = () => {
-    setPending((p) => p.slice(1))
-  }
+  const dismiss = () => setPending((p) => p.slice(1))
 
   return (
-    <Dialog open={true} onClose={handleDismiss} title="Usage limit reached">
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-text-muted">
-          {session ? <><strong className="text-text">{session.name}</strong> has hit its 5‑hour usage limit.</> : 'A session has hit its 5‑hour usage limit.'}
-          {' '}Queue a follow‑up prompt to fire automatically once the window resets.
+    <Dialog
+      open
+      onClose={dismiss}
+      title="Usage limit reached"
+      footer={
+        <>
+          <Button variant="ghost" onClick={dismiss}>
+            Dismiss
+          </Button>
+          <Button onClick={handleQueue} disabled={!draft.trim()}>
+            Queue message
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p>
+          {session ? (
+            <>
+              <strong className="font-medium">{session.name}</strong> has hit its 5-hour usage limit.
+            </>
+          ) : (
+            'A session has hit its 5-hour usage limit.'
+          )}{' '}
+          Queue a message and it carries on when the limit resets.
         </p>
         <Input
-          label={`Send at ${formatClockTime(scheduledFor)}`}
+          label={`Send at ${clockTime(scheduledFor)}`}
           value={draft}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="continue"
-          hint={`Fires ${usageResetDelayMinutes} minute${usageResetDelayMinutes === 1 ? '' : 's'} after the window resets.`}
+          placeholder={DEFAULT_MESSAGE}
+          hint={`${usageResetDelayMinutes} minute${usageResetDelayMinutes === 1 ? '' : 's'} after the limit resets.`}
         />
-        {alreadyQueuedNow && (
-          <p className="text-xs text-warning">
-            This session already has a queued message — submitting will replace it.
-          </p>
-        )}
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" size="sm" onClick={handleDismiss}>
-            Dismiss
-          </Button>
-          <Button variant="primary" size="sm" onClick={handleQueue} disabled={!draft.trim()}>
-            Queue at {formatClockTime(scheduledFor)}
-          </Button>
-        </div>
+        {alreadyQueuedNow ? (
+          <Banner tone="warning">This session already has a queued message. Yours will replace it.</Banner>
+        ) : null}
       </div>
     </Dialog>
   )

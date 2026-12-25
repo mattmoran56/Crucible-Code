@@ -1,6 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../../lib/cn'
+import { useLayer } from './layers'
 
 const EDGE = 4
 const GAP = 4
@@ -17,6 +18,8 @@ interface PopoverProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title
   side?: 'bottom' | 'top'
   /** At least as wide as the anchor. */
   matchWidth?: boolean
+  /** Move focus into the panel, so Tab reaches its first control. */
+  autoFocus?: boolean
 }
 
 /**
@@ -31,6 +34,7 @@ export function Popover({
   align = 'start',
   side = 'bottom',
   matchWidth = false,
+  autoFocus = false,
   className,
   style,
   children,
@@ -38,8 +42,7 @@ export function Popover({
 }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number; minWidth?: number } | null>(null)
-  const close = useRef(onClose)
-  close.current = onClose
+  useLayer(open, onClose, panel, { light: true, anchorRef })
 
   useLayoutEffect(() => {
     if (!open) {
@@ -66,47 +69,45 @@ export function Popover({
     }
     place()
     window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
     // Content that loads or filters after opening changes the height.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     if (panel.current) observer?.observe(panel.current)
     return () => {
       window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
       observer?.disconnect()
     }
   }, [open, anchorRef, at?.x, at?.y, align, side, matchWidth])
 
-  useEffect(() => {
+  // Closing takes the focused item with it; give focus back to where it was.
+  useLayoutEffect(() => {
     if (!open) return
-    const onMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (panel.current?.contains(target) || anchorRef?.current?.contains(target)) return
-      close.current()
-    }
-    // Capture, and stopped here, so the dialog or page behind stays open.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      close.current()
-    }
-    document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKey, true)
+    const el = panel.current
+    const active = document.activeElement
+    const before = el?.contains(active) ? anchorRef?.current?.querySelector('button') : active
+    if (autoFocus && !el?.contains(active)) el?.focus()
     return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKey, true)
+      const now = document.activeElement
+      const lost = !now || now === document.body || el?.contains(now)
+      if (lost && before instanceof HTMLElement && before.isConnected) before.focus()
     }
-  }, [open, anchorRef])
+  }, [open, autoFocus, anchorRef])
 
   if (!open) return null
   return createPortal(
     <div
       ref={panel}
       data-popover=""
+      tabIndex={-1}
+      // React events bubble through the portal to the row that rendered this.
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
       className={cn(
-        'fixed z-popover max-h-[calc(100vh-8px)] overflow-y-auto rounded-md border border-border bg-bg-secondary text-sm text-text shadow-popover',
+        'fixed z-popover animate-pop outline-none max-h-[calc(100vh-8px)] overflow-y-auto rounded-md border border-border bg-raised text-sm text-text shadow-popover',
         className
       )}
-      style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, minWidth: pos?.minWidth, visibility: pos ? undefined : 'hidden', ...style }}
+      style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, minWidth: pos?.minWidth, ...style }}
       {...rest}
     >
       {children}

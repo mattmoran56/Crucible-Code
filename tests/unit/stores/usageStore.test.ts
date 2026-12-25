@@ -19,7 +19,7 @@ beforeEach(() => {
       onSessionUpdate: () => () => {},
     },
   }
-  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false, statsLoading: false })
+  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false })
   useProjectStore.setState({ projects: [], activeProjectId: null, claudeAccounts: [] } as any)
   useToastStore.setState({ toasts: [] })
 })
@@ -36,24 +36,32 @@ describe('usageStore.updateSessionUsage', () => {
   })
 })
 
-describe('usageStore.fetchSessionUsage', () => {
+describe('usageStore.fetchSessionUsages', () => {
   it('stores the result on success', async () => {
     const usage: any = { sessionId: 's1', tokens: 7 }
     getSession.mockResolvedValue(usage)
-    await useUsageStore.getState().fetchSessionUsage('s1')
+    await useUsageStore.getState().fetchSessionUsages(['s1'])
     expect(getSession).toHaveBeenCalledWith('s1')
     expect(useUsageStore.getState().sessionUsages).toEqual({ s1: usage })
   })
 
   it('does nothing when api returns null/undefined', async () => {
     getSession.mockResolvedValue(null)
-    await useUsageStore.getState().fetchSessionUsage('s1')
+    await useUsageStore.getState().fetchSessionUsages(['s1'])
     expect(useUsageStore.getState().sessionUsages).toEqual({})
+  })
+
+  it('loads several at once and never replaces a newer pushed reading', async () => {
+    const pushed: any = { sessionId: 's1', updatedAt: 20 }
+    useUsageStore.setState({ sessionUsages: { s1: pushed } })
+    getSession.mockImplementation(async (id: string) => ({ sessionId: id, updatedAt: 10 }))
+    await useUsageStore.getState().fetchSessionUsages(['s1', 's2'])
+    expect(useUsageStore.getState().sessionUsages).toEqual({ s1: pushed, s2: { sessionId: 's2', updatedAt: 10 } })
   })
 
   it('surfaces errors via toast', async () => {
     getSession.mockRejectedValue(new Error('nope'))
-    await useUsageStore.getState().fetchSessionUsage('s1')
+    await useUsageStore.getState().fetchSessionUsages(['s1'])
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'nope' })
   })
 })
@@ -69,7 +77,6 @@ describe('usageStore.fetchStats', () => {
     await useUsageStore.getState().fetchStats()
     expect(getStats).toHaveBeenCalledWith('/cfg')
     expect(useUsageStore.getState().stats).toEqual({ daily: [] })
-    expect(useUsageStore.getState().statsLoading).toBe(false)
   })
 
   it('passes undefined configDir when no active project has an account', async () => {
@@ -78,10 +85,9 @@ describe('usageStore.fetchStats', () => {
     expect(getStats).toHaveBeenCalledWith(undefined)
   })
 
-  it('clears statsLoading even on error', async () => {
+  it('shows an error toast when stats fail', async () => {
     getStats.mockRejectedValue(new Error('oops'))
     await useUsageStore.getState().fetchStats()
-    expect(useUsageStore.getState().statsLoading).toBe(false)
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'oops' })
   })
 })
@@ -150,13 +156,23 @@ describe('usageStore.fetchPlanUsage', () => {
     expect(useUsageStore.getState().planUsage).toBeNull()
   })
 
-  it('toasts and keeps the previous answer when the call rejects', async () => {
-    getPlan.mockResolvedValueOnce(plan(10)).mockRejectedValueOnce(new Error('offline'))
+  it('keeps the previous answer when the call rejects, and toasts only if the person asked', async () => {
+    getPlan.mockResolvedValueOnce(plan(10)).mockRejectedValue(new Error('offline'))
     await useUsageStore.getState().fetchPlanUsage()
     await useUsageStore.getState().fetchPlanUsage()
+    expect(useToastStore.getState().toasts).toEqual([])
+    await useUsageStore.getState().fetchPlanUsage({ force: true })
     expect(useUsageStore.getState().planUsage).toEqual(plan(10))
     expect(useUsageStore.getState().planUsageLoading).toBe(false)
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'offline' })
+  })
+})
+
+describe('usageStore.fetchPlanUsage forced', () => {
+  it('says so when Claude Code has no answer', async () => {
+    getPlan.mockResolvedValue(null)
+    await useUsageStore.getState().fetchPlanUsage({ force: true })
+    expect(useToastStore.getState().toasts[0].message).toMatch(/could not report/)
   })
 })
 
@@ -165,10 +181,8 @@ describe('usageStore loading and account resolution', () => {
     let resolve: (v: any) => void = () => {}
     getStats.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
     const promise = useUsageStore.getState().fetchStats()
-    expect(useUsageStore.getState().statsLoading).toBe(true)
     resolve({ dailyActivity: [], totalSessions: 0, totalMessages: 0 })
     await promise
-    expect(useUsageStore.getState().statsLoading).toBe(false)
   })
 
   it('fetchStats failure keeps the previously fetched stats', async () => {
@@ -216,18 +230,18 @@ describe('usageStore loading and account resolution', () => {
 })
 
 describe('usageStore session usage isolation', () => {
-  it('fetchSessionUsage preserves usage entries for other sessions', async () => {
+  it('fetchSessionUsages preserves usage entries for other sessions', async () => {
     const existing: any = { sessionId: 'other', cost: { totalCostUsd: 1 } }
     useUsageStore.setState({ sessionUsages: { other: existing } })
     const fetched: any = { sessionId: 's1', cost: { totalCostUsd: 2 } }
     getSession.mockResolvedValue(fetched)
-    await useUsageStore.getState().fetchSessionUsage('s1')
+    await useUsageStore.getState().fetchSessionUsages(['s1'])
     expect(useUsageStore.getState().sessionUsages).toEqual({ other: existing, s1: fetched })
   })
 
-  it('fetchSessionUsage stringifies non-Error rejections for the toast', async () => {
+  it('fetchSessionUsages stringifies non-Error rejections for the toast', async () => {
     getSession.mockRejectedValue('socket closed')
-    await useUsageStore.getState().fetchSessionUsage('s1')
+    await useUsageStore.getState().fetchSessionUsages(['s1'])
     expect(useToastStore.getState().toasts[0]).toMatchObject({
       type: 'error',
       message: 'socket closed',

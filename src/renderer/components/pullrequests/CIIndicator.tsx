@@ -1,50 +1,37 @@
 import React from 'react'
 import type { CIStatus } from '../../../shared/types'
+import { cn } from '../../lib/cn'
+import { Spinner, TONE_TEXT, type Tone } from '../ui'
+import { ErrorIcon, SuccessIcon } from '../ui/icons'
 
-export function CIIndicator({ status }: { status: CIStatus }) {
+const STATUS: Record<Exclude<CIStatus, 'none'>, { label: string; tone: Tone }> = {
+  success: { label: 'CI passed', tone: 'success' },
+  failure: { label: 'CI failed', tone: 'danger' },
+  pending: { label: 'CI running', tone: 'accent' },
+}
+
+/** Whether a pull request's checks passed. Draws nothing when it has none. */
+export function CIIndicator({
+  status,
+  showLabel = false,
+  className,
+}: {
+  status: CIStatus
+  /** Write the words after the icon. */
+  showLabel?: boolean
+  className?: string
+}) {
   if (status === 'none') return null
-  if (status === 'success') {
-    return (
-      <svg
-        aria-label="CI passed"
-        className="shrink-0 w-2.5 h-2.5 text-success"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <polyline points="3 8.5 6.5 12 13 5" />
-      </svg>
-    )
-  }
-  if (status === 'failure') {
-    return (
-      <svg
-        aria-label="CI failed"
-        className="shrink-0 w-2.5 h-2.5 text-danger"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <line x1="4" y1="4" x2="12" y2="12" />
-        <line x1="12" y1="4" x2="4" y2="12" />
-      </svg>
-    )
-  }
+  const { label, tone } = STATUS[status]
   return (
-    <svg
-      aria-label="CI running"
-      className="shrink-0 w-2.5 h-2.5 text-warning animate-spin"
-      viewBox="0 0 16 16"
-      fill="none"
+    <span
+      role={showLabel ? undefined : 'img'}
+      aria-label={showLabel ? undefined : label}
+      title={showLabel ? undefined : label}
+      className={cn('inline-flex shrink-0 items-center gap-1', TONE_TEXT[tone], className)}
     >
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2" opacity="0.25" />
-      <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
+      {status === 'success' ? <SuccessIcon size={12} /> : status === 'failure' ? <ErrorIcon size={12} /> : <Spinner size={10} />}
+      {showLabel ? label : null}
+    </span>
   )
 }

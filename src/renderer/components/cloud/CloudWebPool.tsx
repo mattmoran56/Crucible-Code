@@ -8,21 +8,14 @@
 //
 // Mounted once in App, for the life of the window.
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import { CLAUDE_WEB_PARTITION } from '../../../shared/cloud-session'
 import { useCloudSessionStore } from '../../stores/cloudSessionStore'
 import { CLOUD_WEB_IDLE_MS, type CloudWebEntry, useCloudWebPoolStore } from '../../stores/cloudWebPoolStore'
 import { useSessionStore } from '../../stores/sessionStore'
-import { Spinner } from '../visual-agent/icons'
-import { ExternalIcon } from './icons'
-
-/**
- * Above the workspace (whose panels all sit in stacking contexts at z ≤ 1)
- * but below every overlay that can cover the Agent area: dialogs and toasts
- * (z-50, portaled to body), the column "add tab" menu (50), and menus,
- * popovers and tooltips (9998/9999, portaled to body).
- */
-export const CLOUD_WEB_LAYER_Z = 45
+import { Button, EmptyState, Spinner } from '../ui'
+import { ExternalLinkIcon } from '../ui/icons'
+import { EMPTY_SLOT, WebviewLayer, WebviewSlot, useWebviewSlots, type Slot } from './webviewLayer'
 
 /** How often hidden pages are checked against CLOUD_WEB_IDLE_MS. */
 export const IDLE_SWEEP_MS = Math.min(60_000, CLOUD_WEB_IDLE_MS)
@@ -37,102 +30,14 @@ interface FailLoadEvent extends Event {
   isMainFrame?: boolean
 }
 
-interface Rect {
-  top: number
-  left: number
-  width: number
-  height: number
-}
-
-interface Slot {
-  rect: Rect | null
-  shown: boolean
-}
-
-const sameRect = (a: Rect | null, b: Rect | null) =>
-  a === b || (!!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height)
-
-/**
- * Whether `el` is rendered visibly — not inside a `visibility:hidden` ancestor
- * (the workspace hides inactive tabs' portal targets that way) or `display:none`.
- */
-export function isRendered(el: HTMLElement): boolean {
-  const check = (el as HTMLElement & { checkVisibility?: (opts?: Record<string, boolean>) => boolean }).checkVisibility
-  if (typeof check === 'function') return check.call(el, { visibilityProperty: true, checkVisibilityCSS: true })
-  // Fallback: the nearest ancestor that sets visibility inline decides.
-  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
-    const own = node.style.visibility
-    if (own === 'hidden' || own === 'collapse') return false
-    if (own === 'visible') break
-  }
-  return getComputedStyle(el).visibility !== 'hidden'
-}
-
-/** Measure every claimed placeholder; null when nothing changed. */
-function measureSlots(prev: Record<string, Slot>): Record<string, Slot> | null {
-  const { entries, claims } = useCloudWebPoolStore.getState()
-  const next: Record<string, Slot> = {}
-  let changed = Object.keys(prev).some((id) => !(id in entries))
-  for (const id of Object.keys(entries)) {
-    const before = prev[id] ?? { rect: null, shown: false }
-    const claim = claims[id]
-    let rect = before.rect
-    let shown = false
-    if (claim?.visible && claim.el.isConnected) {
-      const r = claim.el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0 && isRendered(claim.el)) {
-        shown = true
-        rect = { top: r.top, left: r.left, width: r.width, height: r.height }
-      }
-    }
-    // Hidden pages keep their last size (layout and scroll survive).
-    const slot = shown === before.shown && sameRect(rect, before.rect) ? before : { rect, shown }
-    if (slot !== before || !(id in prev)) changed = true
-    next[id] = slot
-  }
-  return changed ? next : null
-}
-
 export function CloudWebPool() {
   const entries = useCloudWebPoolStore((s) => s.entries)
   const claims = useCloudWebPoolStore((s) => s.claims)
-  const [slots, setSlots] = useState<Record<string, Slot>>({})
-  const slotsRef = useRef(slots)
-
-  const measure = useCallback(() => {
-    const next = measureSlots(slotsRef.current)
-    if (!next) return
-    // Shown or just hidden: the idle clock starts when a page leaves the screen.
-    const { touch } = useCloudWebPoolStore.getState()
-    for (const id of Object.keys(next)) if (next[id].shown !== !!slotsRef.current[id]?.shown) touch(id)
-    slotsRef.current = next
-    setSlots(next)
-  }, [])
-
-  // Re-measure whenever a claim or entry changes…
-  useLayoutEffect(measure, [measure, entries, claims])
-
-  // …and while any page may be on screen: placeholder resizes, window resizes
-  // and scrolls, plus a per-frame rect check (moving or resizing a column can
-  // move the placeholder without resizing it).
-  useEffect(() => {
-    const live = Object.values(claims).filter((c) => c.visible)
-    if (live.length === 0) return
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    for (const c of live) ro?.observe(c.el)
-    window.addEventListener('resize', measure)
-    window.addEventListener('scroll', measure, true)
-    let raf = requestAnimationFrame(function tick() {
-      measure()
-      raf = requestAnimationFrame(tick)
-    })
-    return () => {
-      ro?.disconnect()
-      window.removeEventListener('resize', measure)
-      window.removeEventListener('scroll', measure, true)
-      cancelAnimationFrame(raf)
-    }
-  }, [claims, measure])
+  const slots = useWebviewSlots(
+    useMemo(() => Object.keys(entries), [entries]),
+    claims,
+    useCloudWebPoolStore.getState().touch
+  )
 
   // Keep at most MAX_CLOUD_WEB_ENTRIES pages and unload ones hidden for over
   // CLOUD_WEB_IDLE_MS, never evicting a shown one.
@@ -150,14 +55,11 @@ export function CloudWebPool() {
   usePrunePages()
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: CLOUD_WEB_LAYER_Z, pointerEvents: 'none', overflow: 'hidden' }}
-      data-testid="cloud-web-pool"
-    >
+    <WebviewLayer testId="cloud-web-pool">
       {Object.values(entries).map((entry) => (
-        <PooledPage key={entry.sessionId} entry={entry} slot={slots[entry.sessionId] ?? { rect: null, shown: false }} />
+        <PooledPage key={entry.sessionId} entry={entry} slot={slots[entry.sessionId] ?? EMPTY_SLOT} />
       ))}
-    </div>
+    </WebviewLayer>
   )
 }
 
@@ -221,24 +123,8 @@ function PooledPage({ entry, slot }: { entry: CloudWebEntry; slot: Slot }) {
     }
   }, [sessionId, attempt])
 
-  // Never shown yet: lay out at window size so the page has a sensible width.
-  const rect = slot.rect ?? { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
-
   return (
-    <div
-      style={{
-        position: 'absolute',
-        top: rect.top,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-        visibility: slot.shown ? 'visible' : 'hidden',
-        pointerEvents: slot.shown ? 'auto' : 'none',
-      }}
-      data-testid="cloud-web-slot"
-      data-session-id={sessionId}
-      data-shown={slot.shown ? 'true' : 'false'}
-    >
+    <WebviewSlot slot={slot} sessionId={sessionId} testId="cloud-web-slot">
       <webview
         key={`${url}#${attempt}`}
         ref={ref as React.Ref<HTMLWebViewElement>}
@@ -261,26 +147,23 @@ function PooledPage({ entry, slot }: { entry: CloudWebEntry; slot: Slot }) {
       ) : null}
 
       {load.kind === 'failed' ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center" role="alert">
-          <p className="text-sm text-text">Couldn't load the cloud session page ({load.reason}).</p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => useCloudWebPoolStore.getState().retry(sessionId)}
-              className="rounded-md border border-border px-2 py-[3px] text-sm text-text hover:border-accent"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={() => void window.api.cloudSession.openUrl(url)}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-[3px] text-sm text-text hover:border-accent"
-            >
-              <ExternalIcon size={11} /> Open in browser
-            </button>
-          </div>
+        <div className="absolute inset-0 flex bg-bg" role="alert">
+          <EmptyState
+            title="Couldn't load the cloud session page"
+            description={load.reason}
+            action={
+              <>
+                <Button variant="secondary" onClick={() => useCloudWebPoolStore.getState().retry(sessionId)}>
+                  Retry
+                </Button>
+                <Button variant="ghost" icon={ExternalLinkIcon} onClick={() => void window.api.cloudSession.openUrl(url)}>
+                  Open in browser
+                </Button>
+              </>
+            }
+          />
         </div>
       ) : null}
-    </div>
+    </WebviewSlot>
   )
 }

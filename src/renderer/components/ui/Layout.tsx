@@ -37,7 +37,7 @@ export function PanelHeader({
 }: PanelHeaderProps) {
   return (
     <div
-      className={cn('flex h-9 shrink-0 items-center gap-2 border-b border-border pl-3 pr-2', className)}
+      className={cn('flex h-9 pointer-coarse:h-12 shrink-0 items-center gap-2 border-b border-border pl-3 pr-2', className)}
       {...rest}
     >
       {leading}
@@ -142,7 +142,7 @@ export function EmptyState({
     >
       {Icon ? <Icon size={compact ? 16 : 24} className="text-text-muted" strokeWidth={1.5} /> : null}
       <p className="text-sm font-medium text-text">{title}</p>
-      {description ? <div className="max-w-80 text-xs text-text-muted">{description}</div> : null}
+      {description ? <div className="max-w-80 text-balance text-xs text-text-muted">{description}</div> : null}
       {action ? <div className="mt-2 flex gap-2">{action}</div> : null}
     </div>
   )

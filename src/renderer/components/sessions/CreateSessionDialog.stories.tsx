@@ -38,7 +38,7 @@ export default meta
 
 type Story = StoryObj<typeof CreateSessionDialog>
 
-/** Default for a project with no preference: just the Task box; Cloud is under Advanced. */
+/** Default for a project with no preference: where it runs and the Task box. */
 export const CloudDefault: Story = {
   args: { project: PROJECT },
 }
@@ -48,7 +48,7 @@ export const Local: Story = {
   args: { project: { ...PROJECT, defaultSessionLocation: 'local' } },
 }
 
-/** Advanced expanded: where it runs, session type, name, branch, base branch and scheduling. */
+/** Advanced expanded: session type, name, branch, base branch and scheduling. */
 export const AdvancedOpen: Story = {
   args: { project: PROJECT, defaultAdvancedOpen: true },
 }

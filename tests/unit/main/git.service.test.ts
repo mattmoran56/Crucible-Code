@@ -160,13 +160,31 @@ describe('git.service commit diffs', () => {
     })
   })
 
-  it('getDiff rejects for a root commit (hardcoded empty-tree hash is not the canonical one)', async () => {
-    // The service diffs root commits against 4b825dc642cb6eb9a060e54bf899d69f82cf7202,
-    // but git's canonical SHA-1 empty tree is 4b825dc642cb6eb9a060e54bf8d69288fbee4904,
-    // so the lookup fails with "bad object" on every machine.
+  it('getDiff lists the files of a root commit as added', async () => {
+    const rootSha = (await simpleGit(repo).revparse(['HEAD'])).trim()
+    expect(await getDiff(repo, rootSha)).toEqual([
+      { filePath: 'README.md', status: 'added', insertions: 1, deletions: 0 },
+    ])
+  })
+
+  it('getDiff reports added, deleted and renamed files, renames under the new path', async () => {
     const g = simpleGit(repo)
-    const rootSha = (await g.revparse(['HEAD'])).trim()
-    await expect(getDiff(repo, rootSha)).rejects.toThrow(/bad object/)
+    const body = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n') + '\n'
+    await commitFile('old name.txt', body, 'add')
+    await commitFile('gone.txt', 'x\n', 'add gone')
+    await g.raw(['mv', 'old name.txt', 'новое.txt'])
+    await g.raw(['rm', 'gone.txt'])
+    await writeFile(join(repo, 'fresh.txt'), 'a\nb\n')
+    await writeFile(join(repo, 'новое.txt'), body + 'more\n')
+    await g.add(['fresh.txt', 'новое.txt'])
+    await g.commit('shuffle')
+    const sha = (await g.revparse(['HEAD'])).trim()
+
+    const files = await getDiff(repo, sha)
+    expect(files).toHaveLength(3)
+    expect(files).toContainEqual({ filePath: 'fresh.txt', status: 'added', insertions: 2, deletions: 0 })
+    expect(files).toContainEqual({ filePath: 'gone.txt', status: 'deleted', insertions: 0, deletions: 1 })
+    expect(files).toContainEqual({ filePath: 'новое.txt', status: 'renamed', insertions: 1, deletions: 0 })
   })
 
   it('getFileDiff returns the patch for one file of a normal commit', async () => {
@@ -181,14 +199,10 @@ describe('git.service commit diffs', () => {
     expect(patch).toContain('+goodbye')
   })
 
-  it('getFileDiff rejects for a root commit (same non-canonical empty-tree hash)', async () => {
+  it('getFileDiff and getCommitFullDiff show a root commit as additions', async () => {
     const sha = (await simpleGit(repo).revparse(['HEAD'])).trim()
-    await expect(getFileDiff(repo, sha, 'README.md')).rejects.toThrow(/bad object/)
-  })
-
-  it('getCommitFullDiff rejects for a root commit (same non-canonical empty-tree hash)', async () => {
-    const sha = (await simpleGit(repo).revparse(['HEAD'])).trim()
-    await expect(getCommitFullDiff(repo, sha)).rejects.toThrow(/bad object/)
+    expect(await getFileDiff(repo, sha, 'README.md')).toContain('+hello')
+    expect(await getCommitFullDiff(repo, sha)).toContain('+hello')
   })
 })
 
@@ -509,9 +523,19 @@ describe('git.service working-tree diffs', () => {
     await unlink(join(repo, 'todelete.txt'))
 
     const files = await getWorkingChangedFiles(repo)
-    expect(files).toContainEqual({ filePath: 'README.md', status: 'modified', insertions: 0, deletions: 0 })
+    expect(files).toContainEqual({ filePath: 'README.md', status: 'modified', insertions: 1, deletions: 1 })
     expect(files).toContainEqual({ filePath: 'new.txt', status: 'added', insertions: 0, deletions: 0 })
-    expect(files).toContainEqual({ filePath: 'todelete.txt', status: 'deleted', insertions: 0, deletions: 0 })
+    expect(files).toContainEqual({ filePath: 'todelete.txt', status: 'deleted', insertions: 0, deletions: 1 })
+  })
+
+  it('getWorkingChangedFiles lists a file that is staged and then edited once', async () => {
+    const g = simpleGit(repo)
+    await writeFile(join(repo, 'n.txt'), 'one\n')
+    await g.add('n.txt')
+    await writeFile(join(repo, 'n.txt'), 'one\ntwo\n')
+    expect(await getWorkingChangedFiles(repo)).toEqual([
+      { filePath: 'n.txt', status: 'added', insertions: 2, deletions: 0 },
+    ])
   })
 })
 
@@ -529,6 +553,15 @@ describe('git.service commit statuses', () => {
     const newSha = await commitFile('a.txt', 'a\n', 'ahead')
     const statuses = await getCommitStatuses(repo)
     expect(statuses.unpushedHashes).toEqual([newSha])
+  })
+
+  it('counts only its own commits on a branch that was never pushed', async () => {
+    await addOrigin()
+    const g = simpleGit(repo)
+    await g.raw(['fetch', 'origin'])
+    await g.checkoutLocalBranch('feature')
+    const sha = await commitFile('f.txt', 'f\n', 'feature work')
+    expect((await getCommitStatuses(repo)).unpushedHashes).toEqual([sha])
   })
 
   it('newBranchHashes lists commits unique to the branch vs main', async () => {

@@ -100,7 +100,6 @@ beforeEach(() => {
     currentProjectId: 'proj-A',
     activeSessionId: null,
     activePRNumber: null,
-    activeWorkspaceTab: 'agent',
     didStash: false,
     detachedWorktree: null,
     openedAsMainBranch: null,

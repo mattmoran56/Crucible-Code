@@ -431,6 +431,8 @@ describe('normalise', () => {
 
   it('reads usage, control responses, and drops unknown lines', () => {
     expect(usageIn(ASSISTANT_TEXT)).toEqual({ input: 2, output: 14, cacheRead: 12693, cacheWrite: 11648 })
+    // A sub-agent's message is a separate context window.
+    expect(usageIn({ ...(ASSISTANT_TEXT as object), parent_tool_use_id: 'toolu_1' })).toBeNull()
     expect(controlResponseIn({ type: 'control_response', response: { subtype: 'error', request_id: 'm1', error: 'nope' } })).toEqual({ requestId: 'm1', ok: false, error: 'nope' })
     expect(normalise({ type: 'rate_limit_event' }, ctx())).toEqual([])
     expect(normalise('garbage', ctx())).toEqual([])

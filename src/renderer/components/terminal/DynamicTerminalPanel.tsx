@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react'
 import { useTerminalStore } from '../../stores/terminalStore'
 import { useSessionStore } from '../../stores/sessionStore'
+import { Spinner } from '../ui'
 import { TerminalView } from './TerminalView'
 import type { WorkspaceTab } from '../../stores/workspaceLayoutStore'
 
 interface Props {
   tabId: WorkspaceTab
   visible: boolean
+  /** False while the tab still belongs to the context being left, so nothing is spawned for it. */
+  ready?: boolean
   /** Override cwd for editor mode (uses repo root instead of worktree) */
   overrideCwd?: string
   /** Override session ID for editor mode */
@@ -20,21 +23,16 @@ interface Props {
  * Auto-spawns the terminal for the active session when it first becomes visible.
  * Renders all session terminals for this tab (so they persist across session switches).
  */
-export function DynamicTerminalPanel({ tabId, visible, overrideCwd, overrideSessionId, overrideContextId }: Props) {
+export function DynamicTerminalPanel({ tabId, visible, ready = true, overrideCwd, overrideSessionId, overrideContextId }: Props) {
   const { activeSessionId, sessions } = useSessionStore()
   const { terminals, spawnDynamicTerminal, getDynamicTerminal } = useTerminalStore()
 
-  // Agent tabs are visual agents, so a dynamic terminal tab only ever spawns a
-  // shell (a claude custom button registers its own PTY here instead).
-  const mode = 'shell' as const
-
-  // Determine effective session context
   const effectiveSessionId = overrideSessionId ?? activeSessionId
 
-  // Spawn terminal for the active session if it doesn't exist yet
+  // Always a shell: a claude custom button registers its own PTY here instead.
   useEffect(() => {
+    if (!ready) return
     if (overrideCwd && overrideSessionId) {
-      // Editor / PR-only mode: use override values
       const existing = getDynamicTerminal(tabId, overrideSessionId)
       if (!existing) {
         spawnDynamicTerminal(
@@ -42,7 +40,7 @@ export function DynamicTerminalPanel({ tabId, visible, overrideCwd, overrideSess
           overrideSessionId,
           'Code Editor',
           overrideCwd,
-          mode,
+          'shell',
           overrideContextId ?? overrideSessionId
         )
       }
@@ -59,13 +57,12 @@ export function DynamicTerminalPanel({ tabId, visible, overrideCwd, overrideSess
         activeSession.id,
         activeSession.name,
         activeSession.worktreePath,
-        mode,
+        'shell',
         activeSession.id
       )
     }
-  }, [effectiveSessionId, tabId, mode, sessions, getDynamicTerminal, spawnDynamicTerminal, overrideCwd, overrideSessionId, overrideContextId])
+  }, [ready, effectiveSessionId, tabId, sessions, getDynamicTerminal, spawnDynamicTerminal, overrideCwd, overrideSessionId, overrideContextId])
 
-  // Render all terminals for this dynamic tab (across sessions) so they never unmount
   const prefix = `dyn:${tabId}:`
   const allInstances = Object.entries(terminals)
     .filter(([key]) => key.startsWith(prefix))
@@ -73,8 +70,8 @@ export function DynamicTerminalPanel({ tabId, visible, overrideCwd, overrideSess
 
   if (allInstances.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
-        Starting…
+      <div className="flex flex-1 items-center justify-center text-text-muted">
+        <Spinner size={16} label="Starting the terminal" />
       </div>
     )
   }

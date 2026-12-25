@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergedPlanLimits } from '../../../src/renderer/lib/planLimits'
+import { formatReset, mergedPlanLimits, tightestLimit } from '../../../src/renderer/lib/planLimits'
 import type { PlanLimit, PlanUsage, SessionUsage } from '../../../src/shared/types'
 
 const NOW = 1_800_000_000_000
@@ -103,5 +103,33 @@ describe('mergedPlanLimits', () => {
     expect(summary(mergedPlanLimits(null, usages, 's1', NOW))).toEqual([['session', 80]])
     // `other` may belong to a different account.
     expect(summary(mergedPlanLimits(plan([limit('session', 30)]), usages, 's1', NOW))).toEqual([['session', 30]])
+  })
+})
+
+describe('a window that has reset', () => {
+  it('reads as unused when nothing newer is known', () => {
+    expect(mergedPlanLimits(plan([limit('week', 88, PAST)]), {}, null, NOW)[0]).toMatchObject({
+      usedPercentage: 0,
+      resetsAt: null,
+    })
+  })
+})
+
+describe('tightestLimit', () => {
+  it('is the one with the most used, or null', () => {
+    expect(tightestLimit([])).toBeNull()
+    expect(tightestLimit([limit('session', 30), limit('model:fable', 71), limit('week', 10)])?.id).toBe('model:fable')
+  })
+})
+
+describe('formatReset', () => {
+  const inHours = (h: number) => formatReset(NOW / 1000 + h * 3600, NOW)
+
+  it('counts down within a day, then gives the day and time, then the date', () => {
+    expect(inHours(3 + 1 / 3)).toBe('Resets in 3h 20m')
+    expect(formatReset(NOW / 1000 + 5, NOW)).toBe('Resets in 1m')
+    expect(inHours(50)).toMatch(/^Resets \w{3} \d{1,2}:\d{2}/)
+    expect(inHours(24 * 20)).toMatch(/^Resets .*\d/)
+    expect(inHours(24 * 20)).not.toMatch(/:/)
   })
 })

@@ -45,7 +45,7 @@ describe('startupPromptStore.load', () => {
   it('sorts by order on load', async () => {
     list.mockResolvedValue([P('b', 2), P('a', 1), P('c', 3)])
     await useStartupPromptStore.getState().load('p1')
-    expect(useStartupPromptStore.getState().getForProject('p1').map((p: any) => p.id)).toEqual(['a', 'b', 'c'])
+    expect(useStartupPromptStore.getState().byProject.p1.map((p: any) => p.id)).toEqual(['a', 'b', 'c'])
   })
 
   it('skips reentrant loads while one is already in flight', async () => {
@@ -65,12 +65,12 @@ describe('startupPromptStore.load', () => {
   })
 })
 
-describe('startupPromptStore.add / update / remove / reorder', () => {
+describe('startupPromptStore.add / update / remove', () => {
   it('add appends and persists in sorted order', async () => {
     save.mockResolvedValue(undefined)
     await useStartupPromptStore.getState().add('p1', P('a', 0))
     await useStartupPromptStore.getState().add('p1', P('b', 1))
-    expect(useStartupPromptStore.getState().getForProject('p1').map((p: any) => p.id)).toEqual(['a', 'b'])
+    expect(useStartupPromptStore.getState().byProject.p1.map((p: any) => p.id)).toEqual(['a', 'b'])
     expect(save).toHaveBeenCalledTimes(2)
   })
 
@@ -78,7 +78,7 @@ describe('startupPromptStore.add / update / remove / reorder', () => {
     save.mockResolvedValue(undefined)
     useStartupPromptStore.setState({ byProject: { p1: [P('a', 0), P('b', 1)] } })
     await useStartupPromptStore.getState().update('p1', P('b', 1, 'new label'))
-    const list = useStartupPromptStore.getState().getForProject('p1') as any[]
+    const list = useStartupPromptStore.getState().byProject.p1 as any[]
     expect(list.find((p) => p.id === 'b').label).toBe('new label')
   })
 
@@ -86,20 +86,6 @@ describe('startupPromptStore.add / update / remove / reorder', () => {
     save.mockResolvedValue(undefined)
     useStartupPromptStore.setState({ byProject: { p1: [P('a', 0), P('b', 1)] } })
     await useStartupPromptStore.getState().remove('p1', 'a')
-    expect(useStartupPromptStore.getState().getForProject('p1').map((p: any) => p.id)).toEqual(['b'])
-  })
-
-  it('reorder rewrites order indices', async () => {
-    save.mockResolvedValue(undefined)
-    useStartupPromptStore.setState({ byProject: { p1: [P('a', 0), P('b', 1), P('c', 2)] } })
-    await useStartupPromptStore.getState().reorder('p1', ['c', 'a', 'b'])
-    const ids = useStartupPromptStore.getState().getForProject('p1').map((p: any) => p.id)
-    expect(ids).toEqual(['c', 'a', 'b'])
-  })
-})
-
-describe('startupPromptStore.getForProject', () => {
-  it('returns an empty array for unknown projects', () => {
-    expect(useStartupPromptStore.getState().getForProject('nope')).toEqual([])
+    expect(useStartupPromptStore.getState().byProject.p1.map((p: any) => p.id)).toEqual(['b'])
   })
 })

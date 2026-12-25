@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState, useMemo } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { Field, TextInput } from './Field'
 import { Popover } from './Popover'
@@ -17,6 +17,7 @@ interface BranchComboboxProps {
   error?: string
 }
 
+/** A branch name you can type or pick. */
 export function BranchCombobox({
   label,
   hint,
@@ -26,7 +27,7 @@ export function BranchCombobox({
   branches,
   loading,
   placeholder,
-  className = '',
+  className,
   autoFocus,
   error,
 }: BranchComboboxProps) {
@@ -37,18 +38,19 @@ export function BranchCombobox({
   const inputRef = useRef<HTMLInputElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
+  // Opened on a branch already chosen, it offers the others too; typing filters.
+  const chosen = useMemo(() => branches.includes(value), [branches, value])
+  const [typed, setTyped] = useState(false)
   const filtered = useMemo(() => {
-    if (!value) return branches
+    if (!value || (chosen && !typed)) return branches
     const lower = value.toLowerCase()
     return branches.filter((b) => b.toLowerCase().includes(lower))
-  }, [branches, value])
+  }, [branches, value, chosen, typed])
 
-  // Reset highlight when filtered list changes
   useEffect(() => {
-    setHighlightIndex(0)
-  }, [filtered.length, value])
+    setHighlightIndex(Math.max(0, filtered.indexOf(value)))
+  }, [filtered.length, value, open])
 
-  // Scroll highlighted item into view
   useEffect(() => {
     if (!open || !dropdownRef.current) return
     const item = dropdownRef.current.children[highlightIndex] as HTMLElement | undefined
@@ -57,6 +59,7 @@ export function BranchCombobox({
 
   const selectBranch = (branch: string) => {
     onSelect(branch)
+    setTyped(false)
     setOpen(false)
     inputRef.current?.focus()
   }
@@ -111,6 +114,7 @@ export function BranchCombobox({
             value={value}
             onChange={(e) => {
               onChange(e.target.value)
+              setTyped(true)
               setOpen(true)
             }}
             // Not on focus: an autofocused field would open over the dialog's

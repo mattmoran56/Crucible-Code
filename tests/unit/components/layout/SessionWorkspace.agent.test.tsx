@@ -8,14 +8,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VisualAgentStartOptions } from '../../../../src/shared/visual-agent'
 
 vi.mock('../../../../src/renderer/components/visual-agent/VisualAgentPanel', () => ({
-  VisualAgentPanel: ({ agentId, startOptions, visible }: { agentId: string; startOptions: VisualAgentStartOptions; visible: boolean }) => (
-    <div data-testid="visual-agent" data-agent={agentId} data-prompt={startOptions.initialPrompt ?? ''} data-resume={startOptions.resumeClaudeSessionId ?? ''} data-visible={String(visible)} />
-  ),
+  VisualAgentPanel: ({ agentId, startOptions, visible }: { agentId: string; startOptions: VisualAgentStartOptions; visible: boolean }) => {
+    React.useEffect(() => agentStarted(agentId), [agentId])
+    return <div data-testid="visual-agent" data-agent={agentId} data-prompt={startOptions.initialPrompt ?? ''} data-resume={startOptions.resumeClaudeSessionId ?? ''} data-visible={String(visible)} />
+  },
 }))
 vi.mock('../../../../src/renderer/components/terminal/DynamicTerminalPanel', () => ({
-  DynamicTerminalPanel: ({ tabId }: { tabId: string }) => <div data-testid="dynamic-terminal" data-tab={tabId} />,
+  DynamicTerminalPanel: ({ tabId, ready }: { tabId: string; ready: boolean }) => {
+    React.useEffect(() => {
+      if (ready) terminalReady(useSessionStore.getState().activeSessionId, tabId)
+    })
+    return <div data-testid="dynamic-terminal" data-tab={tabId} />
+  },
 }))
-vi.mock('../../../../src/renderer/components/terminal/ReviewTerminalPanel', () => ({ ReviewTerminalPanel: () => null }))
+vi.mock('../../../../src/renderer/components/terminal/ReviewTerminalPanel', () => ({ 
+  ReviewTerminalPanel: ({ visible }: { visible: boolean }) => {
+    // In an effect: that is where the real panel starts a review.
+    React.useEffect(() => reviewSeen(useSessionStore.getState().activeSessionId, visible))
+    return null
+  },
+}))
 vi.mock('../../../../src/renderer/components/review-loop/ReviewLoopPanel', () => ({ ReviewLoopPanel: () => null }))
 vi.mock('../../../../src/renderer/components/git/GitPanel', () => ({ GitPanel: () => null }))
 vi.mock('../../../../src/renderer/components/pullrequests/PRReviewPanel', () => ({ PRReviewPanel: () => null }))
@@ -33,6 +45,9 @@ import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { useProjectStore } from '../../../../src/renderer/stores/projectStore'
 import { useWorkspaceLayoutStore, type WorkspaceTab } from '../../../../src/renderer/stores/workspaceLayoutStore'
 
+const reviewSeen = vi.fn()
+const agentStarted = vi.fn()
+const terminalReady = vi.fn()
 const terminalSpawn = vi.fn(async () => 'term-1')
 
 const session = {
@@ -153,5 +168,56 @@ describe('<SessionWorkspace> agent tabs', () => {
     // The open session is untouched.
     expect(agents().find((el) => el.dataset.agent === 's1:agent')!.dataset.visible).toBe('true')
     expect(useSessionStore.getState().activeSessionId).toBe('s1')
+  })
+})
+
+describe('<SessionWorkspace> switching', () => {
+  it('never shows Review for a session because the last one had it open', () => {
+    const other = { ...session, id: 's2', branchName: 'session/other', worktreePath: '/wt/other' }
+    useSessionStore.setState({ sessions: [session, other] } as any)
+    render(<SessionWorkspace />)
+    const { columns, setActiveTab } = useWorkspaceLayoutStore.getState()
+    act(() => setActiveTab(columns[0].id, 'review'))
+    expect(reviewSeen).toHaveBeenLastCalledWith('s1', true)
+    act(() => useSessionStore.setState({ activeSessionId: 's2' }))
+    expect(useWorkspaceLayoutStore.getState().columns[0].activeTab).toBe('agent')
+    expect(reviewSeen).not.toHaveBeenCalledWith('s2', true)
+  })
+
+  it('starts no agent or terminal in a session for tabs only the last one had', () => {
+    const other = { ...session, id: 's2', branchName: 'session/other', worktreePath: '/wt/other' }
+    useSessionStore.setState({ sessions: [session, other] } as any)
+    useWorkspaceLayoutStore.setState({
+      savedLayouts: {
+        s1: [{ id: 'c1', tabs: ['agent', 'agent:3', 'terminal:4'] as WorkspaceTab[], activeTab: 'agent' as WorkspaceTab, flex: 1 }],
+      },
+    })
+    render(<SessionWorkspace />)
+    expect(agentStarted).toHaveBeenCalledWith('s1:agent:3')
+    expect(terminalReady).toHaveBeenCalledWith('s1', 'terminal:4')
+    act(() => useSessionStore.setState({ activeSessionId: 's2' }))
+    expect(agentStarted).toHaveBeenCalledWith('s2:agent')
+    expect(agentStarted).not.toHaveBeenCalledWith('s2:agent:3')
+    expect(terminalReady).not.toHaveBeenCalledWith('s2', 'terminal:4')
+  })
+
+  it('opens each pull request on its own layout', () => {
+    useSessionStore.setState({ activeSessionId: null, activePRNumber: 1 } as any)
+    render(<SessionWorkspace />)
+    const { columns, setActiveTab } = useWorkspaceLayoutStore.getState()
+    act(() => setActiveTab(columns[0].id, 'review'))
+    act(() => useSessionStore.setState({ activePRNumber: 2 }))
+    expect(useWorkspaceLayoutStore.getState().columns[0].activeTab).toBe('pr')
+    act(() => useSessionStore.setState({ activePRNumber: 1 }))
+    expect(useWorkspaceLayoutStore.getState().columns[0].activeTab).toBe('review')
+  })
+
+  it('says so when a session is opened as main, and offers the way back', () => {
+    const returnToWorktree = vi.fn()
+    useSessionStore.setState({ openedAsMainBranch: 's1', didStash: true, returnToWorktree } as any)
+    render(<SessionWorkspace />)
+    expect(screen.getByText(/checked out in the main repo.*stashed/)).toBeInTheDocument()
+    act(() => screen.getByRole('button', { name: 'Return to worktree' }).click())
+    expect(returnToWorktree).toHaveBeenCalledWith('/repo')
   })
 })

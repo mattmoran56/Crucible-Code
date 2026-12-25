@@ -17,13 +17,15 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('shows "Loading..." and is disabled when loading', () => {
+  it('swaps its icon for a spinner, keeps its label and is disabled when loading', () => {
     const onClick = vi.fn()
-    render(<Button loading onClick={onClick}>Save</Button>)
-    const btn = screen.getByRole('button')
+    const Icon = () => <svg data-testid="icon" />
+    render(<Button loading icon={Icon} onClick={onClick}>Save</Button>)
+    const btn = screen.getByRole('button', { name: 'Save' })
     expect(btn).toBeDisabled()
     expect(btn).toHaveAttribute('aria-busy', 'true')
-    expect(btn).toHaveTextContent('Loading...')
+    expect(btn.querySelector('.animate-spin')).toBeInTheDocument()
+    expect(screen.queryByTestId('icon')).not.toBeInTheDocument()
   })
 
   it('does not fire onClick while disabled', async () => {

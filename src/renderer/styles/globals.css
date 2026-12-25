@@ -6,19 +6,14 @@
 @source "..";
 
 /*
- * Theme system
- *
- * Colors are defined as CSS custom properties on [data-theme].
- * The @theme block maps them into Tailwind so utilities like
- * bg-bg, text-accent, border-border etc. work automatically.
- *
- * To add a new theme: add a [data-theme="your-theme"] block below
- * with the same custom property names. Switch theme by setting
- * data-theme on <html>.
+ * Themes. Each block matches an entry in src/shared/themes.ts (the unit tests
+ * compare them); set data-theme on <html> to switch. color-scheme makes the
+ * browser's own parts (select menus, number steppers) follow suit.
  */
 
 /* --- Tokyo Night (default dark) --- */
 [data-theme="dark"], :root {
+  color-scheme: dark;
   --color-bg: #1a1b26;
   --color-bg-secondary: #1f2030;
   --color-bg-tertiary: #2a2c40;
@@ -35,6 +30,7 @@
 
 /* --- Light --- */
 [data-theme="light"] {
+  color-scheme: light;
   --color-bg: #fcfcfd;
   --color-bg-secondary: #f4f4f6;
   --color-bg-tertiary: #ececef;
@@ -51,6 +47,7 @@
 
 /* --- Soft Light (cream/pastel) --- */
 [data-theme="soft-light"] {
+  color-scheme: light;
   --color-bg: #faf6f1;
   --color-bg-secondary: #f4eee6;
   --color-bg-tertiary: #eae2d7;
@@ -67,6 +64,7 @@
 
 /* --- Ultra Dark --- */
 [data-theme="ultra-dark"] {
+  color-scheme: dark;
   --color-bg: #0d0d0d;
   --color-bg-secondary: #141414;
   --color-bg-tertiary: #1f1f1f;
@@ -89,6 +87,7 @@
 
 /* --- Tokyo Night High Contrast --- */
 [data-theme="dark-hc"] {
+  color-scheme: dark;
   --color-bg: #101119;
   --color-bg-secondary: #1a1c2b;
   --color-bg-tertiary: #15161f;
@@ -105,6 +104,7 @@
 
 /* --- Light High Contrast --- */
 [data-theme="light-hc"] {
+  color-scheme: light;
   --color-bg: #ffffff;
   --color-bg-secondary: #f0f0f0;
   --color-bg-tertiary: #f7f7f7;
@@ -121,6 +121,7 @@
 
 /* --- Soft Light High Contrast --- */
 [data-theme="soft-light-hc"] {
+  color-scheme: light;
   --color-bg: #fdfaf6;
   --color-bg-secondary: #f3ede5;
   --color-bg-tertiary: #f8f4ee;
@@ -137,6 +138,7 @@
 
 /* --- Ultra Dark High Contrast --- */
 [data-theme="ultra-dark-hc"] {
+  color-scheme: dark;
   --color-bg: #000000;
   --color-bg-secondary: #0f0f0f;
   --color-bg-tertiary: #080808;
@@ -187,12 +189,15 @@
   --color-hover: color-mix(in srgb, var(--color-text) 7%, transparent);
   --color-pressed: color-mix(in srgb, var(--color-text) 12%, transparent);
   --color-overlay: rgb(0 0 0 / 0.5);
+  /* Dialogs, menus and toasts: the lightest surface of a light theme. */
+  --color-raised: var(--color-bg-secondary);
 
-  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  --color-success-subtle: color-mix(in srgb, var(--color-success) 14%, transparent);
-  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 14%, transparent);
-  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 14%, transparent);
-  --color-merged-subtle: color-mix(in srgb, var(--color-merged) 14%, transparent);
+  /* 10% keeps both the tone and muted text at 4.5:1 on top. */
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --color-success-subtle: color-mix(in srgb, var(--color-success) 10%, transparent);
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  --color-merged-subtle: color-mix(in srgb, var(--color-merged) 10%, transparent);
   --color-accent-border: color-mix(in srgb, var(--color-accent) 45%, transparent);
   --color-success-border: color-mix(in srgb, var(--color-success) 45%, transparent);
   --color-warning-border: color-mix(in srgb, var(--color-warning) 45%, transparent);
@@ -221,14 +226,31 @@
   --radius-lg: 10px;
 
   --shadow-*: initial;
-  --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.04), 0 8px 24px -4px rgb(0 0 0 / 0.32);
-  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.5);
+  --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.04), 0 8px 24px -4px var(--shadow-ink);
+  --shadow-dialog: 0 24px 64px -12px var(--shadow-ink);
 
   --animate-pop: pop 120ms ease-out;
+  /* Waits before it shows, so crossing a toolbar doesn't set off a row of them. */
+  --animate-tooltip: fade 100ms ease-out 250ms both;
 }
 
-/* High-contrast themes keep full-strength outlines instead of tints. */
+:root {
+  --shadow-ink: rgb(0 0 0 / 0.45);
+}
+[data-theme*="light"] {
+  --shadow-ink: rgb(0 0 0 / 0.18);
+  --color-overlay: rgb(0 0 0 / 0.32);
+  --color-raised: var(--color-bg);
+}
+
+/* High-contrast themes: full-strength outlines, and tints mixed into the
+   canvas so that text on them stays at 7:1 whatever is behind. */
 [data-theme$="-hc"] {
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg));
+  --color-success-subtle: color-mix(in srgb, var(--color-success) 7%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 7%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg));
+  --color-merged-subtle: color-mix(in srgb, var(--color-merged) 7%, var(--color-bg));
   --color-border-strong: var(--color-text-muted);
   --color-accent-border: var(--color-accent);
   --color-success-border: var(--color-success);
@@ -270,7 +292,7 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-sm);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -300,7 +322,7 @@ body {
 
 /* Markdown rendering for PR comments/descriptions */
 .markdown-body {
-  font-size: 12px;
+  font-size: var(--text-base);
   line-height: 1.6;
   color: var(--color-text);
   word-wrap: break-word;
@@ -316,12 +338,12 @@ body {
   margin-top: 16px;
   margin-bottom: 8px;
 }
-.markdown-body h1 { font-size: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
-.markdown-body h2 { font-size: 15px; padding-bottom: 4px; border-bottom: 1px solid var(--color-border); }
-.markdown-body h3 { font-size: 13px; }
-.markdown-body h4 { font-size: 12px; }
+.markdown-body h1 { font-size: var(--text-lg); padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
+.markdown-body h2 { font-size: var(--text-base); padding-bottom: 4px; border-bottom: 1px solid var(--color-border); }
+.markdown-body h3 { font-size: var(--text-base); }
+.markdown-body h4 { font-size: var(--text-sm); }
 .markdown-body h5,
-.markdown-body h6 { font-size: 11px; color: var(--color-text-muted); }
+.markdown-body h6 { font-size: var(--text-xs); color: var(--color-text-muted); }
 .markdown-body p {
   margin-top: 6px;
   margin-bottom: 6px;
@@ -337,7 +359,7 @@ body {
 .markdown-body em { font-style: italic; }
 .markdown-body code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-sm);
   background: var(--color-bg-tertiary);
   padding: 2px 5px;
   border-radius: 4px;
@@ -356,7 +378,7 @@ body {
   padding: 0;
   border: none;
   border-radius: 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 .markdown-body ul,
@@ -390,7 +412,7 @@ body {
   width: 100%;
   border-collapse: collapse;
   margin: 8px 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .markdown-body th,
 .markdown-body td {
@@ -417,20 +439,13 @@ body {
 .markdown-body > :first-child { margin-top: 0; }
 .markdown-body > :last-child { margin-bottom: 0; }
 
-/* Loading screen animations */
-@keyframes cc-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes cc-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(0.95); }
-}
-
 /* Entrance for popovers, menus, dialogs and toasts. */
 @keyframes pop {
   from { opacity: 0; transform: translateY(4px) scale(0.98); }
   to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

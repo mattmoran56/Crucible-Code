@@ -37,26 +37,3 @@ export function fromLocalDateTimeInputValue(value: string): number | null {
   const ms = new Date(value).getTime()
   return Number.isFinite(ms) ? ms : null
 }
-
-/**
- * Human-readable "in 23m" / "in 4h 12m" / "now" used by scheduled-session
- * cards and the queued-message chip. Returns "now" for anything within ±60s.
- */
-export function formatRelativeUntil(epochMs: number, now: number = Date.now()): string {
-  const diff = epochMs - now
-  const abs = Math.abs(diff)
-  if (abs < 60_000) return 'now'
-  const minutes = Math.round(abs / 60_000)
-  if (minutes < 60) return diff < 0 ? `${minutes}m ago` : `in ${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  const remMin = minutes % 60
-  const tail = remMin === 0 ? `${hours}h` : `${hours}h ${remMin}m`
-  return diff < 0 ? `${tail} ago` : `in ${tail}`
-}
-
-/**
- * "5:32 PM" — used as the secondary absolute-time label.
- */
-export function formatClockTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}

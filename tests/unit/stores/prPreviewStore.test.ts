@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   WORKING_CHANGES_HASH,
   getSavedBranchForSession,
+  listedFiles,
   usePRPreviewStore,
 } from '../../../src/renderer/stores/prPreviewStore'
 
@@ -120,23 +121,6 @@ describe('prPreviewStore navigation', () => {
     expect(usePRPreviewStore.getState().selectedFilePath).toBe('b.ts')
   })
 
-  it('selectNextFile clamps at the end', () => {
-    usePRPreviewStore.getState().selectFile('c.ts')
-    usePRPreviewStore.getState().selectNextFile()
-    expect(usePRPreviewStore.getState().selectedFilePath).toBe('c.ts')
-  })
-
-  it('selectPrevFile clamps at the start', () => {
-    usePRPreviewStore.getState().selectFile('a.ts')
-    usePRPreviewStore.getState().selectPrevFile()
-    expect(usePRPreviewStore.getState().selectedFilePath).toBe('a.ts')
-  })
-
-  it('selectNextFile is a no-op when there are no files', () => {
-    usePRPreviewStore.setState({ files: [], selectedFilePath: null })
-    usePRPreviewStore.getState().selectNextFile()
-    expect(usePRPreviewStore.getState().selectedFilePath).toBeNull()
-  })
 })
 
 describe('prPreviewStore.selectCommit', () => {
@@ -317,18 +301,6 @@ describe('prPreviewStore branch persistence (extended)', () => {
 })
 
 describe('prPreviewStore navigation (extended)', () => {
-  it('selectNextFile picks the first file when nothing is selected', () => {
-    usePRPreviewStore.setState({ files: [F('a.ts'), F('b.ts')], selectedFilePath: null })
-    usePRPreviewStore.getState().selectNextFile()
-    expect(usePRPreviewStore.getState().selectedFilePath).toBe('a.ts')
-  })
-
-  it('selectPrevFile is a no-op when nothing is selected', () => {
-    usePRPreviewStore.setState({ files: [F('a.ts')], selectedFilePath: null })
-    usePRPreviewStore.getState().selectPrevFile()
-    expect(usePRPreviewStore.getState().selectedFilePath).toBeNull()
-  })
-
   it('selectCommit error path toasts and nulls commitDiff but keeps the hash', async () => {
     useToastStore.setState({ toasts: [] })
     commitFullDiff.mockRejectedValue(new Error('unknown sha'))
@@ -398,13 +370,6 @@ describe('prPreviewStore.refresh', () => {
     expect(usePRPreviewStore.getState().refreshing).toBe(false)
   })
 
-  it('falls back to the first file when the selection disappeared', async () => {
-    usePRPreviewStore.setState({ baseBranch: 'main', selectedFilePath: 'gone.ts' })
-    mockHappyGit({ committed: [F('a.ts')] })
-    await usePRPreviewStore.getState().refresh('/repo')
-    expect(usePRPreviewStore.getState().selectedFilePath).toBe('a.ts')
-  })
-
   it('sets refreshing while the fetch is in flight', async () => {
     usePRPreviewStore.setState({ baseBranch: 'main' })
     let resolveFiles: (v: any) => void = () => {}
@@ -453,5 +418,49 @@ describe('prPreviewStore.refresh', () => {
     await usePRPreviewStore.getState().refresh('/repo')
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'offline' })
     expect(usePRPreviewStore.getState().refreshing).toBe(false)
+  })
+})
+
+describe('prPreviewStore: what is listed', () => {
+  const DIFF = 'diff --git a/x.ts b/x.ts\nnew file mode 100644\n@@ -0,0 +1 @@\n+x\ndiff --git a/y.ts b/y.ts\n@@ -1 +1 @@\n-1\n+2'
+
+  it('puts the oldest commit first', async () => {
+    mockHappyGit({ committed: [F('a.ts')] })
+    compareCommits.mockResolvedValue([C('newest'), C('oldest')])
+    await usePRPreviewStore.getState().activate('/repo', 'main')
+    expect(usePRPreviewStore.getState().commits.map((c) => c.hash)).toEqual(['oldest', 'newest'])
+  })
+
+  it("lists a commit's own files with their own counts and opens the first", async () => {
+    usePRPreviewStore.setState({ files: [F('a.ts'), F('x.ts'), F('y.ts')], selectedFilePath: 'a.ts' })
+    commitFullDiff.mockResolvedValue(DIFF)
+    await usePRPreviewStore.getState().selectCommit('/repo', 'h1')
+    const s = usePRPreviewStore.getState()
+    expect(listedFiles(s)).toEqual([
+      { path: 'x.ts', status: 'added', additions: 1, deletions: 0 },
+      { path: 'y.ts', status: 'modified', additions: 1, deletions: 1 },
+    ])
+    expect(s.selectedFilePath).toBe('x.ts')
+  })
+
+  it('ignores a slow commit once another is picked', async () => {
+    let resolve: (v: string) => void = () => {}
+    commitFullDiff.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
+    const slow = usePRPreviewStore.getState().selectCommit('/repo', 'h1')
+    await usePRPreviewStore.getState().selectCommit('/repo', null)
+    resolve(DIFF)
+    await slow
+    expect(usePRPreviewStore.getState()).toMatchObject({ selectedCommitHash: null, commitDiff: null, commitFiles: [] })
+  })
+
+  it('adds up the counts of a file that is both committed and edited', async () => {
+    mockHappyGit({
+      committed: [{ path: 'a.ts', status: 'added', additions: 10, deletions: 0 } as any],
+      working: [{ path: 'a.ts', status: 'modified', additions: 2, deletions: 1 } as any],
+    })
+    await usePRPreviewStore.getState().activate('/repo', 'main')
+    expect(usePRPreviewStore.getState().files).toEqual([
+      { path: 'a.ts', status: 'added', additions: 12, deletions: 1 },
+    ])
   })
 })

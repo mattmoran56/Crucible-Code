@@ -46,7 +46,7 @@ beforeEach(() => {
   schedulerApi.onQueuedMessagesUpdate.mockReturnValue(() => {})
   schedulerApi.onFireQueuedMessage.mockReturnValue(() => {})
   ;(window as any).api = { scheduler: schedulerApi }
-  useSchedulerStore.setState({ queuedSessions: [], queuedMessages: [], loaded: false })
+  useSchedulerStore.setState({ queuedSessions: [], queuedMessages: [] })
 })
 
 describe('schedulerStore', () => {
@@ -60,7 +60,6 @@ describe('schedulerStore', () => {
 
     expect(useSchedulerStore.getState().queuedSessions).toEqual([s])
     expect(useSchedulerStore.getState().queuedMessages).toEqual([m])
-    expect(useSchedulerStore.getState().loaded).toBe(true)
   })
 
   it('addQueuedSession round-trips through the IPC and updates local state', async () => {
@@ -77,21 +76,13 @@ describe('schedulerStore', () => {
     await useSchedulerStore.getState().cancelQueuedSession('qs1')
     expect(useSchedulerStore.getState().queuedSessions).toEqual([])
   })
-
-  it('getQueuedMessageForSession looks up by sessionId', () => {
-    const m = message({ sessionId: 'target' })
-    useSchedulerStore.setState({ queuedMessages: [m] })
-    expect(useSchedulerStore.getState().getQueuedMessageForSession('target')).toBe(m)
-    expect(useSchedulerStore.getState().getQueuedMessageForSession('other')).toBeUndefined()
-  })
 })
 
 describe('schedulerStore load edge cases', () => {
-  it('load propagates IPC failures and never flips loaded', async () => {
+  it('load propagates IPC failures', async () => {
     schedulerApi.listQueuedSessions.mockRejectedValue(new Error('ipc dead'))
     schedulerApi.listQueuedMessages.mockResolvedValue([])
     await expect(useSchedulerStore.getState().load()).rejects.toThrow('ipc dead')
-    expect(useSchedulerStore.getState().loaded).toBe(false)
   })
 
   it('load with empty queues still marks the store loaded', async () => {
@@ -100,7 +91,6 @@ describe('schedulerStore load edge cases', () => {
     await useSchedulerStore.getState().load()
     expect(useSchedulerStore.getState().queuedSessions).toEqual([])
     expect(useSchedulerStore.getState().queuedMessages).toEqual([])
-    expect(useSchedulerStore.getState().loaded).toBe(true)
   })
 
   it('load hydrates sessions and messages independently of each other', async () => {
@@ -190,16 +180,5 @@ describe('schedulerStore message mutations', () => {
     await useSchedulerStore.getState().cancelQueuedMessage('qm1')
     expect(schedulerApi.cancelQueuedMessage).toHaveBeenCalledWith('qm1')
     expect(useSchedulerStore.getState().queuedMessages).toEqual(remaining)
-  })
-
-  it('getQueuedMessageForSession returns the first match when several are queued', () => {
-    const first = message({ id: 'qm1', sessionId: 'dup' })
-    const second = message({ id: 'qm2', sessionId: 'dup' })
-    useSchedulerStore.setState({ queuedMessages: [first, second] })
-    expect(useSchedulerStore.getState().getQueuedMessageForSession('dup')).toBe(first)
-  })
-
-  it('getQueuedMessageForSession returns undefined on an empty queue', () => {
-    expect(useSchedulerStore.getState().getQueuedMessageForSession('s1')).toBeUndefined()
   })
 })

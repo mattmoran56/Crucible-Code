@@ -1,265 +1,225 @@
 import React, { useMemo, useState } from 'react'
-import { marked } from 'marked'
 import type { PRComment, PRReviewThread } from '../../../shared/types'
+import { cn } from '../../lib/cn'
+import { Banner, Button, Card, TextArea } from '../ui'
+import { CheckIcon, SuccessIcon } from '../ui/icons'
+import { CommentHeader } from './CommentHeader'
+import { PRMarkdown } from './PRMarkdown'
 import { SuggestionBlock } from './SuggestionBlock'
 
-marked.setOptions({ breaks: true })
+type ApplySuggestion = (startLine: number, endLine: number, newText: string, author: string) => void | Promise<void>
 
-function formatTime(dateStr: string): string {
-  const d = new Date(dateStr)
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
-    ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-}
+type Segment = { kind: 'markdown' | 'suggestion'; text: string }
 
-const SUGGESTION_REGEX = /```suggestion\n([\s\S]*?)\n?```/g
-
-interface SuggestionContext {
-  /** First line of the comment range */
-  startLine: number
-  /** Last line of the comment range */
-  endLine: number
-  /** Username — used in the apply commit message */
-  author: string
-}
-
-interface SegmentedBody {
-  segments: Array<{ kind: 'markdown'; html: string } | { kind: 'suggestion'; text: string }>
-}
-
-function segmentBody(body: string): SegmentedBody {
-  const segments: SegmentedBody['segments'] = []
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  const re = new RegExp(SUGGESTION_REGEX.source, 'g')
-  while ((match = re.exec(body)) !== null) {
-    const before = body.slice(lastIndex, match.index)
-    if (before.trim()) {
-      segments.push({ kind: 'markdown', html: marked.parse(before) as string })
-    }
-    segments.push({ kind: 'suggestion', text: match[1] ?? '' })
-    lastIndex = match.index + match[0].length
+/** Splits a comment around its ```suggestion blocks. */
+function segmentBody(body: string): Segment[] {
+  const segments: Segment[] = []
+  let at = 0
+  for (const match of body.matchAll(/```suggestion\r?\n([\s\S]*?)\r?\n?```/g)) {
+    segments.push({ kind: 'markdown', text: body.slice(at, match.index) }, { kind: 'suggestion', text: match[1] })
+    at = match.index + match[0].length
   }
-  const tail = body.slice(lastIndex)
-  if (tail.trim()) {
-    segments.push({ kind: 'markdown', html: marked.parse(tail) as string })
-  }
-  if (segments.length === 0) {
-    segments.push({ kind: 'markdown', html: marked.parse(body) as string })
-  }
-  return { segments }
+  segments.push({ kind: 'markdown', text: body.slice(at) })
+  return segments.filter((s) => s.kind === 'suggestion' || s.text.trim())
 }
 
-function CommentBubble({
+function Comment({
   comment,
-  suggestionCtx,
+  lines,
   onApplySuggestion,
 }: {
   comment: PRComment
-  suggestionCtx?: SuggestionContext
-  onApplySuggestion?: (startLine: number, endLine: number, newText: string, author: string) => void | Promise<void>
+  /** The lines the thread is about, which its suggestions replace. */
+  lines: { start: number; end: number }
+  onApplySuggestion?: ApplySuggestion
 }) {
-  const segmented = useMemo(() => segmentBody(comment.body), [comment.body])
-
+  const segments = useMemo(() => segmentBody(comment.body), [comment.body])
   return (
-    <div className="border-b border-border last:border-b-0" style={{ padding: '8px 12px' }}>
-      <div className="flex items-center gap-2 text-xs text-text-muted mb-1">
-        <span className="font-semibold text-text">{comment.author}</span>
-        <span>&middot;</span>
-        <span>{formatTime(comment.createdAt)}</span>
-      </div>
-      <div className="markdown-body">
-        {segmented.segments.map((seg, i) =>
-          seg.kind === 'markdown' ? (
-            <div key={i} dangerouslySetInnerHTML={{ __html: seg.html }} />
-          ) : (
-            <SuggestionBlock
-              key={i}
-              text={seg.text}
-              author={comment.author}
-              startLine={suggestionCtx?.startLine ?? comment.startLine ?? comment.line ?? 0}
-              endLine={suggestionCtx?.endLine ?? comment.line ?? 0}
-              onApply={onApplySuggestion}
-            />
-          )
-        )}
-      </div>
+    <div className="flex flex-col gap-1 px-3 py-2">
+      <CommentHeader author={comment.author} createdAt={comment.createdAt} />
+      {segments.map((segment, i) =>
+        segment.kind === 'markdown' ? (
+          <PRMarkdown key={i} body={segment.text} />
+        ) : (
+          <SuggestionBlock
+            key={i}
+            text={segment.text}
+            author={comment.author}
+            startLine={lines.start}
+            endLine={lines.end}
+            onApply={onApplySuggestion}
+          />
+        )
+      )}
     </div>
   )
 }
 
+// In a diff this sits between lines of code, so it sets its own margin and font.
+const FRAME = 'mx-3 my-2 max-w-3xl overflow-hidden whitespace-normal font-sans'
+
+const countComments = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`
+
+export function lineLabel({ line, startLine }: Pick<PRReviewThread, 'line' | 'startLine'>): string {
+  if (line == null) return 'File comment'
+  return startLine != null && startLine !== line ? `Lines ${startLine}–${line}` : `Line ${line}`
+}
+
+/** A review thread, in the diff or the conversation. Resolved ones start folded to a line. */
 export function InlineThread({
   thread,
+  title,
+  className,
   onReply,
   onResolve,
   onUnresolve,
   onApplySuggestion,
 }: {
   thread: PRReviewThread
+  /** Where it is, when the surroundings don't say. */
+  title?: React.ReactNode
+  className?: string
+  /** Reject to keep the reply box open with its text. */
   onReply?: (rootCommentId: number, body: string) => void | Promise<void>
   onResolve?: (threadId: string) => void | Promise<void>
   onUnresolve?: (threadId: string) => void | Promise<void>
-  onApplySuggestion?: (startLine: number, endLine: number, newText: string, author: string) => void | Promise<void>
+  onApplySuggestion?: ApplySuggestion
 }) {
   const [expanded, setExpanded] = useState(!thread.isResolved)
-  const [replyText, setReplyText] = useState('')
-  const [showReply, setShowReply] = useState(false)
+  const [replying, setReplying] = useState(false)
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
   const root = thread.comments[0]
-  const ctx: SuggestionContext = {
-    startLine: thread.startLine ?? thread.line ?? 0,
-    endLine: thread.line ?? 0,
-    author: root?.author ?? 'reviewer',
-  }
+  const end = thread.line ?? root?.line ?? 0
+  const lines = { start: thread.startLine ?? root?.startLine ?? end, end }
 
-  const handleReply = async () => {
-    if (!root || !onReply || !replyText.trim()) return
+  const reply = async () => {
+    const body = text.trim()
+    if (!root || !onReply || !body) return
     setBusy(true)
+    setError(undefined)
     try {
-      await onReply(root.id, replyText.trim())
-      setReplyText('')
-      setShowReply(false)
+      await onReply(root.id, body)
+      setText('')
+      setReplying(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
   }
 
-  const handleResolveToggle = async () => {
-    if (!thread.id) return
+  const toggleResolved = async () => {
     setBusy(true)
     try {
-      if (thread.isResolved) {
-        await onUnresolve?.(thread.id)
-      } else {
-        await onResolve?.(thread.id)
-      }
+      await (thread.isResolved ? onUnresolve : onResolve)?.(thread.id)
     } finally {
       setBusy(false)
     }
   }
 
-  // Resolved + collapsed: show single-line summary.
-  if (thread.isResolved && !expanded) {
-    return (
-      <div
-        className="flex items-center gap-2 bg-bg-secondary border-y border-border text-xs text-text-muted"
-        style={{ padding: '4px 12px', marginLeft: '20px' }}
-      >
-        <span>Resolved · {thread.comments.length} {thread.comments.length === 1 ? 'comment' : 'comments'}</span>
-        <button
-          className="ml-auto text-accent hover:underline focus:outline-none"
-          onClick={() => setExpanded(true)}
-        >
-          Expand
-        </button>
-      </div>
-    )
-  }
+  const open = expanded || !thread.isResolved
 
   return (
-    <div
-      className="bg-bg-secondary border-y border-border"
-      style={{ marginLeft: '20px' }}
-    >
-      <div className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs text-text-muted" style={{ padding: '4px 12px' }}>
-        <span>{thread.isResolved ? 'Resolved thread' : `${thread.comments.length} ${thread.comments.length === 1 ? 'comment' : 'comments'}`}</span>
-        {thread.isResolved && (
-          <button
-            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
-            style={{ padding: '0 4px' }}
-            onClick={() => setExpanded(false)}
-          >
-            Hide
-          </button>
-        )}
-      </div>
-      {thread.comments.map((c) => (
-        <CommentBubble
-          key={c.id}
-          comment={c}
-          suggestionCtx={ctx}
-          onApplySuggestion={onApplySuggestion}
-        />
-      ))}
-      <div className="flex items-center gap-2 bg-bg-tertiary border-t border-border text-xs" style={{ padding: '4px 12px' }}>
-        {onReply && root && (
-          <button
-            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
-            style={{ padding: '2px 6px' }}
-            onClick={() => setShowReply((v) => !v)}
-            disabled={busy}
-          >
-            {showReply ? 'Cancel' : 'Reply'}
-          </button>
-        )}
-        {(onResolve || onUnresolve) && thread.id && (
-          <button
-            className={`ml-auto rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              thread.isResolved
-                ? 'text-text-muted hover:text-text'
-                : 'text-success hover:text-success/80'
-            }`}
-            style={{ padding: '2px 6px' }}
-            onClick={handleResolveToggle}
-            disabled={busy}
-          >
-            {thread.isResolved ? 'Unresolve' : 'Resolve'}
-          </button>
-        )}
-      </div>
-      {showReply && (
-        <div className="bg-bg-secondary border-t border-border" style={{ padding: '8px 12px' }}>
-          <textarea
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            placeholder="Reply to this thread…"
-            rows={2}
-            autoFocus
-            className="w-full bg-bg text-text text-sm font-mono border border-border rounded-sm resize-none focus:outline-none focus:border-accent"
-            style={{ padding: '6px 10px' }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault()
-                handleReply()
-              }
-              if (e.key === 'Escape') setShowReply(false)
-            }}
-          />
-          <div className="flex justify-end gap-2 mt-1.5">
-            <button
-              className="text-text-muted text-xs rounded-sm hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              style={{ padding: '3px 8px' }}
-              onClick={() => setShowReply(false)}
-              disabled={busy}
-            >
-              Cancel
-            </button>
-            <button
-              className="bg-accent text-bg text-xs rounded-sm hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-              style={{ padding: '3px 8px' }}
-              onClick={handleReply}
-              disabled={busy || !replyText.trim()}
-            >
-              {busy ? 'Replying…' : 'Reply'}
-            </button>
-          </div>
+    <Card className={cn(FRAME, className)}>
+      {title || thread.isResolved ? (
+        <div className={cn('flex h-7 items-center gap-2 pl-3 pr-1 text-xs text-text-muted', open && 'border-b border-border')}>
+          {title}
+          {thread.isResolved ? (
+            <>
+              <span className="flex items-center gap-1">
+                <SuccessIcon size={12} className="text-success" />
+                Resolved
+              </span>
+              {open ? null : <span>{countComments(thread.comments.length)}</span>}
+              <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setExpanded(!open)}>
+                {open ? 'Hide' : 'Expand'}
+              </Button>
+            </>
+          ) : null}
         </div>
-      )}
-    </div>
+      ) : null}
+
+      {open ? (
+        <>
+          <div className="divide-y divide-border">
+            {thread.comments.map((c) => (
+              <Comment key={c.id} comment={c} lines={lines} onApplySuggestion={onApplySuggestion} />
+            ))}
+          </div>
+          {replying ? (
+            <div className="flex flex-col gap-2 border-t border-border px-3 py-2">
+              <TextArea
+                aria-label="Reply"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Reply to this thread"
+                rows={3}
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault()
+                    void reply()
+                  } else if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    setReplying(false)
+                  }
+                }}
+              />
+              {error ? (
+                <Banner tone="danger" role="alert">
+                  {error}
+                </Banner>
+              ) : null}
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setReplying(false)}>
+                  Cancel
+                </Button>
+                <Button size="sm" loading={busy} disabled={!text.trim()} onClick={() => void reply()}>
+                  Reply
+                </Button>
+              </div>
+            </div>
+          ) : (onReply && root) || onResolve || onUnresolve ? (
+            <div className="flex items-center gap-1 border-t border-border px-1.5 py-1">
+              {onReply && root ? (
+                <Button variant="ghost" size="sm" onClick={() => setReplying(true)}>
+                  Reply
+                </Button>
+              ) : null}
+              {thread.id && (thread.isResolved ? onUnresolve : onResolve) ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={thread.isResolved ? undefined : CheckIcon}
+                  loading={busy}
+                  onClick={() => void toggleResolved()}
+                >
+                  {thread.isResolved ? 'Unresolve' : 'Resolve'}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </Card>
   )
 }
 
-/** A standalone comment that isn't part of a structured review thread (e.g. older REST comments). */
+/** A comment that belongs to no thread, such as one posted before threads loaded. */
 export function OrphanComment({
   comment,
   onApplySuggestion,
 }: {
   comment: PRComment
-  onApplySuggestion?: (startLine: number, endLine: number, newText: string, author: string) => void | Promise<void>
+  onApplySuggestion?: ApplySuggestion
 }) {
+  const end = comment.line ?? 0
   return (
-    <div className="bg-bg-secondary border-y border-border" style={{ marginLeft: '20px' }}>
-      <CommentBubble comment={comment} onApplySuggestion={onApplySuggestion} />
-    </div>
+    <Card className={FRAME}>
+      <Comment comment={comment} lines={{ start: comment.startLine ?? end, end }} onApplySuggestion={onApplySuggestion} />
+    </Card>
   )
 }

@@ -31,7 +31,7 @@ export function getTabLabel(tab: WorkspaceTab): string {
   if (tab === 'git') return 'Worktree'
   if (tab === 'pr') return 'PR'
   if (tab === 'review') return 'Review'
-  if (tab === 'review-loop') return 'Review Loop'
+  if (tab === 'review-loop') return 'Review loop'
   if (tab === 'code') return 'Code'
   if (tab.startsWith('agent:')) return `Agent ${tab.split(':')[1]}`
   if (tab.startsWith('terminal:')) return `Terminal ${tab.split(':')[1]}`
@@ -46,9 +46,24 @@ export interface WorkspaceColumn {
   flex: number
 }
 
-let columnIdCounter = 0
+/** Unique across restarts: saved layouts keep their column ids. */
 function nextColumnId(): string {
-  return `col-${++columnIdCounter}`
+  return `col-${crypto.randomUUID()}`
+}
+
+/** The tab to show once `tabs` has changed: the same one if it is still there. */
+function keepActive(tabs: WorkspaceTab[], active: WorkspaceTab | undefined): WorkspaceTab | undefined {
+  return active && tabs.includes(active) ? active : tabs[0]
+}
+
+/** Columns without `tab`, dropping any left empty. */
+function withoutTab(columns: WorkspaceColumn[], tab: WorkspaceTab): WorkspaceColumn[] {
+  return columns
+    .map((c) => {
+      const tabs = c.tabs.filter((t) => t !== tab)
+      return { ...c, tabs, activeTab: keepActive(tabs, c.activeTab) }
+    })
+    .filter((c) => c.tabs.length > 0)
 }
 
 interface PersistedLayoutState {
@@ -109,9 +124,6 @@ interface WorkspaceLayoutState {
 
   /** Remove a dynamic tab from all columns (and clean up empty columns) */
   removeDynamicTab: (tab: WorkspaceTab) => void
-
-  /** Get all dynamic tabs currently in the layout */
-  getDynamicTabs: () => WorkspaceTab[]
 }
 
 export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
@@ -148,9 +160,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
             return {
               ...c,
               tabs: filteredTabs,
-              activeTab: filteredTabs.includes(c.activeTab!)
-                ? c.activeTab
-                : filteredTabs[0],
+              activeTab: keepActive(filteredTabs, c.activeTab),
             }
           })
           .filter((c) => c.tabs.length > 0)
@@ -209,7 +219,12 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
         .filter((c) => c.id !== columnId)
         .map((c) =>
           c.id === targetCol.id
-            ? { ...c, tabs: [...c.tabs, ...closingCol.tabs] }
+            ? {
+                ...c,
+                tabs: [...c.tabs, ...closingCol.tabs],
+                // An empty column has nothing to show until it takes these.
+                activeTab: c.activeTab ?? closingCol.activeTab,
+              }
             : c
         ),
     })
@@ -241,9 +256,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
         return {
           ...c,
           tabs: newFromTabs,
-          activeTab: newFromTabs.includes(c.activeTab)
-            ? c.activeTab
-            : newFromTabs[0],
+          activeTab: keepActive(newFromTabs, c.activeTab),
         }
       }
       if (c.id === toColumnId) {
@@ -291,16 +304,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
   },
 
   removeAvailableTab: (tab) => {
-    let newColumns = get().columns.map((c) => {
-      const tabs = c.tabs.filter((t) => t !== tab)
-      return {
-        ...c,
-        tabs,
-        activeTab: tabs.includes(c.activeTab) ? c.activeTab : tabs[0],
-      }
-    })
-    newColumns = newColumns.filter((c) => c.tabs.length > 0)
-    set({ columns: newColumns })
+    set({ columns: withoutTab(get().columns, tab) })
   },
 
   canSplit: () => {
@@ -327,20 +331,7 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
   },
 
   removeDynamicTab: (tab) => {
-    let newColumns = get().columns.map((c) => {
-      const tabs = c.tabs.filter((t) => t !== tab)
-      return {
-        ...c,
-        tabs,
-        activeTab: tabs.includes(c.activeTab) ? c.activeTab : tabs[0],
-      }
-    })
-    newColumns = newColumns.filter((c) => c.tabs.length > 0)
-    set({ columns: newColumns })
-  },
-
-  getDynamicTabs: () => {
-    return get().columns.flatMap((c) => c.tabs.filter(isDynamicTab))
+    set({ columns: withoutTab(get().columns, tab) })
   },
 }),
     {

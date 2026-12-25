@@ -1,13 +1,16 @@
-// Sub-agents live in a tray under the conversation, one pill each, and open in
-// a sheet that slides in from the right — never spliced into the thread that
-// started them. Nested sub-agents are reached through the sheet's own tray,
-// with a breadcrumb back up. The sheet ends in a message box: what is typed
-// there goes to the main agent, which passes it on with SendMessage.
+// Sub-agents live in a tray under the conversation and open in a sheet that
+// slides in from the right, never spliced into the thread that started them.
+// Nested sub-agents are reached through the sheet's own tray, with a
+// breadcrumb back up. The sheet ends in a message box: what is typed there
+// goes to the main agent, which passes it on with SendMessage.
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
-import { ChevronLeft, Close, SendArrow, Spinner } from './icons'
-import { Rows, StatusDot, THREAD_STATUS, type RowsContext } from './parts'
+import { Button, EmptyState, IconButton, PanelHeader, Pressable, SectionLabel, Spinner, StatusDot } from '../ui'
+import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from '../ui/icons'
+import { MessageBox } from './MessageBox'
+import { Rows, type RowsContext } from './parts'
+import { THREAD_STATUS, ThreadStatusLabel } from './status'
 import { SubagentDetails, modelText, subagentSummary, type SubagentLabels } from './SubagentDetails'
 import { effortName, type Thread } from './transcript'
 
@@ -25,7 +28,7 @@ export function useLatched<T>(value: T | null, ms = 200): T | null {
   return value ?? held
 }
 
-/** Registry of tray pills, so a SubagentRef in the thread can move focus to its pill. */
+/** Registry of tray buttons, so a sub-agent's line in the thread can move focus to its own. */
 export function useChips() {
   const chips = useRef(new Map<string, HTMLButtonElement>())
   const register = useCallback((id: string, element: HTMLButtonElement | null): void => {
@@ -57,39 +60,32 @@ function Chip({
   const status = THREAD_STATUS[thread.status]
   const name = thread.tool || 'subagent'
   const steps = `${thread.steps} ${thread.steps === 1 ? 'step' : 'steps'}`
-  // Only what the call asked for or the CLI reported: no guesses on a pill.
+  // Only what the call asked for or the CLI reported: no guesses here.
   const model = modelText(thread, labels)
   const effort = thread.info.effort ? effortName(thread.info.effort) : null
   const tag = [model, effort].filter(Boolean).join(' · ')
   return (
-    <button
-      type="button"
+    <Pressable
       ref={(element) => register(thread.id, element)}
       onClick={onOpen}
       aria-pressed={open}
       title={subagentSummary(thread, labels)}
-      aria-label={`${name}${thread.brief ? ` — ${thread.brief}` : ''} (${status.word}, ${steps}${model ? `, model ${model}` : ''}${effort ? `, effort ${effort}` : ''})`}
+      aria-label={`${name}${thread.brief ? `: ${thread.brief}` : ''} (${status.word}, ${steps}${model ? `, model ${model}` : ''}${effort ? `, effort ${effort}` : ''})`}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-bg px-2.5 py-[3px] text-xs transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-        thread.status === 'failed' ? 'border-danger-border' : thread.status === 'running' ? 'border-accent-border' : 'border-border',
-        open ? 'bg-accent-subtle text-text' : 'text-text-muted hover:text-text',
+        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs text-text',
+        open ? 'border-accent-border bg-accent-subtle' : 'border-border hover:bg-hover'
       )}
     >
-      {thread.status === 'running' ? <Spinner className="size-2.5 text-accent" /> : <StatusDot status={thread.status} />}
-      <span aria-hidden="true" className="max-w-[26ch] truncate">
-        <span className="font-mono text-text">{name}</span>
-        {thread.brief ? ` · ${thread.brief}` : ''}
+      {thread.status === 'running' ? <Spinner size={10} className="text-accent" /> : <StatusDot tone={status.tone} />}
+      <span aria-hidden="true" className="max-w-56 truncate">
+        {thread.brief || name}
       </span>
       {tag ? (
-        <span aria-hidden="true" className="shrink-0 rounded-sm bg-bg-secondary px-1 font-mono text-xs text-text-muted">
+        <span aria-hidden="true" className="shrink-0 text-text-muted">
           {tag}
         </span>
       ) : null}
-      <span aria-hidden="true" className="tabular-nums opacity-70">
-        {thread.steps}
-      </span>
-    </button>
+    </Pressable>
   )
 }
 
@@ -100,25 +96,26 @@ export function SubagentTray({
   onOpen,
   register,
   labels,
+  className,
 }: {
   ids: string[]
   threads: Map<string, Thread>
   openId: string | null
   onOpen: (id: string) => void
   register: (id: string, element: HTMLButtonElement | null) => void
-  /** Model names and the session's effort, for the pills. */
+  /** Model names and the session's effort. */
   labels?: SubagentLabels
+  className?: string
 }) {
   if (!ids.length) return null
   return (
     <div
       role="group"
       aria-label="Subagents"
-      className="flex shrink-0 items-center gap-2 overflow-x-auto border-t border-dashed border-border bg-bg-secondary/50 px-3 py-1.5"
+      className={cn('flex shrink-0 items-center gap-1.5 overflow-x-auto py-1.5 [scrollbar-width:none]', className)}
     >
-      <span className="shrink-0 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">Subagents</span>
-      {/* Newest first: `ids` is in start order, so the agents still working sit at
-          the front of the tray rather than off the end of a long scroll. */}
+      <SectionLabel className="shrink-0 pr-1">Sub-agents</SectionLabel>
+      {/* `ids` is in start order. Newest first keeps the ones still working in view. */}
       {[...ids].reverse().map((id) => {
         const thread = threads.get(id)
         return thread ? (
@@ -178,70 +175,47 @@ export function SubagentSheet({
         onClose()
       }}
       className={cn(
-        'absolute inset-y-0 right-0 z-20 flex w-full max-w-[560px] flex-col border-l border-border bg-bg shadow-dialog outline-none',
-        'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+        'absolute inset-y-0 right-0 z-sticky flex w-full max-w-xl flex-col border-l border-border bg-bg shadow-dialog outline-none',
+        'transition-[transform,opacity] duration-200 ease-out',
         open ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-full opacity-0',
       )}
       inert={!open}
     >
       {thread && shown ? (
         <>
-          <header className="shrink-0 border-b border-border bg-bg-secondary px-3 py-2">
-            <div className="flex items-center gap-2">
-              {shown.length > 1 ? (
-                <button
-                  type="button"
-                  aria-label="Back to the sub-agent that started this one"
-                  onClick={() => onPath(shown.slice(0, -1))}
-                  className="grid size-6 place-items-center rounded-sm text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <ChevronLeft />
-                </button>
-              ) : null}
-              <span className="min-w-0 truncate font-mono text-sm font-medium text-text">{thread.tool || 'subagent'}</span>
-              <span className={cn('flex shrink-0 items-center gap-1 text-xs', THREAD_STATUS[thread.status].text)}>
-                <StatusDot status={thread.status} />
-                {THREAD_STATUS[thread.status].word}
-              </span>
-              <span className="shrink-0 text-xs text-text-muted">
-                {thread.steps} {thread.steps === 1 ? 'step' : 'steps'}
-              </span>
-              <button
-                type="button"
-                aria-label="Close this sub-agent"
-                onClick={onClose}
-                className="ml-auto grid size-6 shrink-0 place-items-center rounded-sm text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <Close />
-              </button>
-            </div>
-            <nav aria-label="Breadcrumb" className="mt-1 flex flex-wrap items-center gap-1 text-xs text-text-muted">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-sm px-1 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                Conversation
-              </button>
-              {shown.map((id, index) => (
-                <span key={id} className="flex min-w-0 items-center gap-1">
-                  <span aria-hidden="true">/</span>
-                  {index < shown.length - 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => onPath(shown.slice(0, index + 1))}
-                      className="rounded-sm px-1 font-mono hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      {threads.get(id)?.tool || 'subagent'}
-                    </button>
-                  ) : (
-                    <span aria-current="page" className="min-w-0 truncate px-1 text-text">
-                      {thread.brief || thread.tool}
-                    </span>
-                  )}
+          <PanelHeader
+            className="bg-bg-secondary"
+            leading={
+              shown.length > 1 ? (
+                <IconButton label="Back to the sub-agent that started this one" onClick={() => onPath(shown.slice(0, -1))}>
+                  <ArrowLeftIcon />
+                </IconButton>
+              ) : null
+            }
+            title={thread.brief || thread.tool || 'Sub-agent'}
+            meta={<ThreadStatusLabel status={thread.status} />}
+            actions={
+              <IconButton label="Close this sub-agent" onClick={onClose}>
+                <CloseIcon />
+              </IconButton>
+            }
+          />
+          <div className="shrink-0 border-b border-border px-3 py-2">
+            {shown.length > 1 ? (
+              <nav aria-label="Breadcrumb" className="mb-1 -ml-2 flex min-w-0 items-center text-xs text-text-muted">
+                {shown.slice(0, -1).map((id, index) => (
+                  <React.Fragment key={id}>
+                    <Button variant="ghost" size="sm" className="min-w-0 shrink font-normal" onClick={() => onPath(shown.slice(0, index + 1))}>
+                      <span className="truncate">{threads.get(id)?.brief || threads.get(id)?.tool || 'Sub-agent'}</span>
+                    </Button>
+                    <ChevronRightIcon size={12} />
+                  </React.Fragment>
+                ))}
+                <span aria-current="page" className="min-w-0 truncate px-2 text-text">
+                  {thread.brief || thread.tool}
                 </span>
-              ))}
-            </nav>
+              </nav>
+            ) : null}
             <SubagentDetails
               key={thread.id}
               thread={thread}
@@ -249,7 +223,7 @@ export function SubagentSheet({
               labels={labels}
               onOpenDescendant={(below) => onPath([...shown, ...below])}
             />
-          </header>
+          </div>
 
           <div role="log" aria-label={`${thread.tool || 'subagent'} transcript`} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {thread.rows.length ? (
@@ -258,10 +232,10 @@ export function SubagentSheet({
                 ctx={{ ...ctx, threads, onFocusChip: focus, running: thread.status === 'running' }}
               />
             ) : (
-              <p className="flex items-center gap-2 text-sm text-text-muted">
-                {thread.status === 'running' ? <Spinner /> : null}
-                This sub-agent has not said anything yet.
-              </p>
+              <EmptyState
+                title={thread.status === 'running' ? 'Getting started' : 'Nothing to show'}
+                description={thread.status === 'running' ? 'What it says and does shows up here.' : 'This sub-agent ended without saying anything.'}
+              />
             )}
           </div>
           <SubagentTray
@@ -271,6 +245,7 @@ export function SubagentSheet({
             onOpen={(id) => onPath([...shown, id])}
             register={register}
             labels={labels}
+            className="border-t border-border px-3"
           />
           {onMessage ? (
             <SubagentMessageBox
@@ -308,44 +283,24 @@ function SubagentMessageBox({
     setDraft('')
   }
   return (
-    <div className="shrink-0 border-t border-border p-2">
-      <div className="flex items-end gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 focus-within:border-accent-border">
-        <textarea
-          rows={1}
-          value={draft}
-          disabled={disabled}
-          aria-label={`Message ${name}`}
-          placeholder={
-            disabled
-              ? 'The session is not running'
-              : waiting
-                ? 'Waiting for this sub-agent to start…'
-                : thread.status === 'running'
-                  ? `Message ${name}…`
-                  : `Message ${name} — it picks up where it left off…`
-          }
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            }
-          }}
-          className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-sm leading-relaxed text-text outline-none placeholder:text-text-muted disabled:opacity-60"
-        />
-        <button
-          type="button"
-          onClick={send}
-          disabled={blocked || !draft.trim()}
-          aria-label={`Send to ${name}`}
-          className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-bg transition-colors hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <SendArrow size={11} />
-        </button>
-      </div>
-      <p className="mt-1 px-1 text-xs text-text-muted">
-        Claude passes this on to the sub-agent · Enter to send · Shift+Enter for a new line
-      </p>
-    </div>
+    <MessageBox
+      label={`Message ${name}`}
+      sendLabel={`Send to ${name}`}
+      title="Claude passes this on to the sub-agent"
+      value={draft}
+      onChange={setDraft}
+      onSend={send}
+      disabled={disabled}
+      blocked={blocked}
+      placeholder={
+        disabled
+          ? 'The session is not running'
+          : waiting
+            ? 'Waiting for this sub-agent to start…'
+            : thread.status === 'running'
+              ? 'Message this sub-agent…'
+              : 'Message this sub-agent to pick up where it left off…'
+      }
+    />
   )
 }

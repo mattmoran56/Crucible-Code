@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import type { ThemedToken } from 'shiki'
 import { highlightCodeTokens } from '../../hooks/useDiffHighlighting'
 import { cn } from '../../lib/cn'
+import { IconButton } from '../ui'
+import { CheckIcon, CopyIcon } from '../ui/icons'
 
 /**
  * A fenced code block. Renders plain mono immediately and swaps in shiki
@@ -23,14 +25,27 @@ export function CodeBlock({ code, lang, className }: { code: string; lang: strin
     }
   }, [code, lang])
 
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    void navigator.clipboard.writeText(code).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
+  }
+
   return (
     <div className={cn('group relative min-w-0 overflow-hidden rounded-md border border-border bg-bg-tertiary', className)}>
-      {lang ? (
-        <span className="pointer-events-none absolute right-2 top-1 select-none font-mono text-xs text-text-muted">
-          {lang}
-        </span>
-      ) : null}
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-sm leading-relaxed text-text">
+      <span className="absolute right-1 top-1 flex items-center gap-1 rounded-md bg-bg-tertiary pl-2 text-xs text-text-muted">
+        {lang}
+        <IconButton
+          label={copied ? 'Copied' : 'Copy'}
+          className="opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+          onClick={copy}
+        >
+          {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+        </IconButton>
+      </span>
+      <pre className="overflow-x-auto px-3 py-2 font-mono text-sm text-text">
         <code {...(lang ? { 'data-lang': lang } : {})}>
           {tokens
             ? tokens.map((line, i) => (

@@ -12,19 +12,26 @@ interface TabsProps {
 /** A row of Tab. Arrow keys move between them; it scrolls when it runs out of room. */
 export function Tabs({ label, className, children }: TabsProps) {
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!step || (e.target as HTMLElement).getAttribute('role') !== 'tab') return
     const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]:not(:disabled)'))
-    const next = tabs[(tabs.indexOf(e.target as HTMLElement) + step + tabs.length) % tabs.length]
+    const at = tabs.indexOf(e.target as HTMLElement)
+    if (at === -1) return
+    const last = tabs.length - 1
+    const next = {
+      ArrowRight: at === last ? 0 : at + 1,
+      ArrowLeft: at === 0 ? last : at - 1,
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (next === undefined) return
     e.preventDefault()
-    next?.focus()
+    tabs[next].focus()
   }
   return (
     <div
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn('flex h-9 min-w-0 items-stretch overflow-x-auto [scrollbar-width:none]', className)}
+      className={cn('flex h-9 pointer-coarse:h-12 min-w-0 items-stretch overflow-x-auto [scrollbar-width:none]', className)}
     >
       {children}
     </div>

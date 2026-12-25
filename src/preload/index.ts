@@ -519,6 +519,9 @@ const api = {
       ipcRenderer.invoke(IPC.FILE_STAT, filePath),
     move: (oldPath: string, newPath: string, rootPath: string): Promise<void> =>
       ipcRenderer.invoke(IPC.FILE_MOVE, oldPath, newPath, rootPath),
+    /** Move a file to the system trash. */
+    trash: (filePath: string, rootPath: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.FILE_TRASH, filePath, rootPath),
     watch: (dirPath: string): Promise<void> =>
       ipcRenderer.invoke(IPC.FILE_WATCH, dirPath),
     unwatch: (dirPath: string): Promise<void> =>

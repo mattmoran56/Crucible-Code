@@ -11,7 +11,9 @@
     "outDir": "./out",
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "types": ["vite/client"],
+    "paths": { "@mock/*": ["./mock/*"] }
   },
-  "include": ["src/renderer/**/*", "src/shared/**/*"]
+  "include": ["src/renderer/**/*", "src/shared/**/*", "mock/*.ts"]
 }

@@ -1,61 +1,33 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { useSchedulerStore } from '../../stores/schedulerStore'
 import { useSessionStore } from '../../stores/sessionStore'
-import { formatClockTime, formatRelativeUntil } from '../../lib/scheduleTime'
+import { useNow } from '../../hooks/useNow'
+import { clockTime, timeUntil } from '../../lib/time'
+import { IconButton } from '../ui'
+import { ClockIcon, CloseIcon } from '../ui/icons'
 
-const ClockIcon = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polyline points="12 6 12 12 16 14" />
-  </svg>
-)
-
-const CloseIcon = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-)
-
-/**
- * Floating chip rendered above the agent terminal of the active session
- * when a queued message is pending. Shows the absolute time + relative
- * countdown, and a × to cancel.
- */
+/** Floats over the active session's terminal while a message is waiting to be sent to it. */
 export function QueuedMessageChip() {
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
-  const queuedMessages = useSchedulerStore((s) => s.queuedMessages)
+  const queued = useSchedulerStore((s) => s.queuedMessages.find((m) => m.sessionId === activeSessionId))
   const cancelQueuedMessage = useSchedulerStore((s) => s.cancelQueuedMessage)
+  const now = useNow(30_000)
 
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 30_000)
-    return () => clearInterval(t)
-  }, [])
-
-  if (!activeSessionId) return null
-  const queued = queuedMessages.find((m) => m.sessionId === activeSessionId)
-  if (!queued) return null
+  if (!activeSessionId || !queued) return null
 
   return (
     <div
-      className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 text-xs text-text bg-bg-tertiary border border-border rounded-full shadow-popover"
-      style={{ padding: '4px 10px' }}
       role="status"
+      className="absolute left-1/2 top-2 z-sticky flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-bg-secondary py-0.5 pl-3 pr-1 text-xs text-text shadow-popover"
     >
-      <ClockIcon />
-      <span>
-        Queued <span className="font-mono">{queued.message}</span> for {formatClockTime(queued.scheduledFor)}
-        <span className="text-text-muted"> · {formatRelativeUntil(queued.scheduledFor)}</span>
+      <ClockIcon size={12} className="text-text-muted" />
+      <span className="truncate">
+        Queued <span className="font-mono">{queued.message}</span> for {clockTime(queued.scheduledFor)}
+        <span className="text-text-muted"> · {timeUntil(queued.scheduledFor, now)}</span>
       </span>
-      <button
-        type="button"
-        onClick={() => cancelQueuedMessage(queued.id)}
-        aria-label="Cancel queued message"
-        className="text-text-muted hover:text-danger ml-1"
-      >
-        <CloseIcon />
-      </button>
+      <IconButton label="Cancel queued message" onClick={() => cancelQueuedMessage(queued.id)}>
+        <CloseIcon size={12} />
+      </IconButton>
     </div>
   )
 }

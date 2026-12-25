@@ -1,106 +1,74 @@
 import React from 'react'
-import type { ButtonPlacement } from '../../../shared/types'
+import type { ButtonPlacement, CustomButton, CustomButtonGroup } from '../../../shared/types'
 import { useButtonStore } from '../../stores/buttonStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { useReviewLoopStore } from '../../stores/reviewLoopStore'
-import { CustomButtonRenderer, ButtonGroupRenderer } from './CustomButtonRenderer'
+import { DropdownMenu, IconButton } from '../ui'
+import { ButtonsIcon } from '../ui/icons'
+import { ButtonGroupRenderer, CustomButtonRenderer, useCustomButtonRunner } from './CustomButtonRenderer'
 
-interface CustomButtonBarProps {
-  placement: ButtonPlacement
+/** A button on its own (`group` unset) or a group with its buttons. */
+interface Entry {
+  id: string
+  order: number
+  group?: CustomButtonGroup
+  buttons: CustomButton[]
 }
 
-export function CustomButtonBar({ placement }: CustomButtonBarProps) {
-  const { activeProjectId } = useProjectStore()
+/**
+ * The custom buttons of one place in the app. In a row that uses `useRowFit`
+ * they lose their labels when it is tight, and then fold into one menu.
+ */
+export function CustomButtonBar({ placement }: { placement: ButtonPlacement }) {
+  const activeProjectId = useProjectStore((s) => s.activeProjectId)
   const { getGroupedButtons } = useButtonStore()
-  // Subscribe to review-loop settings so per-project toggle updates re-render the bar.
+  // Turning the review loop on or off for a project shows or hides its button.
   useReviewLoopStore((s) => s.settings)
+  const { menuItems, dialog } = useCustomButtonRunner()
+
   const { ungrouped, groups } = getGroupedButtons(placement, activeProjectId)
-
-  const hasContent = ungrouped.length > 0 || groups.length > 0
-  if (!hasContent) return null
-
-  const isVertical = placement === 'right-activity-bar'
-
-  // Build a combined sorted list of ungrouped buttons and groups by order
-  type Item =
-    | { type: 'button'; button: typeof ungrouped[0]; order: number }
-    | { type: 'group'; group: typeof groups[0]; order: number }
-
-  const items: Item[] = [
-    ...ungrouped.map((b) => ({ type: 'button' as const, button: b, order: b.order })),
-    ...groups.map((g) => ({ type: 'group' as const, group: g, order: g.group.order })),
+  const entries: Entry[] = [
+    ...ungrouped.map((b) => ({ id: b.id, order: b.order, buttons: [b] })),
+    ...groups.map(({ group, buttons }) => ({ id: group.id, order: group.order, group, buttons })),
   ].sort((a, b) => a.order - b.order)
+  if (entries.length === 0) return null
 
-  if (isVertical) {
-    return (
-      <>
-        {/* Divider */}
-        <div
-          className="bg-border"
-          style={{ height: 1, width: 24, margin: '8px auto' }}
-        />
-        {items.map((item) =>
-          item.type === 'button' ? (
-            <CustomButtonRenderer
-              key={item.button.id}
-              button={item.button}
-              orientation="vertical"
-            />
-          ) : (
-            <ButtonGroupRenderer
-              key={item.group.group.id}
-              group={item.group.group}
-              buttons={item.group.buttons}
-              orientation="vertical"
-            />
-          )
-        )}
-      </>
+  const vertical = placement === 'right-activity-bar'
+  const orientation = vertical ? 'vertical' : 'horizontal'
+  const items = entries.map(({ id, group, buttons }) =>
+    group ? (
+      <ButtonGroupRenderer key={id} group={group} buttons={buttons} orientation={orientation} />
+    ) : (
+      <CustomButtonRenderer key={id} button={buttons[0]} orientation={orientation} />
     )
-  }
+  )
 
-  // Horizontal bar for session-toolbar and project-tabs
-  if (placement === 'session-toolbar') {
+  if (vertical) {
     return (
-      <div
-        className="flex items-center gap-1 border-b border-border bg-bg-tertiary"
-        style={{ padding: '2px 8px', minHeight: 32 }}
-      >
-        {items.map((item) =>
-          item.type === 'button' ? (
-            <CustomButtonRenderer
-              key={item.button.id}
-              button={item.button}
-            />
-          ) : (
-            <ButtonGroupRenderer
-              key={item.group.group.id}
-              group={item.group.group}
-              buttons={item.group.buttons}
-            />
-          )
-        )}
+      <div role="toolbar" aria-label="Custom buttons" aria-orientation="vertical" className="flex flex-col items-center gap-1">
+        <div className="my-1 h-px w-6 bg-border" />
+        {items}
       </div>
     )
   }
 
-  // project-tabs: inline buttons
   return (
     <>
-      {items.map((item) =>
-        item.type === 'button' ? (
-          <CustomButtonRenderer
-            key={item.button.id}
-            button={item.button}
-          />
-        ) : (
-          <ButtonGroupRenderer
-            key={item.group.group.id}
-            group={item.group.group}
-            buttons={item.group.buttons}
-          />
-        )
-      )}
+      <div
+        role="toolbar"
+        aria-label="Custom buttons"
+        className="flex shrink-0 items-center gap-0.5 group-data-[fit~=menu]/fit:hidden"
+      >
+        {items}
+      </div>
+      <div className="hidden shrink-0 group-data-[fit~=menu]/fit:flex">
+        <DropdownMenu items={entries.flatMap(({ buttons }) => buttons.flatMap((b) => menuItems(b, true)))}>
+          <IconButton label="More custom buttons">
+            <ButtonsIcon />
+          </IconButton>
+        </DropdownMenu>
+      </div>
+      {dialog}
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import App from '../App'
+import { useSettingsStore } from '../stores/settingsStore'
 import { setupStoresForStory, resetStores } from './helpers/storeSetup'
 import { useNotificationStore } from '../stores/notificationStore'
 import { usePRDeskStore } from '../stores/prDeskStore'
@@ -158,6 +159,7 @@ export const ButtonSettings: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({ settingsOpen: true })
+      useSettingsStore.setState({ section: 'buttons' })
       return <Story />
     },
   ],
@@ -344,17 +346,18 @@ export const StartupPromptSettings: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({ settingsOpen: true })
+      useSettingsStore.setState({ section: 'startup-prompts' })
       return <Story />
     },
   ],
 }
 
-/** Opens settings and clicks "+ Add prompt" on the first project so the editor dialog is shown. */
+/** Opens settings and clicks "Add prompt" so the editor dialog is shown. */
 function OpenStartupPromptEditorAfterMount() {
   useEffect(() => {
     const id = setTimeout(() => {
       const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
-      const addBtn = buttons.find((b) => b.textContent?.trim() === '+ Add prompt')
+      const addBtn = buttons.find((b) => b.textContent?.trim() === 'Add prompt')
       addBtn?.click()
     }, 600)
     return () => clearTimeout(id)
@@ -366,6 +369,7 @@ export const StartupPromptEditor: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({ settingsOpen: true })
+      useSettingsStore.setState({ section: 'startup-prompts' })
       return (
         <>
           <OpenStartupPromptEditorAfterMount />
@@ -428,6 +432,7 @@ export const ReviewLoopSettings: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({ settingsOpen: true })
+      useSettingsStore.setState({ section: 'review-loop' })
       return <Story />
     },
   ],

@@ -18,7 +18,7 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { AgentBrowserSplit, routeLinkClick } from '../agent-browser/AgentBrowserSplit'
 import { AsideSplit } from '../visual-agent/AsidePanel'
 import { VisualAgentHost } from '../visual-agent/VisualAgentHost'
-import { Spinner } from '../visual-agent/icons'
+import { Spinner } from '../ui'
 import { CloudAgentHost } from './CloudAgentHost'
 
 /** A teleported session whose local Claude session id still has to be found. */

@@ -108,19 +108,22 @@ describe('extractFileDiff — exact extraction boundaries', () => {
   })
 })
 
-describe('extractFileDiff — path matching quirks (current behavior)', () => {
-  it('a bare filename can false-positive onto a nested path ending with /<name>', () => {
-    // "diff --git a/lib/bar.ts b/lib/bar.ts" contains the substring "b/bar.ts"
-    // (inside "lib/bar.ts"), so requesting plain "bar.ts" captures it.
+describe('extractFileDiff — path matching', () => {
+  it('does not take a nested file for one of the same name at the root', () => {
     const diff = 'diff --git a/lib/bar.ts b/lib/bar.ts\n@@ -1 +1 @@\n-x\n+y'
-    const result = extractFileDiff(diff, 'bar.ts')
-    expect(result).toContain('+y')
+    expect(extractFileDiff(diff, 'bar.ts')).toBe('')
   })
 
-  it('a path that is a prefix of another file false-positives (foo.ts matches foo.tsx)', () => {
+  it('does not take foo.tsx for foo.ts', () => {
     const diff = 'diff --git a/src/foo.tsx b/src/foo.tsx\n@@ -1 +1 @@\n-x\n+y'
-    const result = extractFileDiff(diff, 'src/foo.ts')
-    expect(result).toContain('diff --git a/src/foo.tsx b/src/foo.tsx')
+    expect(extractFileDiff(diff, 'src/foo.ts')).toBe('')
+  })
+
+  it('keeps both parts of a file that was committed and then edited again', () => {
+    const result = extractFileDiff(`${FULL_DIFF}diff --git a/src/foo.ts b/src/foo.ts\n@@ -9 +9 @@\n+again`, 'src/foo.ts')
+    expect(result).toContain('+const x = 2')
+    expect(result).toContain('+again')
+    expect(result).not.toContain('src/bar.ts')
   })
 
   it('prefers the exact file when it precedes the longer-named one', () => {
@@ -166,10 +169,8 @@ describe('extractFileDiff — path matching quirks (current behavior)', () => {
     expect(extractFileDiff(diff, 'old-name.ts')).toBe('') // a/-side only — not found
   })
 
-  it('an empty filePath captures the first file (b/ prefix matches everything)', () => {
-    const result = extractFileDiff(FULL_DIFF, '')
-    expect(result).toContain('diff --git a/src/foo.ts b/src/foo.ts')
-    expect(result).not.toContain('src/bar.ts')
+  it('returns nothing for an empty path', () => {
+    expect(extractFileDiff(FULL_DIFF, '')).toBe('')
   })
 
   it('path comparison is case-sensitive', () => {

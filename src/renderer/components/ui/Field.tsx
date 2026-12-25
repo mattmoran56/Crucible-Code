@@ -2,14 +2,16 @@ import React, { useId } from 'react'
 import { cn } from '../../lib/cn'
 import { ChevronDownIcon, SearchIcon } from './icons'
 
-/** Shared look of every text-like control. */
+/** Shared look of every text-like control. 16px on touch: iOS zooms into anything smaller. */
 export const controlClass = (invalid = false) =>
   cn(
-    'w-full rounded-md border bg-bg px-2.5 text-sm text-text transition-colors placeholder:text-text-muted outline-none disabled:opacity-50',
+    'w-full rounded-md border bg-bg px-2.5 text-sm text-text transition-colors pointer-coarse:text-lg placeholder:text-text-muted outline-none disabled:opacity-50',
     invalid
       ? 'border-danger focus:border-danger'
       : 'border-border-strong focus:border-accent'
   )
+
+const HEIGHT = 'h-7 pointer-coarse:h-11'
 
 export interface ControlIds {
   id: string
@@ -56,7 +58,7 @@ export const TextInput = React.forwardRef<HTMLInputElement, React.InputHTMLAttri
     return (
       <input
         ref={ref}
-        className={cn(controlClass(!!rest['aria-invalid']), 'h-7', className)}
+        className={cn(controlClass(!!rest['aria-invalid']), HEIGHT, className)}
         {...rest}
       />
     )
@@ -83,7 +85,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
       <span className={cn('relative inline-flex min-w-0', className)}>
         <select
           ref={ref}
-          className={cn(controlClass(!!rest['aria-invalid']), 'h-7 appearance-none truncate pr-7')}
+          className={cn(controlClass(!!rest['aria-invalid']), HEIGHT, 'appearance-none truncate pr-7')}
           {...rest}
         >
           {children}
@@ -104,45 +106,56 @@ export const SearchInput = React.forwardRef<
   return (
     <span className={cn('relative flex w-full items-center', className)}>
       <SearchIcon size={12} className="pointer-events-none absolute left-2 text-text-muted" />
-      <input ref={ref} type="text" className={cn(controlClass(), 'h-7 pl-7')} {...rest} />
+      <input ref={ref} type="text" className={cn(controlClass(), HEIGHT, 'pl-7')} {...rest} />
     </span>
   )
 })
 
 interface NumberInputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max'> {
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max' | 'step'> {
   value: number
   min: number
   max: number
+  /** Whole numbers unless this is fractional. */
+  step?: number
   onChange: (value: number) => void
 }
 
 /**
  * A number that is always valid once committed. The text is free while typing;
- * only in-range numbers are reported, and leaving the field clamps the rest.
+ * only valid numbers are reported, and leaving the field corrects the rest.
  */
-export function NumberInput({ value, min, max, onChange, className, onBlur, ...rest }: NumberInputProps) {
+export function NumberInput({
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+  className,
+  onBlur,
+  ...rest
+}: NumberInputProps) {
   const [draft, setDraft] = React.useState<string | null>(null)
   const parse = (text: string) => (text.trim() === '' ? NaN : Number(text))
+  const correct = (n: number) =>
+    Math.min(max, Math.max(min, Number.isInteger(step) ? Math.round(n) : n))
   return (
     <input
       type="number"
       min={min}
       max={max}
+      step={step}
       value={draft ?? value}
-      className={cn(controlClass(), 'h-7 w-20', className)}
+      className={cn(controlClass(!!rest['aria-invalid']), HEIGHT, 'w-20 tabular-nums', className)}
       {...rest}
       onChange={(e) => {
         setDraft(e.target.value)
         const next = parse(e.target.value)
-        if (Number.isFinite(next) && next >= min && next <= max) onChange(next)
+        if (Number.isFinite(next) && correct(next) === next) onChange(next)
       }}
       onBlur={(e) => {
         const next = parse(e.target.value)
-        if (Number.isFinite(next)) {
-          const clamped = Math.min(max, Math.max(min, next))
-          if (clamped !== value) onChange(clamped)
-        }
+        if (Number.isFinite(next) && correct(next) !== value) onChange(correct(next))
         setDraft(null)
         onBlur?.(e)
       }}

@@ -13,7 +13,7 @@ import {
   withAsides,
   type Aside,
 } from '../../../../src/renderer/components/visual-agent/transcript'
-import { diffOf, lineDiff } from '../../../../src/renderer/components/visual-agent/ToolCard'
+import { diffOf, lineDiff } from '../../../../src/renderer/components/visual-agent/diff'
 
 let n = 0
 type Body = VisualAgentEvent extends infer E ? (E extends unknown ? Omit<E, 'uuid' | 'seq' | 'at' | 'threadId'> : never) : never

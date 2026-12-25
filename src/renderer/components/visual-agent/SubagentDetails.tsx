@@ -1,13 +1,16 @@
 // What is known about one sub-agent: the model and effort it runs on, its
-// type, how it runs, its totals, and every sub-agent beneath it. A strip of
-// facts is always shown at the top of its sheet; the full list and the tree
-// of nested agents open under "Details".
+// type, how it runs, its totals, and every sub-agent beneath it. The key facts
+// are always shown at the top of its sheet; the full list and the tree of
+// nested agents open under "Details".
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
+import { useNow } from '../../hooks/useNow'
 import { cn } from '../../lib/cn'
+import { absoluteTime } from '../../lib/time'
 import type { ClaudeEffort } from '../../../shared/types'
-import { ChevronRight } from './icons'
-import { StatusDot, THREAD_STATUS } from './parts'
+import { Button, Pressable, SectionLabel, StatusDot } from '../ui'
+import { ChevronRightIcon } from '../ui/icons'
+import { THREAD_STATUS } from './status'
 import {
   effortName,
   modelName,
@@ -17,18 +20,6 @@ import {
   tokensOf,
   type Thread,
 } from './transcript'
-
-/** Re-renders once a second while `active`, so a running clock moves. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [active])
-  return now
-}
 
 export interface SubagentLabels {
   /** Model id → display name (the session's model menu). */
@@ -52,7 +43,7 @@ export const effortText = (thread: Thread, labels?: SubagentLabels): string => {
   return session ? `Inherited (${effortName(session)})` : 'Inherited'
 }
 
-/** One line with everything at a glance, for a pill's tooltip. */
+/** One line with everything at a glance, for a tooltip. */
 export const subagentSummary = (thread: Thread, labels?: SubagentLabels): string => {
   const { info } = thread
   const span = subagentSpan(thread)
@@ -71,74 +62,37 @@ export const subagentSummary = (thread: Thread, labels?: SubagentLabels): string
     .join(' · ')
 }
 
-function Fact({ label, value, title }: { label: string; value: string; title?: string }) {
-  return (
-    <span
-      title={title}
-      className="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-bg px-1.5 py-px! text-xs leading-[16px]"
-    >
-      <span className="text-text-muted">{label}</span>
-      <span className="min-w-0 truncate font-medium text-text">{value}</span>
-    </span>
-  )
-}
-
-/** The strip of key facts under the sheet's title. */
+/** The key facts under the sheet's title. */
 export function SubagentFacts({ thread, labels }: { thread: Thread; labels?: SubagentLabels }) {
   const { info } = thread
-  const now = useNow(thread.status === 'running')
+  const now = useNow(1000, thread.status === 'running')
   const span = subagentSpan(thread, now)
-  const model = modelText(thread, labels)
+  const facts: { label: string; value: string | null; title?: string }[] = [
+    { label: 'Model', value: modelText(thread, labels), title: info.model ?? info.requestedModel ?? undefined },
+    { label: 'Effort', value: effortText(thread, labels) },
+    { label: 'Type', value: info.agentType },
+    { label: 'Runs', value: info.background === null ? null : info.background ? 'Background' : 'Foreground' },
+    { label: 'Depth', value: info.depth > 1 ? String(info.depth) : null },
+    {
+      label: 'Tokens',
+      value: info.totalTokens === null ? null : tokensOf(info.totalTokens),
+      title: info.totalTokens === null ? undefined : info.totalTokens.toLocaleString(),
+    },
+    { label: 'Tool uses', value: info.toolUses === null ? null : String(info.toolUses) },
+    { label: 'Time', value: span === null ? null : spanOf(span) },
+  ]
   return (
-    <ul aria-label="Sub-agent facts" className="mt-1.5 flex flex-wrap gap-1">
-      <li className="max-w-full">
-        <Fact
-          label="Model"
-          value={model ?? 'Not reported yet'}
-          title={info.model ?? info.requestedModel ?? undefined}
-        />
-      </li>
-      <li className="max-w-full">
-        <Fact label="Effort" value={effortText(thread, labels)} />
-      </li>
-      {info.agentType ? (
-        <li className="max-w-full">
-          <Fact label="Type" value={info.agentType} />
-        </li>
-      ) : null}
-      {info.background !== null ? (
-        <li>
-          <Fact label="Runs" value={info.background ? 'Background' : 'Foreground'} />
-        </li>
-      ) : null}
-      {info.depth > 0 ? (
-        <li>
-          <Fact label="Depth" value={String(info.depth)} />
-        </li>
-      ) : null}
-      {info.totalTokens !== null ? (
-        <li>
-          <Fact label="Tokens" value={tokensOf(info.totalTokens)} title={`${info.totalTokens.toLocaleString()} tokens`} />
-        </li>
-      ) : null}
-      {info.toolUses !== null ? (
-        <li>
-          <Fact label="Tool uses" value={String(info.toolUses)} />
-        </li>
-      ) : null}
-      {span !== null ? (
-        <li>
-          <Fact label="Time" value={spanOf(span)} />
-        </li>
-      ) : null}
+    <ul aria-label="Sub-agent facts" className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+      {facts.map(({ label, value, title }) =>
+        value ? (
+          <li key={label} title={title} className="flex max-w-full gap-1">
+            <span className="text-text-muted">{label}</span>
+            <span className="min-w-0 truncate tabular-nums text-text">{value}</span>
+          </li>
+        ) : null
+      )}
     </ul>
   )
-}
-
-const whenOf = (at: string | null): string | null => {
-  if (!at) return null
-  const date = new Date(at)
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : null
 }
 
 function Item({ term, children, mono }: { term: string; children: React.ReactNode; mono?: boolean }) {
@@ -155,7 +109,7 @@ function Item({ term, children, mono }: { term: string; children: React.ReactNod
 /** Every known fact about the sub-agent, as a definition list. */
 export function SubagentFactList({ thread, labels }: { thread: Thread; labels?: SubagentLabels }) {
   const { info } = thread
-  const now = useNow(thread.status === 'running')
+  const now = useNow(1000, thread.status === 'running')
   const span = subagentSpan(thread, now)
   const asked = info.requestedModel && info.model && info.requestedModel !== info.model ? info.requestedModel : null
   const direct = thread.children.length
@@ -196,8 +150,8 @@ export function SubagentFactList({ thread, labels }: { thread: Thread; labels?: 
       <Item term="Tool call" mono>
         {thread.id}
       </Item>
-      {whenOf(info.startedAt) ? <Item term="Started">{whenOf(info.startedAt)}</Item> : null}
-      {whenOf(info.endedAt) ? <Item term="Ended">{whenOf(info.endedAt)}</Item> : null}
+      {info.startedAt ? <Item term="Started">{absoluteTime(info.startedAt)}</Item> : null}
+      {info.endedAt ? <Item term="Ended">{absoluteTime(info.endedAt)}</Item> : null}
       {span !== null ? <Item term="Time">{spanOf(span)}</Item> : null}
       {info.totalTokens !== null ? (
         <Item term="Tokens">{info.totalTokens.toLocaleString()}</Item>
@@ -226,7 +180,7 @@ export function SubagentFactList({ thread, labels }: { thread: Thread; labels?: 
       {info.description ? <Item term="Description">{info.description}</Item> : null}
       {info.prompt ? (
         <Item term="Prompt">
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-sm border border-border bg-bg-secondary p-2 font-mono text-xs leading-relaxed text-text">
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-bg-secondary p-2 font-mono text-xs leading-relaxed text-text">
             {info.prompt}
           </pre>
         </Item>
@@ -262,22 +216,19 @@ export function SubagentTree({
         const span = subagentSpan(thread)
         return (
           <li key={id}>
-            <button
-              type="button"
+            <Pressable
               onClick={() => onOpen(here)}
               title={subagentSummary(thread, labels)}
-              className="flex w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-sm text-text-muted hover:bg-bg-secondary hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex w-full min-w-0 items-center gap-2 px-1 py-0.5 text-sm text-text hover:bg-hover"
             >
-              <StatusDot status={thread.status} />
-              <span className="shrink-0 font-mono text-text">{thread.info.agentType ?? (thread.tool || 'subagent')}</span>
-              <span className="min-w-0 flex-1 truncate">{thread.brief}</span>
-              {model ? <span className="shrink-0 font-mono text-xs">{model}</span> : null}
-              {thread.info.effort ? <span className="shrink-0 text-xs">{effortName(thread.info.effort)}</span> : null}
-              {thread.info.totalTokens !== null ? (
-                <span className="shrink-0 tabular-nums text-xs">{tokensOf(thread.info.totalTokens)} tok</span>
-              ) : null}
-              {span !== null ? <span className="shrink-0 tabular-nums text-xs">{spanOf(span)}</span> : null}
-            </button>
+              <StatusDot tone={THREAD_STATUS[thread.status].tone} pulse={thread.status === 'running'} label={THREAD_STATUS[thread.status].word} />
+              <span className="min-w-0 flex-1 truncate">{thread.brief || thread.info.agentType || thread.tool || 'Sub-agent'}</span>
+              <span className="shrink-0 text-xs tabular-nums text-text-muted">
+                {[model, thread.info.totalTokens === null ? null : `${tokensOf(thread.info.totalTokens)} tokens`, span === null ? null : spanOf(span)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </Pressable>
             <SubagentTree ids={thread.children} threads={threads} labels={labels} onOpen={onOpen} path={here} />
           </li>
         )
@@ -286,7 +237,7 @@ export function SubagentTree({
   )
 }
 
-/** The facts strip plus a fold with the full list and the tree beneath it. */
+/** The key facts plus a fold with the full list and the tree beneath it. */
 export function SubagentDetails({
   thread,
   threads,
@@ -304,22 +255,23 @@ export function SubagentDetails({
   return (
     <div>
       <SubagentFacts thread={thread} labels={labels} />
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((was) => !was)}
-        className="mt-1 flex items-center gap-1 rounded-sm px-1 text-xs text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="-ml-2 mt-1"
       >
-        <ChevronRight size={10} className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+        <ChevronRightIcon size={12} className={cn('transition-transform', open && 'rotate-90')} />
         {open ? 'Hide details' : 'Details'}
         {thread.info.descendants ? ` · ${countOf(thread.info.descendants, 'sub-agent')} beneath` : ''}
-      </button>
+      </Button>
       {open ? (
         <div id={panelId} className="mt-1.5 flex max-h-[45vh] flex-col gap-3 overflow-y-auto pr-1">
           {thread.children.length ? (
             <section aria-label="Sub-agents beneath this one">
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">Agent tree</h3>
+              <SectionLabel className="mb-1">Beneath this one</SectionLabel>
               <SubagentTree ids={thread.children} threads={threads} labels={labels} onOpen={onOpenDescendant} />
             </section>
           ) : null}

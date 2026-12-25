@@ -1,5 +1,6 @@
 import React from 'react'
 import { cn } from '../../lib/cn'
+import { Spinner } from './Spinner'
 import { Tooltip, type TooltipSide } from './Tooltip'
 
 export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,11 +12,14 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
   /** Shows the button as switched on (an open panel, an applied filter). */
   active?: boolean
   tooltipSide?: TooltipSide
-  /** Spins the icon and disables the button while work is in flight. */
+  /** Swaps the icon for a spinner and disables the button. */
   loading?: boolean
 }
 
-const SIZES = { sm: 'w-6 h-6', md: 'w-8 h-8' }
+const SIZES = {
+  sm: 'w-6 h-6 pointer-coarse:size-10',
+  md: 'w-8 h-8 pointer-coarse:size-11',
+}
 
 export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   {
@@ -53,7 +57,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
         )}
         {...rest}
       >
-        {loading ? <span className="inline-flex animate-spin">{children}</span> : children}
+        {loading ? <Spinner /> : children}
       </button>
     </Tooltip>
   )

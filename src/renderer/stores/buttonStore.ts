@@ -30,7 +30,6 @@ interface ButtonState {
   updateButton: (button: CustomButton) => Promise<void>
   removeButton: (buttonId: string) => Promise<void>
   addGroup: (group: CustomButtonGroup) => Promise<void>
-  updateGroup: (group: CustomButtonGroup) => Promise<void>
   removeGroup: (groupId: string) => Promise<void>
   reorderButtons: (placement: ButtonPlacement, orderedIds: string[]) => Promise<void>
   executeButton: (buttonId: string) => Promise<void>
@@ -180,11 +179,6 @@ export const useButtonStore = create<ButtonState>()((set, get) => ({
 
   addGroup: async (group) => {
     const groups = [...get().groups, group]
-    await get().saveGroups(groups)
-  },
-
-  updateGroup: async (group) => {
-    const groups = get().groups.map((g) => (g.id === group.id ? group : g))
     await get().saveGroups(groups)
   },
 

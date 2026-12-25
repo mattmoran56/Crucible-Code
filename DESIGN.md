@@ -26,8 +26,9 @@ Components use tokens only: never hex, `rgb()`, or a Tailwind palette colour
 | Token | Use |
 | --- | --- |
 | `bg` | The canvas: conversation, editor, diff, page. Inputs too. |
-| `bg-secondary` | Chrome around it: bars, sidebar, panels, cards, dialogs, menus. |
-| `bg-tertiary` | Insets: meter tracks, neutral badges, code spans. |
+| `bg-secondary` | Chrome around it: bars, sidebar, panels, cards. |
+| `bg-tertiary` | Insets: neutral badges, code spans, wells. |
+| `raised` | What floats: dialogs, menus, toasts. `bg-secondary` in dark themes, `bg` in light ones. |
 | `hover` / `pressed` | Interaction fills. Translucent, so they work on any surface. |
 | `border` | Dividers and card outlines. |
 | `border-strong` | The outline of something you can operate. |
@@ -96,17 +97,22 @@ Import from `components/ui`; icons from `components/ui/icons`.
 | --- | --- | --- |
 | A labelled action | `Button`: `primary` once per view, `secondary` by default, `ghost` in toolbars and for Cancel, `danger` to destroy | A coloured link |
 | An icon action | `IconButton` (its `label` is the tooltip; `active` for toggled) | A bare `<svg onClick>` |
-| A clickable row or card | `ListBox`/`ListItem`, or `Pressable` | `<button>`, `<div onClick>` |
+| A clickable row or card | `ListBox`/`ListItem` for a list you move through; `Pressable` for anything else that isn't button-shaped | `<button>`, `<div onClick>` |
 | On/off that applies now | `Switch` | A two-option `ToggleGroup` |
 | On/off in a form | `Checkbox` | |
 | One of 2-4 views or modes | `ToggleGroup` | Filled buttons side by side |
+| One of a few that need a picture or a sentence | `RadioCard` in a radiogroup | |
 | One of many | `Select`; `BranchCombobox` for branches | |
 | Text, number, search | `TextInput`, `TextArea`, `NumberInput`, `SearchInput`; wrap in `Field` (or use `Input`) for a label, hint and error | |
 | Views of one thing | `Tabs` + `Tab` | |
 | A menu | `DropdownMenu`, `useContextMenu` | A second menu |
 | A floating picker or panel | `Popover` | A new portal |
 | A decision or a form | `Dialog`, buttons in `footer`: Cancel, then the action, named after what it does | `confirm()` |
+| "Are you sure?" | `ConfirmDialog` with the `action` on its button; busy while a returned promise runs | A `Dialog` built by hand |
 | A panel, column or section title | `PanelHeader` | |
+| A right-hand panel | `RightPanel` from `components/layout` (header, actions, Close) | |
+| A draggable divider | `ResizeHandle`; `SplitDivider` beside a panel on the right, which the arrow keys resize too | |
+| Files | `components/files`: `FileTree`, `FileDiffList`, `FileName`, `FileStatusBadge`, `DiffStat`, `Stepper` | A second tree or path style |
 | A settings page | `PageHeader`, then `Card`s of `SettingRow` | |
 | A group label | `SectionLabel` | |
 | A word about something | `Badge`; a number, `CountBadge`; a state, `StatusDot` | |
@@ -134,11 +140,14 @@ sentences, `absoluteTime` in the tooltip.
   start. Added and removed counts right-aligned in `success` and `danger`.
 - **Limits.** Name, meter, percent, and when it resets. `usageTone` turns to
   warning at 60% and danger at 85%. Order by scope: session, week, per model.
-- **Destructive actions** confirm in a `Dialog` whose button names the thing
-  ("Delete session"). Nothing is deleted on one click.
+- **Destructive actions** go through `ConfirmDialog`: the button names the thing
+  ("Delete session"), the title asks ("Delete session?"), the body says what is
+  lost and what stays. Nothing is deleted on one click.
 - **Keyboard.** Anything revealed on hover is revealed on focus too
   (`group-hover:` with `group-focus-within:`). Escape closes the topmost layer
   only; `Dialog` and `Popover` already do this.
+- **Touch.** The web receiver uses the same components on a phone. They grow by
+  themselves (`pointer-coarse:`): controls to at least 40px, inputs to 16px text.
 
 ## Changing it
 

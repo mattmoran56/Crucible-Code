@@ -54,3 +54,18 @@ export function formatDuration(ms: number): string {
   const rest = minutes % 60
   return rest === 0 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 60)}h ${rest}m`
 }
+
+/** How far off a time is: "in 23m", "in 4h 12m", "5m ago", or "now" within a minute. */
+export function timeUntil(value: TimeInput, now: number = Date.now()): string {
+  const diff = toMs(value) - now
+  if (!Number.isFinite(diff)) return ''
+  if (Math.abs(diff) < MINUTE) return 'now'
+  const span = formatDuration(Math.round(Math.abs(diff) / MINUTE) * MINUTE)
+  return diff < 0 ? `${span} ago` : `in ${span}`
+}
+
+/** The local time of day: "17:32" or "5:32 PM". */
+export function clockTime(value: TimeInput): string {
+  const ms = toMs(value)
+  return Number.isFinite(ms) ? new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''
+}

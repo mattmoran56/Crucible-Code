@@ -1,26 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { ThemeRadioList, ThemePicker } from './ThemePicker'
+import { ThemePicker } from './ThemePicker'
 
-const meta: Meta = {
+const meta: Meta<typeof ThemePicker> = {
   title: 'Remote/Theme',
+  component: ThemePicker,
   parameters: { layout: 'centered' },
 }
 export default meta
 
-type Story = StoryObj
-
-export const RadioList: Story = {
-  render: () => (
-    <div className="w-72 bg-bg-secondary border border-border rounded-md overflow-hidden">
-      <ThemeRadioList />
-    </div>
-  ),
-}
-
-export const Dropdown: Story = {
-  render: () => (
-    <div className="p-3 bg-bg-tertiary border border-border rounded-sm inline-flex">
-      <ThemePicker />
-    </div>
-  ),
-}
+export const Default: StoryObj = {}

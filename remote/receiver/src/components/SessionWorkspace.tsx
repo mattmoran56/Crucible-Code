@@ -1,139 +1,117 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { Banner, EmptyState, IconButton, Spinner, Tab, Tabs } from '@renderer/components/ui'
+import { AgentIcon, PlusIcon, ReviewIcon, TerminalIcon, type IconComponent } from '@renderer/components/ui/icons'
 import { api } from '../api/wsClient'
+import type { Session } from '../types'
 import { RemoteTerminal } from './RemoteTerminal'
 
-interface Session {
-  id: string
-  name: string
-  branchName?: string
-  worktreePath?: string
-}
+const POLL_MS = 4000
 
-interface TerminalRef {
+interface OpenTerminal {
   terminalId: string
-  mode: string
   tabId: string
-  contextId: string
 }
 
-function labelFor(t: TerminalRef): string {
-  if (t.tabId === 'agent') return 'Agent'
-  if (t.tabId === 'review') return 'Review'
-  if (t.tabId.startsWith('agent:')) return `Agent ${t.tabId.slice(6)}`
-  if (t.tabId.startsWith('terminal:')) return `Terminal ${t.tabId.slice(9)}`
-  return t.tabId
+/** Tab ids are the desktop's: `agent`, `review`, `agent:2`, `terminal:1`. */
+function describe(tabId: string): { label: string; icon: IconComponent } {
+  const [kind, number] = tabId.split(':')
+  const suffix = number ? ` ${number}` : ''
+  if (kind === 'agent') return { label: `Agent${suffix}`, icon: AgentIcon }
+  if (kind === 'review') return { label: `Review${suffix}`, icon: ReviewIcon }
+  if (kind === 'terminal') return { label: `Terminal${suffix}`, icon: TerminalIcon }
+  return { label: tabId, icon: TerminalIcon }
 }
 
 export function SessionWorkspace({ session }: { session: Session }) {
-  const [terminals, setTerminals] = useState<TerminalRef[] | null>(null)
+  const { id: sessionId, worktreePath } = session
+  const [terminals, setTerminals] = useState<OpenTerminal[] | null>(null)
   const [activeTabId, setActiveTabId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const refreshTerminals = () => {
-    api.terminal
-      .listForSession(session.id)
-      .then((list) => {
-        const arr = list as TerminalRef[]
-        setTerminals(arr)
-        setActiveTabId((prev) => {
-          if (prev && arr.some((t) => t.tabId === prev)) return prev
-          return arr[0]?.tabId ?? null
-        })
-      })
-      .catch((e) => setError(String(e)))
-  }
+  const refresh = useCallback(async () => {
+    try {
+      const list = (await api.terminal.listForSession(sessionId)) as OpenTerminal[]
+      setTerminals(list)
+      setActiveTabId((was) => (list.some((t) => t.tabId === was) ? was : (list[0]?.tabId ?? null)))
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }, [sessionId])
 
   useEffect(() => {
-    refreshTerminals()
-    const t = window.setInterval(refreshTerminals, 4000)
-    return () => window.clearInterval(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.id])
+    void refresh()
+    const timer = window.setInterval(refresh, POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [refresh])
 
-  const handleSpawnShell = async () => {
-    if (!session.worktreePath) return
-    const nextTabIndex =
-      (terminals?.filter((t) => t.tabId.startsWith('terminal:')).length ?? 0) + 1
-    const tabId = `terminal:${nextTabIndex}`
+  const openTerminal = async () => {
+    const used = (terminals ?? []).map((t) => Number(/^terminal:(\d+)$/.exec(t.tabId)?.[1] ?? 0))
+    const tabId = `terminal:${Math.max(0, ...used) + 1}`
     try {
       await api.terminal.spawn(
-        session.id,
-        session.worktreePath,
+        sessionId,
+        worktreePath!,
         'shell',
         'dark',
         undefined,
-        session.worktreePath,
+        worktreePath,
         false,
-        session.id,
+        sessionId,
         tabId
       )
-      refreshTerminals()
+      await refresh()
       setActiveTabId(tabId)
     } catch (e) {
-      setError(String(e))
+      setError(e instanceof Error ? e.message : String(e))
     }
   }
 
-  const active = terminals?.find((t) => t.tabId === activeTabId) ?? null
+  const active = terminals?.find((t) => t.tabId === activeTabId)
 
   return (
-    <div className="h-full flex flex-col">
-      {error && <div className="text-sm text-danger px-3 py-1.5 bg-danger-subtle">{error}</div>}
-
-      {/* Workspace tab strip — h-14 on mobile for thumb-friendly tabs, scrolls horizontally if overflowing. */}
-      <div
-        role="tablist"
-        className="flex items-stretch bg-bg-tertiary border-b border-border shrink-0 overflow-x-auto min-h-14 md:gap-0 md:px-1 md:min-h-9"
-        style={{ gap: 12, paddingLeft: 12, paddingRight: 12 }}
-      >
-        {(terminals ?? []).map((t) => {
-          const isActive = t.tabId === activeTabId
-          return (
-            <button
-              key={t.tabId}
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTabId(t.tabId)}
-              className={
-                'relative flex items-center justify-center gap-1.5 transition-colors shrink-0 ' +
-                'text-base md:text-sm md:px-2.5 md:py-2 ' +
-                (isActive
-                  ? 'text-text bg-bg md:bg-transparent'
-                  : 'text-text-muted hover:text-text')
-              }
-              style={{ paddingLeft: 24, paddingRight: 24 }}
-            >
-              {labelFor(t)}
-              {isActive && (
-                <span className="absolute left-0 right-0 bottom-0 h-[3px] md:h-[2px] bg-accent rounded-t-sm" />
-              )}
-            </button>
-          )
-        })}
-        <button
-          onClick={handleSpawnShell}
-          title="Open a new shell tab"
-          className="text-text-muted hover:text-text shrink-0 text-lg md:text-sm md:px-2.5 md:py-2"
-          style={{ paddingLeft: 20, paddingRight: 20 }}
-        >
-          +
-        </button>
+    <div className="flex h-full flex-col">
+      <div className="flex h-9 shrink-0 items-center border-b border-border bg-bg-secondary pr-1 pointer-coarse:h-12">
+        <Tabs label="Terminals" className="h-full flex-1 pointer-coarse:h-full">
+          {(terminals ?? []).map(({ tabId }) => {
+            const { label, icon } = describe(tabId)
+            return (
+              <Tab key={tabId} icon={icon} active={tabId === activeTabId} onClick={() => setActiveTabId(tabId)}>
+                {label}
+              </Tab>
+            )
+          })}
+        </Tabs>
+        {worktreePath ? (
+          <IconButton label="New terminal" onClick={() => void openTerminal()}>
+            <PlusIcon />
+          </IconButton>
+        ) : null}
       </div>
 
-      <div className="flex-1 min-h-0 bg-bg flex flex-col">
-        {terminals && terminals.length === 0 ? (
-          <div className="text-base text-text-muted" style={{ padding: 24 }}>
-            No active terminals in this session. Open one on your desktop, or click "+" to start a
-            remote shell.
-          </div>
-        ) : active ? (
-          <RemoteTerminal key={active.terminalId} terminalId={active.terminalId} />
-        ) : (
-          <div className="text-base text-text-muted" style={{ padding: 24 }}>
-            Loading…
-          </div>
-        )}
-      </div>
+      {error ? (
+        <Banner edge tone="danger" role="alert">
+          {error}
+        </Banner>
+      ) : null}
+
+      {active ? (
+        <RemoteTerminal key={active.terminalId} terminalId={active.terminalId} />
+      ) : terminals ? (
+        <EmptyState
+          icon={TerminalIcon}
+          title="Nothing running here"
+          description={
+            worktreePath
+              ? 'Start the agent on your desktop, or open a terminal with the + above.'
+              : 'Start the agent on your desktop.'
+          }
+        />
+      ) : error ? null : (
+        <div className="flex flex-1 items-center justify-center text-text-muted">
+          <Spinner size={20} label="Loading terminals" />
+        </div>
+      )}
     </div>
   )
 }

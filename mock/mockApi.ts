@@ -10,14 +10,14 @@ import {
   mockDeskPRs,
   mockDeskTickets,
   mockDeskProjects,
-  mockPRDetail,
+  mockPRDetailFor,
   mockPRFiles,
   mockPRConversationComments,
-  mockPRChecks,
+  mockPRChecksFor,
   mockPRReviewThreads,
   mockPRComments,
   mockPRCommits,
-  mockSessionUsage,
+  mockSessionUsages,
   mockUsageStats,
   mockPlanUsage,
   mockNotes,
@@ -32,7 +32,7 @@ import {
   mockReviewLoopSettings,
   mockReviewLoopRunning,
 } from './mockData'
-import { demoVisualAgentSnapshot } from './visualAgentDemo'
+import { demoVisualAgentSnapshot } from '../src/renderer/components/visual-agent/__fixtures__/demo'
 import type {
   VisualAgentEvent,
   VisualAgentFrame,
@@ -139,6 +139,12 @@ const terminalWrites: Array<{ terminalId: string; data: string }> = []
 ;(window as any).__queuedSessions = queuedSessions
 ;(window as any).__queuedMessages = queuedMessages
 
+/** The one mock patch, repeated for each file as a whole-branch diff would. */
+const mockFullDiff = (paths = mockPRFiles.map((f) => f.path)) =>
+  paths
+    .map((p) => mockUnifiedDiff.replaceAll('src/renderer/components/pullrequests/PRReviewPanel.tsx', p))
+    .join('\n')
+
 // Build the mock window.api matching src/preload/index.ts
 // Visual Agent mock: an in-memory snapshot per agent plus frame listeners, so
 // the chat UI can be driven in Storybook / e2e without a real claude process.
@@ -221,15 +227,25 @@ export const mockApi = {
     workingFileDiff: async () => mockUnifiedDiff,
     showFile: async () => mockFileContent,
     showFileBase64: async () => btoa(unescape(encodeURIComponent(mockFileContent))),
-    commitStatuses: async () => ({ unpushedHashes: ['a1b2c3d', 'e4f5g6h'], newBranchHashes: [] }),
+    commitStatuses: async () => ({ unpushedHashes: ['a1b2c3d', 'e4f5g6h'], newBranchHashes: mockCommits.slice(0, 5).map((c) => c.hash) }),
     push: async () => {},
     openPR: async () => {},
     listBranches: async () => ['main', 'session/add-pr-review', 'session/fix-terminal-resize', 'session/usage-tracking', 'session/editor-view'],
     defaultBranch: async () => 'main',
     mergeCheck: async () => ({ hasConflicts: false }),
     merge: async () => {},
-    compareFiles: async () => mockWorkingFiles,
-    compareDiff: async () => mockUnifiedDiff,
+    compareFiles: async () => mockPRFiles,
+    compareDiff: async () => mockFullDiff(),
+    compareCommits: async () => mockCommits.slice(0, 5),
+    commitFullDiff: async () => mockFullDiff(),
+    workingFilesPR: async () =>
+      mockWorkingFiles.map((f) => ({ path: f.filePath, status: f.status, additions: f.insertions, deletions: f.deletions })),
+    workingDiff: async () => mockFullDiff(mockWorkingFiles.map((f) => f.filePath)),
+    revealFile: async () => {},
+    stageFile: async () => {},
+    unstageFile: async () => {},
+    stashFile: async () => {},
+    discardFile: async () => {},
   },
 
   worktree: {
@@ -342,6 +358,12 @@ export const mockApi = {
   })(),
 
   github: {
+    listRepoLabels: async () => [
+      { name: 'bug', color: 'd73a4a' },
+      { name: 'enhancement', color: 'a2eeef' },
+      { name: 'documentation', color: '0075ca' },
+      { name: 'help wanted', color: '008672' },
+    ],
     listPRs: async () => mockPullRequests,
     getCurrentUser: async () => 'alice',
     getSeenPRs: async () => [],
@@ -352,11 +374,13 @@ export const mockApi = {
     getComments: async () => mockPRComments,
     createComment: async () => mockPRComments[0],
     submitReview: async () => {},
-    getMergeability: async () => ({ mergeable: 'MERGEABLE' as const }),
+    getMergeability: async (_repo: string, n: number) => ({
+      mergeable: n === 35 ? ('CONFLICTING' as const) : ('MERGEABLE' as const),
+    }),
     merge: async () => {},
-    getDetail: async () => mockPRDetail,
+    getDetail: async (_repo: string, n: number) => mockPRDetailFor(n),
     getConversationComments: async () => mockPRConversationComments,
-    getChecks: async () => mockPRChecks,
+    getChecks: async (_repo: string, n: number) => mockPRChecksFor(n),
     getViewedFiles: async () => [],
     setViewedFiles: async () => {},
     getCommits: async () => mockPRCommits,
@@ -386,7 +410,7 @@ export const mockApi = {
   },
 
   usage: {
-    getSession: async () => mockSessionUsage,
+    getSession: async (id: string) => mockSessionUsages[id] ?? null,
     getStats: async () => mockUsageStats,
     getPlan: async () => ({ ...mockPlanUsage, fetchedAt: Date.now() }),
     onSessionUpdate: () => noop(),
@@ -404,6 +428,8 @@ export const mockApi = {
     create: async () => {},
     stat: async () => ({ size: 1234, exists: true }),
     move: async () => {},
+    trash: async () => {},
+    readBase64: async () => btoa('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><circle cx="48" cy="48" r="40" fill="#7aa2f7"/></svg>'),
     watch: async () => {},
     unwatch: async () => {},
     onChanged: () => noop(),

@@ -1,553 +1,364 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { relativeTime } from '../../lib/time'
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  CountBadge,
+  IconButton,
+  PanelHeader,
+  Popover,
+  SectionLabel,
+  SettingRow,
+  Spinner,
+  StatusDot,
+  Switch,
+  ToggleGroup,
+} from '../ui'
+import { CheckIcon, CopyIcon, RefreshIcon, RemoteIcon } from '../ui/icons'
 
-interface PendingPairing {
-  id: string
-  label: string
-  mode: 'lan' | 'cloud'
-  code: string | null
-  createdAt: number
-}
+type RemoteApi = Window['api']['remote']
+type RemoteStatus = Awaited<ReturnType<RemoteApi['getStatus']>>
 
-interface RemoteStatus {
-  enabled: boolean
-  running: boolean
-  port: number
-  urls: string[]
-  pairingCode: string | null
-  pairingMode: 'qr' | 'code'
-  qrPayload: string | null
-  devices: { token: string; label: string; createdAt: number }[]
-  cloud: {
-    enabled: boolean
-    handle: string | null
-    ticket: string | null
-    connected: boolean
-    safetyNumber: string | null
-  }
-  requireApproval: boolean
-  pendingPairings: PendingPairing[]
-}
+/** Electron wraps errors from the main process in its own sentence. */
+const readable = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).replace(
+    /^Error invoking remote method '[^']+':\s*(Error:\s*)?/,
+    ''
+  )
+
+/** Phones name themselves with a piece of their user agent: "iPhone; CPU iPhone OS 26_1". */
+const deviceName = (label: string) => label.split(';')[0].trim() || 'Browser'
 
 export function RemoteTogglePopover() {
-  const [open, setOpen] = useState(false)
+  // Absent in the mock app and Storybook's default preview.
+  const remote: RemoteApi | undefined = window.api.remote
+  const anchor = useRef<HTMLDivElement>(null)
+  // A pairing request opens it too, and must not take focus from what is being typed.
+  const [open, setOpen] = useState<false | 'click' | 'request'>(false)
   const [status, setStatus] = useState<RemoteStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
-  const ref = useRef<HTMLDivElement | null>(null)
-
-  // The mock app + Storybook don't expose the remote namespace on window.api;
-  // skip rendering rather than crashing the project tabs row.
-  const remoteApi = (window.api as { remote?: unknown }).remote as
-    | {
-        getStatus: () => Promise<RemoteStatus>
-        setEnabled: (enabled: boolean) => Promise<RemoteStatus>
-        regenerateCode: () => Promise<RemoteStatus>
-        revokeAll: () => Promise<RemoteStatus>
-        onStatusChanged: (cb: (s: RemoteStatus) => void) => () => void
-        setCloudEnabled: (enabled: boolean) => Promise<RemoteStatus>
-        regenerateHandle: () => Promise<RemoteStatus>
-        setRequireApproval: (enabled: boolean) => Promise<RemoteStatus>
-        approvePairing: (id: string) => Promise<RemoteStatus>
-        denyPairing: (id: string) => Promise<RemoteStatus>
-        onPairingRequested: (cb: (pending: PendingPairing[]) => void) => () => void
-        setPairingMode: (mode: 'qr' | 'code') => Promise<RemoteStatus>
-      }
-    | undefined
+  const [confirmingUnpair, setConfirmingUnpair] = useState(false)
 
   useEffect(() => {
-    if (!remoteApi) return
-    remoteApi.getStatus().then(setStatus)
-    const off = remoteApi.onStatusChanged(setStatus)
-    // Auto-open the popover when a pairing request needs attention.
-    const offReq = remoteApi.onPairingRequested((pending) => {
-      if (pending.length > 0) setOpen(true)
+    if (!remote) return
+    remote.getStatus().then(setStatus, (e) => setError(readable(e)))
+    const offStatus = remote.onStatusChanged(setStatus)
+    const offRequest = remote.onPairingRequested((pending) => {
+      if (pending.length > 0) setOpen((was) => was || 'request')
     })
     return () => {
-      off()
-      offReq()
+      offStatus()
+      offRequest()
     }
-  }, [remoteApi])
+  }, [remote])
 
-  useEffect(() => {
-    const payload = status?.qrPayload
-    if (!payload) {
-      setQrDataUrl(null)
-      return
-    }
-    let cancelled = false
-    QRCode.toDataURL(payload, { margin: 1, width: 200, errorCorrectionLevel: 'M' })
-      .then((url) => {
-        if (!cancelled) setQrDataUrl(url)
-      })
-      .catch(() => {
-        if (!cancelled) setQrDataUrl(null)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [status?.qrPayload])
+  if (!remote) return null
 
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [open])
-
-  const handleToggle = async () => {
-    if (!status) return
-    const next = await remoteApi!.setEnabled(!status.enabled)
-    setStatus(next)
-  }
-
-  const handleRegenerate = async () => {
-    setStatus(await remoteApi!.regenerateCode())
-  }
-
-  const handleRevokeAll = async () => {
-    setStatus(await remoteApi!.revokeAll())
-  }
-
-  const handleToggleCloud = async () => {
-    if (!status) return
+  const run = async (action: Promise<RemoteStatus>) => {
     setError(null)
     try {
-      setStatus(await remoteApi!.setCloudEnabled(!status.cloud.enabled))
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      // Strip the noisy IPC prefix Electron prepends.
-      setError(msg.replace(/^Error invoking remote method '[^']+':\s*Error:\s*/, ''))
+      setStatus(await action)
+    } catch (e) {
+      setError(readable(e))
     }
   }
 
-  const handleRegenerateHandle = async () => {
-    setError(null)
-    try {
-      setStatus(await remoteApi!.regenerateHandle())
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setError(msg.replace(/^Error invoking remote method '[^']+':\s*Error:\s*/, ''))
-    }
-  }
-
-  const handleCopyHandle = async () => {
-    if (status?.cloud.handle) await navigator.clipboard.writeText(status.cloud.handle)
-  }
-
-  const handleToggleRequireApproval = async () => {
-    if (!status) return
-    setStatus(await remoteApi!.setRequireApproval(!status.requireApproval))
-  }
-
-  const handleApprove = async (id: string) => {
-    setStatus(await remoteApi!.approvePairing(id))
-  }
-
-  const handleDeny = async (id: string) => {
-    setStatus(await remoteApi!.denyPairing(id))
-  }
-
-  const handleTogglePairingMode = async () => {
-    if (!status) return
-    const next = status.pairingMode === 'qr' ? 'code' : 'qr'
-    setStatus(await remoteApi!.setPairingMode(next))
-  }
-
-  if (!remoteApi) return null
-
-  const dotColor = status?.running || status?.cloud.connected ? '#22c55e' : '#9ca3af'
+  const on = !!status && (status.running || status.cloud.enabled)
+  const waiting = status?.pendingPairings.length ?? 0
 
   return (
-    <div ref={ref} className="titlebar-no-drag" style={{ position: 'relative' }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        title="Remote connection"
-        className="titlebar-no-drag"
-        style={{
-          background: 'transparent',
-          border: '1px solid rgba(0,0,0,0.1)',
-          borderRadius: 6,
-          padding: '4px 10px',
-          fontSize: 12,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          cursor: 'pointer',
-        }}
-      >
-        <span
-          style={{
-            display: 'inline-block',
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: dotColor,
-          }}
-        />
-        Remote
-      </button>
-      {open && status && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '100%',
-            right: 0,
-            marginTop: 6,
-            width: 320,
-            background: 'white',
-            color: '#111',
-            border: '1px solid rgba(0,0,0,0.15)',
-            borderRadius: 8,
-            boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-            padding: 14,
-            zIndex: 9999,
-            fontSize: 13,
-          }}
+    <>
+      <div ref={anchor} className="titlebar-no-drag relative flex">
+        <IconButton
+          label="Remote connection"
+          size="md"
+          aria-haspopup="dialog"
+          aria-expanded={!!open}
+          onClick={() => setOpen((was) => (was ? false : 'click'))}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong>Remote access</strong>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="checkbox" checked={status.enabled} onChange={handleToggle} />
-              {status.enabled ? 'On' : 'Off'}
-            </label>
-          </div>
+          <RemoteIcon size={16} />
+        </IconButton>
+        <span className="pointer-events-none absolute right-0.5 top-0.5 flex">
+          {waiting > 0 ? (
+            <CountBadge
+              count={waiting}
+              label={`${waiting} waiting for approval`}
+              className="bg-warning text-on-accent"
+            />
+          ) : on ? (
+            <StatusDot tone="success" label="Remote access is on" className="m-1 ring-2 ring-bg-secondary" />
+          ) : null}
+        </span>
+      </div>
 
-          {/* Pending pairing approval prompts — appear when requireApproval is
-              on and a phone tries to pair. Shown at the top so they're hard to
-              miss. */}
-          {status.pendingPairings.length > 0 && (
-            <div style={{ marginTop: 10 }}>
-              {status.pendingPairings.map((p) => (
-                <div
-                  key={p.id}
-                  style={{
-                    border: '1px solid #fcd34d',
-                    background: '#fffbeb',
-                    borderRadius: 6,
-                    padding: 10,
-                    marginBottom: 8,
-                  }}
-                >
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                    Allow <code>{p.label}</code> to pair?
-                  </div>
-                  <div style={{ fontSize: 11, color: '#78716c', marginBottom: 6 }}>
-                    {p.mode === 'lan' ? 'LAN' : 'Cloud'} request. Code shown on phone:
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: 'monospace',
-                      fontSize: 16,
-                      letterSpacing: 2,
-                      background: '#fef3c7',
-                      padding: '4px 8px',
-                      borderRadius: 4,
-                      display: 'inline-block',
-                      marginBottom: 8,
-                    }}
-                  >
-                    {p.code ?? '—'}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleApprove(p.id)}
-                      style={{
-                        background: '#16a34a',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: 4,
-                        padding: '4px 12px',
-                        fontSize: 12,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeny(p.id)}
-                      style={{
-                        background: '#dc2626',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: 4,
-                        padding: '4px 12px',
-                        fontSize: 12,
-                        cursor: 'pointer',
-                      }}
-                    >
+      <Popover
+        open={!!open && !!status}
+        onClose={() => setOpen(false)}
+        anchorRef={anchor}
+        align="end"
+        autoFocus={open === 'click'}
+        role="dialog"
+        aria-label="Remote access"
+        className="w-88 rounded-lg"
+      >
+        {status ? (
+          <>
+            <PanelHeader title="Remote access" className="pl-4" />
+
+            {status.pendingPairings.map((request) => (
+              <Banner
+                key={request.id}
+                edge
+                tone="warning"
+                className="px-4"
+                actions={
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => run(remote.denyPairing(request.id))}>
                       Deny
-                    </button>
-                  </div>
+                    </Button>
+                    <Button size="sm" onClick={() => run(remote.approvePairing(request.id))}>
+                      Approve
+                    </Button>
+                  </>
+                }
+              >
+                <div className="truncate font-medium" title={request.label}>
+                  {deviceName(request.label)}
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="text-xs text-text-muted">
+                  wants to pair {request.mode === 'lan' ? 'on this network' : 'through the relay'}
+                  {request.code ? (
+                    <>
+                      . Its code is <code className="font-mono text-text">{request.code}</code>
+                    </>
+                  ) : null}
+                </div>
+              </Banner>
+            ))}
 
-          {/* Shared toggle: applies to both LAN and Cloud pairing paths. */}
-          <div
-            style={{
-              marginTop: 10,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '6px 0',
-              borderBottom: '1px dashed rgba(0,0,0,0.08)',
-            }}
-          >
-            <span style={{ color: '#555' }} title="When on, you must approve each new pairing from this popover before a token is issued.">
-              Require approval to connect
-            </span>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={status.requireApproval}
-                onChange={handleToggleRequireApproval}
+            {error ? (
+              <Banner edge tone="danger" role="alert" className="break-words px-4">
+                {error}
+              </Banner>
+            ) : null}
+
+            <SettingRow label="On this network" description="From a browser on the same Wi-Fi">
+              <Switch
+                label="On this network"
+                checked={status.enabled}
+                onChange={(next) => run(remote.setEnabled(next))}
               />
-              {status.requireApproval ? 'On' : 'Off'}
-            </label>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '6px 0',
-              borderBottom: '1px dashed rgba(0,0,0,0.08)',
-            }}
-          >
-            <span
-              style={{ color: '#555' }}
-              title="QR mode shares a much larger secret in a single scan. Short code is easier to type but lower entropy."
+            </SettingRow>
+            <SettingRow
+              label="Through the relay"
+              description={
+                status.cloud.enabled ? (
+                  <span className="flex items-center gap-1.5">
+                    <StatusDot tone={status.cloud.connected ? 'success' : 'warning'} />
+                    {status.cloud.connected ? 'Connected' : 'Connecting to the relay'}
+                  </span>
+                ) : (
+                  'From anywhere, end-to-end encrypted'
+                )
+              }
             >
-              Use short code instead of QR
-            </span>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={status.pairingMode === 'code'}
-                onChange={handleTogglePairingMode}
+              <Switch
+                label="Through the relay"
+                checked={status.cloud.enabled}
+                onChange={(next) => run(remote.setCloudEnabled(next))}
               />
-              {status.pairingMode === 'code' ? 'On' : 'Off'}
-            </label>
-          </div>
-          {status.running ? (
-            <>
-              <div style={{ marginTop: 10, color: '#555' }}>Open on another device:</div>
-              <ul style={{ paddingLeft: 18, margin: '4px 0' }}>
-                {status.urls.length === 0 && <li>(no LAN address)</li>}
-                {status.urls.map((u) => (
-                  <li key={u}>
-                    <code>{u}</code>
-                  </li>
-                ))}
-              </ul>
-              {status.pairingMode === 'code' ? (
-                <>
-                  <div style={{ marginTop: 10, color: '#555' }}>Pairing code:</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <code
-                      style={{
-                        fontSize: 18,
-                        letterSpacing: 2,
-                        padding: '4px 10px',
-                        background: '#f3f4f6',
-                        borderRadius: 4,
-                      }}
-                    >
-                      {status.pairingCode ?? '——————'}
-                    </code>
-                    <button type="button" onClick={handleRegenerate} style={{ fontSize: 12 }}>
-                      Regenerate
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div style={{ marginTop: 10, fontSize: 11, color: '#888' }}>
-                  QR mode is on — scan the QR in the Cloud relay section below to pair, or switch to short code in settings.
+            </SettingRow>
+
+            {on ? (
+              <>
+                <PairDevice status={status} remote={remote} run={run} />
+                <SettingRow label="Ask before pairing" description="Approve each new device here first">
+                  <Switch
+                    label="Ask before pairing"
+                    checked={status.requireApproval}
+                    onChange={(next) => run(remote.setRequireApproval(next))}
+                  />
+                </SettingRow>
+              </>
+            ) : null}
+
+            {status.devices.length > 0 ? (
+              <section className="px-4 py-3">
+                <div className="flex items-center justify-between">
+                  <SectionLabel>Paired devices</SectionLabel>
+                  <Button variant="ghost" size="sm" className="-mr-2" onClick={() => setConfirmingUnpair(true)}>
+                    Unpair all
+                  </Button>
                 </div>
-              )}
-              <div style={{ marginTop: 12, color: '#555' }}>
-                Paired devices: {status.devices.length}
-              </div>
-              {status.devices.length > 0 && (
-                <ul style={{ paddingLeft: 18, margin: '4px 0' }}>
-                  {status.devices.map((d) => (
-                    <li key={d.token}>
-                      {d.label} <span style={{ color: '#888' }}>({d.token})</span>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {status.devices.map((device) => (
+                    <li key={device.token} className="flex items-baseline gap-3">
+                      <span className="min-w-0 flex-1 truncate" title={device.label}>
+                        {deviceName(device.label)}
+                      </span>
+                      <span className="text-xs tabular-nums text-text-muted">{relativeTime(device.createdAt)}</span>
                     </li>
                   ))}
                 </ul>
-              )}
-              {status.devices.length > 0 && (
-                <button type="button" onClick={handleRevokeAll} style={{ fontSize: 12, marginTop: 6 }}>
-                  Revoke all
-                </button>
-              )}
-            </>
-          ) : (
-            <p style={{ color: '#555', marginTop: 10 }}>
-              Toggle on to allow another device on your network to view and control this Crucible
-              Code instance.
-            </p>
-          )}
+              </section>
+            ) : null}
+          </>
+        ) : null}
+      </Popover>
 
-          <div style={{ borderTop: '1px solid rgba(0,0,0,0.1)', marginTop: 14, paddingTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>Cloud relay</strong>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={status.cloud.enabled}
-                  onChange={handleToggleCloud}
-                />
-                {status.cloud.enabled ? 'On' : 'Off'}
-              </label>
-            </div>
-            {status.cloud.enabled ? (
-              <>
-                <div style={{ marginTop: 8, color: '#555' }}>Handle:</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                  <code
-                    onClick={handleCopyHandle}
-                    style={{
-                      fontSize: 14,
-                      padding: '4px 10px',
-                      background: '#f3f4f6',
-                      borderRadius: 4,
-                      cursor: 'pointer',
-                      flex: 1,
-                    }}
-                    title="Click to copy"
-                  >
-                    {status.cloud.handle ?? '—'}
-                  </code>
-                  <button type="button" onClick={handleRegenerateHandle} style={{ fontSize: 12 }}>
-                    Regenerate
-                  </button>
-                </div>
-                {status.pairingMode === 'code' ? (
-                  <>
-                    <div style={{ marginTop: 10, color: '#555' }}>Pairing code:</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                      <code
-                        style={{
-                          fontSize: 18,
-                          letterSpacing: 2,
-                          padding: '4px 10px',
-                          background: '#f3f4f6',
-                          borderRadius: 4,
-                        }}
-                      >
-                        {status.pairingCode ?? '——————'}
-                      </code>
-                      <button type="button" onClick={handleRegenerate} style={{ fontSize: 12 }}>
-                        Regenerate
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ marginTop: 10, color: '#555' }}>Scan to pair:</div>
-                    <div
-                      style={{
-                        marginTop: 6,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      {qrDataUrl ? (
-                        <img
-                          src={qrDataUrl}
-                          alt="Pairing QR code"
-                          style={{ width: 200, height: 200, background: 'white', borderRadius: 4 }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 200,
-                            height: 200,
-                            background: '#f3f4f6',
-                            borderRadius: 4,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#888',
-                            fontSize: 11,
-                            padding: 8,
-                            textAlign: 'center',
-                          }}
-                        >
-                          {status.urls.length === 0
-                            ? 'Need LAN relay running to mint a QR'
-                            : 'Generating…'}
-                        </div>
-                      )}
-                      <div style={{ fontSize: 11, color: '#888', textAlign: 'center' }}>
-                        Scan from the PWA on your phone — encodes handle + a 52-char secret.
-                      </div>
-                      <button type="button" onClick={handleRegenerate} style={{ fontSize: 12 }}>
-                        Regenerate secret
-                      </button>
-                    </div>
-                  </>
-                )}
-                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, color: '#555' }}>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: status.cloud.connected ? '#22c55e' : '#9ca3af',
-                    }}
-                  />
-                  {status.cloud.connected ? 'Connected to relay' : 'Disconnected'}
-                </div>
-                {status.cloud.safetyNumber && (
-                  <div style={{ marginTop: 8, color: '#555' }}>
-                    Safety number:&nbsp;
-                    <code style={{ fontSize: 13, letterSpacing: 1 }}>
-                      {status.cloud.safetyNumber}
-                    </code>
-                    <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
-                      Compare with your phone — they must match.
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p style={{ color: '#555', marginTop: 8, fontSize: 12 }}>
-                Reach this desktop from anywhere through a hosted relay. Use this when LAN pairing
-                doesn't work (e.g. on a VPN).
-              </p>
-            )}
-            {error && (
-              <div
-                style={{
-                  marginTop: 10,
-                  padding: '6px 8px',
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  borderRadius: 4,
-                  color: '#991b1b',
-                  fontSize: 11,
-                  wordBreak: 'break-word',
-                }}
-              >
-                {error}
-              </div>
-            )}
-          </div>
+      <ConfirmDialog
+        open={confirmingUnpair}
+        onClose={() => setConfirmingUnpair(false)}
+        action="Unpair all devices"
+        onConfirm={() => run(remote.revokeAll())}
+      >
+        Each one loses access now and has to pair again.
+      </ConfirmDialog>
+    </>
+  )
+}
+
+function PairDevice({
+  status,
+  remote,
+  run,
+}: {
+  status: RemoteStatus
+  remote: RemoteApi
+  run: (action: Promise<RemoteStatus>) => void
+}) {
+  const { cloud, running, urls, pairingMode } = status
+  return (
+    <section className="flex flex-col gap-3 border-b border-border px-4 py-3">
+      <div className="flex items-center justify-between">
+        <SectionLabel>Pair a device</SectionLabel>
+        <ToggleGroup
+          label="Pair with"
+          value={pairingMode}
+          onChange={(mode) => run(remote.setPairingMode(mode))}
+          options={[
+            { value: 'qr', label: 'QR code' },
+            { value: 'code', label: 'Short code' },
+          ]}
+        />
+      </div>
+
+      <PairingCode status={status} onRegenerate={() => run(remote.regenerateCode())} />
+
+      {running ? (
+        urls.length > 0 ? (
+          <Copyable label="Address" values={urls} />
+        ) : (
+          <p className="text-xs text-text-muted">
+            This computer has no network address. Connect it to Wi-Fi to pair on this network.
+          </p>
+        )
+      ) : null}
+      {cloud.enabled && cloud.handle ? (
+        <Copyable
+          label="Relay handle"
+          values={[cloud.handle]}
+          action={
+            <IconButton label="New handle" onClick={() => run(remote.regenerateHandle())}>
+              <RefreshIcon size={12} />
+            </IconButton>
+          }
+        />
+      ) : null}
+      {cloud.enabled && cloud.safetyNumber ? (
+        <div>
+          <SectionLabel>Safety number</SectionLabel>
+          <p className="mt-0.5 font-mono text-text">{cloud.safetyNumber}</p>
+          <p className="text-xs text-text-muted">Your phone must show the same one.</p>
         </div>
-      )}
+      ) : null}
+    </section>
+  )
+}
+
+/** The secret a phone pairs with, for both routes: something to scan, or to type. */
+function PairingCode({ status, onRegenerate }: { status: RemoteStatus; onRegenerate: () => void }) {
+  const { pairingMode, pairingCode, qrPayload, cloud } = status
+  const [qr, setQr] = useState<string | null>(null)
+
+  useEffect(() => {
+    setQr(null)
+    if (!qrPayload) return
+    let current = true
+    QRCode.toDataURL(qrPayload, { width: 352, errorCorrectionLevel: 'M' }).then(
+      (url) => current && setQr(url),
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [qrPayload])
+
+  const regenerate = (
+    <Button variant="ghost" size="sm" icon={RefreshIcon} onClick={onRegenerate}>
+      New code
+    </Button>
+  )
+
+  if (pairingMode === 'code') {
+    return (
+      <div className="flex items-center justify-between rounded-md bg-bg-tertiary py-2 pl-3 pr-2">
+        <code className="font-mono text-lg font-semibold tracking-widest text-text">{pairingCode ?? '······'}</code>
+        {regenerate}
+      </div>
+    )
+  }
+
+  if (!qrPayload) {
+    return (
+      <p className="text-text-muted">A QR code needs a network address. Connect to Wi-Fi, or use a short code.</p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      {/* Always dark on white: scanners need the contrast. */}
+      <div className="flex size-44 items-center justify-center overflow-hidden rounded-md bg-white">
+        {qr ? <img src={qr} alt="Pairing QR code" className="size-full" /> : <Spinner size={20} className="text-black" />}
+      </div>
+      <p className="text-center text-xs text-text-muted">
+        {cloud.enabled
+          ? 'Scan it from Crucible on your phone.'
+          : 'Scan it with your phone’s camera, on the same Wi-Fi.'}
+      </p>
+      {regenerate}
+    </div>
+  )
+}
+
+function Copyable({ label, values, action }: { label: string; values: string[]; action?: React.ReactNode }) {
+  const [copied, setCopied] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(null), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  return (
+    <div>
+      <SectionLabel>{label}</SectionLabel>
+      {values.map((value) => (
+        <div key={value} className="flex items-center">
+          <code className="min-w-0 flex-1 truncate font-mono text-text" title={value}>
+            {value}
+          </code>
+          <IconButton
+            label={copied === value ? 'Copied' : `Copy ${label.toLowerCase()}`}
+            onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(value))}
+          >
+            {copied === value ? <CheckIcon size={12} className="text-success" /> : <CopyIcon size={12} />}
+          </IconButton>
+          {action}
+        </div>
+      ))}
     </div>
   )
 }

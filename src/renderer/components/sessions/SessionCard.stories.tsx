@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { AssignPRDialog, SessionCard } from './SessionCard'
+import { AssignPRDialog } from './AssignPRDialog'
+import { SessionCard } from './SessionCard'
 import type { PullRequest } from '../../../shared/types'
 
 const baseSession = {

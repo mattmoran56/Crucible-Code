@@ -65,11 +65,8 @@ function Wrapper({ setup }: { setup: Setup }) {
   }, [setup])
   if (!ready) return null
   return (
-    <div className="h-screen flex flex-col bg-bg-secondary border-l border-border" style={{ width: 340 }}>
-      <div className="border-b border-border" style={{ padding: '10px 12px' }}>
-        <span className="text-sm font-medium text-text-muted uppercase tracking-wide">Sandbox</span>
-      </div>
-      <SandboxPanel />
+    <div className="flex h-screen w-80 flex-col border-l border-border bg-bg-secondary">
+      <SandboxPanel onClose={() => {}} />
     </div>
   )
 }

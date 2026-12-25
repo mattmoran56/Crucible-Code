@@ -1,126 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { IconButton, Tooltip, ResizeHandle } from '../ui'
-import { CustomButtonBar } from '../buttons/CustomButtonBar'
-import { useGitStore } from '../../stores/gitStore'
+import React, { useRef } from 'react'
+import { cn } from '../../lib/cn'
+import { useRowFit, type FitStep } from '../../hooks/useRowFit'
 import {
   useWorkspaceLayoutStore,
-  isDynamicTab,
-  getTabBaseType,
-  getTabLabel,
   type DynamicTabType,
   type WorkspaceColumn as WorkspaceColumnType,
-  type WorkspaceTab,
+  type WorkspaceTab as TabId,
 } from '../../stores/workspaceLayoutStore'
+import { CustomButtonBar } from '../buttons/CustomButtonBar'
+import { DropdownMenu, EmptyState, IconButton, Tabs } from '../ui'
+import { AgentIcon, CloseIcon, PlusIcon, SplitIcon, TerminalIcon } from '../ui/icons'
+import { DRAG_MIME, WorkspaceTab, type DragData } from './WorkspaceTab'
 
-/* ── Icons ────────────────────────────────────────────── */
+const FIT: readonly FitStep[] = ['labels', 'tabs', 'menu', 'active', 'split']
 
-export const TerminalIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="4 17 10 11 4 5" />
-    <line x1="12" y1="19" x2="20" y2="19" />
-  </svg>
-)
-
-export const GitIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="18" cy="18" r="3" />
-    <circle cx="6" cy="6" r="3" />
-    <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-    <line x1="6" y1="9" x2="6" y2="21" />
-  </svg>
-)
-
-export const PRIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="18" cy="18" r="3" />
-    <circle cx="6" cy="6" r="3" />
-    <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-    <path d="M6 9v12" />
-    <path d="M18 15v-4a2 2 0 0 0-2-2h-3" />
-  </svg>
-)
-
-export const SplitIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="3" width="7" height="18" rx="1" />
-    <rect x="14" y="3" width="7" height="18" rx="1" />
-  </svg>
-)
-
-export const CloseIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-)
-
-export const ReviewIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-)
-
-export const ReviewLoopIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12a9 9 0 1 1-3-6.7" />
-    <polyline points="21 4 21 9 16 9" />
-  </svg>
-)
-
-export const PlusIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="12" y1="5" x2="12" y2="19" />
-    <line x1="5" y1="12" x2="19" y2="12" />
-  </svg>
-)
-
-export const ShellIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <polyline points="7 15 10 12 7 9" />
-    <line x1="13" y1="15" x2="17" y2="15" />
-  </svg>
-)
-
-export const CodeIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="16 18 22 12 16 6" />
-    <polyline points="8 6 2 12 8 18" />
-  </svg>
-)
-
-export const ChatIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-)
-
-/** Get the icon for a tab */
-export function getTabIcon(tab: WorkspaceTab): React.ReactNode {
-  if (tab === 'agent') return <ChatIcon />
-  if (tab === 'git') return <GitIcon />
-  if (tab === 'pr') return <PRIcon />
-  if (tab === 'review') return <ReviewIcon />
-  if (tab === 'review-loop') return <ReviewLoopIcon />
-  if (tab === 'code') return <CodeIcon />
-  const base = getTabBaseType(tab)
-  if (base === 'agent' || base === 'visual-agent') return <ChatIcon />
-  if (base === 'terminal') return <ShellIcon />
-  return <TerminalIcon />
+/** Where a dragged tab would land. */
+export interface DropPoint {
+  columnId: string
+  index: number
 }
 
-/* ── Drag & Drop types ────────────────────────────────── */
-
-export interface DragData {
-  tab: WorkspaceTab
-  sourceColumnId: string
+interface ColumnPanelProps {
+  column: WorkspaceColumnType
+  canClose: boolean
+  canSplit: boolean
+  onSplit: () => void
+  disabledTabs?: Set<TabId>
+  disabledTooltip?: string
+  dragOverInfo: DropPoint | null
+  setDragOverInfo: (info: DropPoint | null) => void
+  onAddDynamicTab: (columnId: string, type: DynamicTabType) => void
+  onCloseDynamicTab: (tab: TabId) => void
+  badge?: { tab: TabId; count: number }
+  /** Per-tab status (attention/completed) for agent/review tabs. */
+  tabStatus?: (tab: TabId) => 'attention' | 'completed' | undefined
+  /** Called when the user opens a tab, to clear the status above. */
+  onTabStatusClear?: (tab: TabId) => void
 }
 
-export const DRAG_MIME = 'application/x-workspace-tab'
-
-/* ── Column Panel ─────────────────────────────────────── */
-
+/** One column of the workspace: its tab row, and the slot its panels are portaled into. */
 export function ColumnPanel({
   column,
   canClose,
@@ -135,228 +53,131 @@ export function ColumnPanel({
   badge,
   tabStatus,
   onTabStatusClear,
-}: {
-  column: WorkspaceColumnType
-  canClose: boolean
-  canSplit: boolean
-  onSplit: () => void
-  disabledTabs?: Set<WorkspaceTab>
-  disabledTooltip?: string
-  dragOverInfo: { columnId: string; index: number } | null
-  setDragOverInfo: (info: { columnId: string; index: number } | null) => void
-  onAddDynamicTab: (columnId: string, type: DynamicTabType) => void
-  onCloseDynamicTab: (tab: WorkspaceTab) => void
-  badge?: { tab: WorkspaceTab; count: number }
-  /** Per-tab status (attention/completed) for agent/review tabs. */
-  tabStatus?: (tab: WorkspaceTab) => 'attention' | 'completed' | undefined
-  /** Called when the user activates a tab that had a non-running status — used to clear it. */
-  onTabStatusClear?: (tab: WorkspaceTab) => void
-}) {
+}: ColumnPanelProps) {
   const { setActiveTab, closeColumn, moveTab, reorderTab } = useWorkspaceLayoutStore()
-  const tabBarRef = useRef<HTMLDivElement>(null)
+  // The custom buttons act on the session, not on a column: shown once.
+  const isFirst = useWorkspaceLayoutStore((s) => s.columns[0]?.id === column.id)
+  const row = useRef<HTMLDivElement>(null)
+  useRowFit(row, FIT)
+
   const isEmpty = column.tabs.length === 0
+  const dropIndex = dragOverInfo?.columnId === column.id ? dragOverInfo.index : null
 
-  /* ── Drag handlers for the column's tab bar ── */
+  /** The first tab whose middle is right of the pointer, or the end. */
+  const indexAt = (clientX: number) => {
+    const tabs = Array.from(row.current?.querySelectorAll('[data-tab]') ?? [])
+    const at = tabs.findIndex((el) => {
+      const { left, width } = el.getBoundingClientRect()
+      return clientX < left + width / 2
+    })
+    return at === -1 ? column.tabs.length : at
+  }
 
-  const handleDragOver = useCallback(
-    (e: React.DragEvent) => {
+  /** Drop handlers for the tab row, and for the body while it is empty. */
+  const dropZone = {
+    onDragOver: (e: React.DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_MIME)) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'move'
-
-      const tabBar = tabBarRef.current
-      if (!tabBar) return
-      const tabEls = tabBar.querySelectorAll<HTMLElement>('[data-tab]')
-      let dropIndex = column.tabs.length
-      for (let i = 0; i < tabEls.length; i++) {
-        const rect = tabEls[i].getBoundingClientRect()
-        if (e.clientX < rect.left + rect.width / 2) {
-          dropIndex = i
-          break
-        }
-      }
-      setDragOverInfo({ columnId: column.id, index: dropIndex })
+      setDragOverInfo({ columnId: column.id, index: indexAt(e.clientX) })
     },
-    [column.id, column.tabs.length, setDragOverInfo]
-  )
-
-  const handleDragLeave = useCallback(
-    (e: React.DragEvent) => {
-      const tabBar = tabBarRef.current
-      if (tabBar && !tabBar.contains(e.relatedTarget as Node)) {
-        setDragOverInfo(null)
-      }
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverInfo(null)
     },
-    [setDragOverInfo]
-  )
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
+    onDrop: (e: React.DragEvent) => {
       e.preventDefault()
       setDragOverInfo(null)
       const raw = e.dataTransfer.getData(DRAG_MIME)
       if (!raw) return
-      const data: DragData = JSON.parse(raw)
-
-      if (data.sourceColumnId === column.id) {
-        const fromIndex = column.tabs.indexOf(data.tab)
-        const tabBar = tabBarRef.current
-        if (!tabBar) return
-        const tabEls = tabBar.querySelectorAll<HTMLElement>('[data-tab]')
-        let toIndex = column.tabs.length - 1
-        for (let i = 0; i < tabEls.length; i++) {
-          const rect = tabEls[i].getBoundingClientRect()
-          if (e.clientX < rect.left + rect.width / 2) {
-            toIndex = i
-            break
-          }
-        }
-        if (fromIndex !== toIndex) {
-          reorderTab(column.id, fromIndex, toIndex)
-        }
-      } else {
-        const tabBar = tabBarRef.current
-        let targetIndex = column.tabs.length
-        if (tabBar) {
-          const tabEls = tabBar.querySelectorAll<HTMLElement>('[data-tab]')
-          for (let i = 0; i < tabEls.length; i++) {
-            const rect = tabEls[i].getBoundingClientRect()
-            if (e.clientX < rect.left + rect.width / 2) {
-              targetIndex = i
-              break
-            }
-          }
-        }
-        moveTab(data.tab, data.sourceColumnId, column.id, targetIndex)
+      const { tab, sourceColumnId }: DragData = JSON.parse(raw)
+      const index = indexAt(e.clientX)
+      if (sourceColumnId !== column.id) {
+        moveTab(tab, sourceColumnId, column.id, index)
+        return
       }
+      // The tab leaves its place first, so everything after it is one to the left.
+      const from = column.tabs.indexOf(tab)
+      const to = index > from ? index - 1 : index
+      if (from !== to) reorderTab(column.id, from, to)
     },
-    [column.id, column.tabs, moveTab, reorderTab, setDragOverInfo]
-  )
+  }
 
-  const isDragOver = dragOverInfo?.columnId === column.id
-
-  /* ── Drop handlers for empty column body ── */
-  const handleBodyDragOver = useCallback(
-    (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(DRAG_MIME)) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = 'move'
-      setDragOverInfo({ columnId: column.id, index: 0 })
-    },
-    [column.id, setDragOverInfo]
-  )
-
-  const handleBodyDragLeave = useCallback(
-    (e: React.DragEvent) => {
-      const target = e.currentTarget as HTMLElement
-      if (!target.contains(e.relatedTarget as Node)) {
-        setDragOverInfo(null)
-      }
-    },
-    [setDragOverInfo]
-  )
-
-  const handleBodyDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault()
-      setDragOverInfo(null)
-      const raw = e.dataTransfer.getData(DRAG_MIME)
-      if (!raw) return
-      const data: DragData = JSON.parse(raw)
-      if (data.sourceColumnId !== column.id) {
-        moveTab(data.tab, data.sourceColumnId, column.id, 0)
-      }
-    },
-    [column.id, moveTab, setDragOverInfo]
-  )
+  const marker = <div className="my-2 w-0.5 shrink-0 rounded-full bg-accent" />
 
   return (
-    <div
-      className="flex flex-col min-h-0 min-w-0"
-      style={{ flex: column.flex }}
-      data-column-id={column.id}
-    >
-      {/* Tab bar */}
+    <div className="flex min-h-0 min-w-0 flex-col" style={{ flex: column.flex }} data-column-id={column.id}>
       <div
-        ref={tabBarRef}
-        className={`flex items-center bg-bg-tertiary border-b border-border ${
-          isDragOver ? 'ring-1 ring-inset ring-accent/40' : ''
-        }`}
-        style={{ padding: '0 4px' }}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        ref={row}
+        className={cn(
+          'group/fit flex h-9 shrink-0 items-center gap-1 overflow-hidden border-b border-border bg-bg-secondary pr-1.5',
+          dropIndex != null && 'bg-accent-subtle'
+        )}
+        {...dropZone}
       >
-        <div className="flex items-center flex-1 min-w-0">
-          {column.tabs.map((tab, i) => (
-            <React.Fragment key={tab}>
-              {isDragOver && dragOverInfo?.index === i && (
-                <div className="w-[2px] h-5 bg-accent rounded-full flex-shrink-0" />
-              )}
-              <DraggableTab
-                tab={tab}
-                active={tab === column.activeTab}
-                disabled={disabledTabs?.has(tab)}
-                disabledTooltip={disabledTooltip}
-                columnId={column.id}
-                closable={isDynamicTab(tab)}
-                badge={badge?.tab === tab ? badge.count : undefined}
-                status={tabStatus?.(tab)}
-                onClick={() => {
-                  setActiveTab(column.id, tab)
-                  onTabStatusClear?.(tab)
-                }}
-                onClose={() => onCloseDynamicTab(tab)}
-              />
-            </React.Fragment>
-          ))}
-          {isDragOver && dragOverInfo?.index === column.tabs.length && (
-            <div className="w-[2px] h-5 bg-accent rounded-full flex-shrink-0" />
-          )}
-        </div>
-        <div className="flex items-center flex-shrink-0 gap-0.5" style={{ marginLeft: '4px' }}>
+        {isEmpty ? null : (
+          <Tabs label="Workspace tabs" className="h-full">
+            {column.tabs.map((tab, i) => (
+              <React.Fragment key={tab}>
+                {dropIndex === i ? marker : null}
+                <WorkspaceTab
+                  tab={tab}
+                  columnId={column.id}
+                  active={tab === column.activeTab}
+                  disabled={disabledTabs?.has(tab)}
+                  disabledTooltip={disabledTooltip}
+                  badge={badge?.tab === tab ? badge.count : undefined}
+                  status={tabStatus?.(tab)}
+                  onSelect={() => {
+                    setActiveTab(column.id, tab)
+                    onTabStatusClear?.(tab)
+                  }}
+                  onClose={() => onCloseDynamicTab(tab)}
+                />
+              </React.Fragment>
+            ))}
+            {dropIndex === column.tabs.length ? marker : null}
+          </Tabs>
+        )}
+        <div className={cn('flex shrink-0', isEmpty && 'pl-1.5')}>
           <AddTabMenu columnId={column.id} onAdd={onAddDynamicTab} />
-          <IconButton label="Split editor" size="sm" onClick={onSplit} disabled={!canSplit}>
-            <SplitIcon />
-          </IconButton>
-          {canClose && (
-            <IconButton label="Close split" size="sm" onClick={() => closeColumn(column.id)}>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {isFirst ? (
+            <div className="mr-1 flex items-center border-r border-border pr-1 empty:hidden">
+              <CustomButtonBar placement="session-toolbar" />
+            </div>
+          ) : null}
+          <div className="flex group-data-[fit~=split]/fit:hidden">
+            <IconButton label="Split editor" onClick={onSplit} disabled={!canSplit}>
+              <SplitIcon />
+            </IconButton>
+          </div>
+          {canClose ? (
+            <IconButton label="Close split" onClick={() => closeColumn(column.id)}>
               <CloseIcon />
             </IconButton>
-          )}
+          ) : null}
         </div>
       </div>
 
-      {/* Custom button toolbar */}
-      <CustomButtonBar placement="session-toolbar" />
-
-      {/* Content — portal targets get moved here by parent workspace */}
       {isEmpty ? (
         <div
-          className={`flex-1 flex flex-col items-center justify-center min-h-0 relative transition-colors ${
-            isDragOver ? 'bg-accent-subtle' : ''
-          }`}
           data-column-content
-          onDragOver={handleBodyDragOver}
-          onDragLeave={handleBodyDragLeave}
-          onDrop={handleBodyDrop}
+          className={cn('relative flex min-h-0 flex-1 transition-colors', dropIndex != null && 'bg-accent-subtle')}
+          {...dropZone}
         >
-          <div className="text-text-muted text-sm text-center" style={{ padding: '20px' }}>
-            {isDragOver ? (
-              <span className="text-accent">Drop tab here</span>
-            ) : (
-              <span>Drag tabs here</span>
-            )}
-          </div>
+          <EmptyState
+            icon={SplitIcon}
+            title={dropIndex != null ? 'Drop the tab here' : 'Nothing in this split yet'}
+            description="Drag a tab here, or add one with the + above."
+          />
         </div>
       ) : (
-        <div className="flex-1 flex flex-col min-h-0 relative" data-column-content />
+        <div className="relative flex min-h-0 flex-1 flex-col" data-column-content />
       )}
     </div>
   )
 }
-
-/* ── Add Tab Menu ─────────────────────────────────────── */
 
 export function AddTabMenu({
   columnId,
@@ -365,168 +186,17 @@ export function AddTabMenu({
   columnId: string
   onAdd: (columnId: string, type: DynamicTabType) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
   return (
-    <div ref={menuRef} className="relative">
-      <IconButton label="Add tab" size="sm" onClick={() => setOpen(!open)}>
+    <DropdownMenu
+      align="start"
+      items={[
+        { label: 'New agent', icon: AgentIcon, onClick: () => onAdd(columnId, 'agent') },
+        { label: 'New terminal', icon: TerminalIcon, onClick: () => onAdd(columnId, 'terminal') },
+      ]}
+    >
+      <IconButton label="Add tab">
         <PlusIcon />
       </IconButton>
-      {open && (
-        <div
-          className="absolute right-0 top-full mt-1 bg-bg-secondary border border-border rounded-sm shadow-popover py-1 min-w-[150px]"
-          style={{ zIndex: 50 }}
-        >
-          <button
-            className="flex items-center gap-2 w-full text-left text-sm text-text hover:bg-bg-tertiary transition-colors"
-            style={{ padding: '6px 10px' }}
-            onClick={() => {
-              onAdd(columnId, 'agent')
-              setOpen(false)
-            }}
-          >
-            <ChatIcon />
-            New Agent
-          </button>
-          <button
-            className="flex items-center gap-2 w-full text-left text-sm text-text hover:bg-bg-tertiary transition-colors"
-            style={{ padding: '6px 10px' }}
-            onClick={() => {
-              onAdd(columnId, 'terminal')
-              setOpen(false)
-            }}
-          >
-            <ShellIcon />
-            New Terminal
-          </button>
-        </div>
-      )}
-    </div>
+    </DropdownMenu>
   )
-}
-
-/* ── Draggable Tab ────────────────────────────────────── */
-
-export function DraggableTab({
-  tab,
-  active,
-  disabled,
-  disabledTooltip,
-  columnId,
-  closable,
-  badge,
-  status,
-  onClick,
-  onClose,
-}: {
-  tab: WorkspaceTab
-  active: boolean
-  disabled?: boolean
-  disabledTooltip?: string
-  columnId: string
-  closable?: boolean
-  badge?: number
-  status?: 'attention' | 'completed'
-  onClick: () => void
-  onClose?: () => void
-}) {
-  const handleDragStart = useCallback(
-    (e: React.DragEvent) => {
-      if (disabled) {
-        e.preventDefault()
-        return
-      }
-      const data: DragData = { tab, sourceColumnId: columnId }
-      e.dataTransfer.setData(DRAG_MIME, JSON.stringify(data))
-      e.dataTransfer.effectAllowed = 'move'
-    },
-    [tab, columnId, disabled]
-  )
-
-  const handleClose = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      onClose?.()
-    },
-    [onClose]
-  )
-
-  const button = (
-    <button
-      data-tab={tab}
-      draggable={!disabled}
-      onDragStart={handleDragStart}
-      onClick={disabled ? undefined : onClick}
-      role="tab"
-      aria-selected={active}
-      aria-disabled={disabled}
-      className={`flex items-center gap-1.5 text-sm transition-colors relative group
-        focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset
-        ${disabled
-          ? 'text-text-muted/40 cursor-not-allowed'
-          : active
-            ? 'text-text cursor-grab active:cursor-grabbing'
-            : 'text-text-muted hover:text-text cursor-grab active:cursor-grabbing'
-        }`}
-      style={{ padding: '8px 10px' }}
-    >
-      {getTabIcon(tab)}
-      {getTabLabel(tab)}
-      {badge != null && (
-        <span className="min-w-[16px] h-[16px] rounded-full bg-warning-subtle text-warning text-xs font-medium flex items-center justify-center leading-none" style={{ padding: '0 4px' }}>
-          {badge}
-        </span>
-      )}
-      {status === 'attention' && (
-        <span
-          aria-label="Agent waiting for attention"
-          className="shrink-0 w-2 h-2 rounded-full bg-warning"
-        />
-      )}
-      {status === 'completed' && (
-        <svg
-          aria-label="Agent finished"
-          className="shrink-0 w-3 h-3 text-success"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
-        </svg>
-      )}
-      {closable && (
-        <span
-          onClick={handleClose}
-          className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity rounded-sm"
-          role="button"
-          aria-label={`Close ${getTabLabel(tab)}`}
-          tabIndex={-1}
-        >
-          <CloseIcon />
-        </span>
-      )}
-      {active && !disabled && <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />}
-    </button>
-  )
-
-  if (disabled && disabledTooltip) {
-    return <Tooltip content={disabledTooltip} side="bottom">{button}</Tooltip>
-  }
-
-  return button
 }

@@ -484,7 +484,6 @@ export interface PRConversationComment {
   body: string
   author: string
   createdAt: string
-  authorAssociation: string
 }
 
 export interface PRCheck {

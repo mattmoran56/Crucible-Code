@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { cloneElement, useRef, useState } from 'react'
 import { MenuList, type MenuItem } from './Menu'
 import { Popover } from './Popover'
 
@@ -6,7 +6,7 @@ export type { MenuItem } from './Menu'
 
 interface DropdownMenuProps {
   items: MenuItem[]
-  children: React.ReactElement
+  children: React.ReactElement<React.AriaAttributes>
   align?: 'start' | 'end'
 }
 
@@ -28,9 +28,14 @@ export function DropdownMenu({ items, children, align = 'end' }: DropdownMenuPro
           setOpen((was) => (was ? false : how))
         }}
         // The row behind the trigger may handle Enter and Space itself.
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key !== 'ArrowDown' || open) return
+          e.preventDefault()
+          setOpen('keyboard')
+        }}
       >
-        {children}
+        {cloneElement(children, { 'aria-haspopup': 'menu', 'aria-expanded': !!open })}
       </div>
       <Popover open={!!open} onClose={close} anchorRef={trigger} align={align}>
         <MenuList items={items} onClose={close} autoFocus={open === 'keyboard'} />

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { UpdateStatus } from '../../../shared/types'
+import type { UpdateStatus } from '../../shared/types'
 
 interface UpdateState {
   status: UpdateStatus

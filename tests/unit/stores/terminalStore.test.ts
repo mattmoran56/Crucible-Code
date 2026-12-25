@@ -171,7 +171,7 @@ describe('terminalStore.spawnTerminal', () => {
   it('spawns again for the same key after the previous spawn settles and was killed', async () => {
     spawn.mockResolvedValueOnce('t1')
     await useTerminalStore.getState().spawnTerminal('s1', 'S', '/wt')
-    await useTerminalStore.getState().killTerminal('s1')
+    useTerminalStore.setState({ terminals: {} })
     spawn.mockResolvedValueOnce('t2')
     const id = await useTerminalStore.getState().spawnTerminal('s1', 'S', '/wt')
     expect(id).toBe('t2')
@@ -192,30 +192,6 @@ describe('terminalStore.spawnTerminal', () => {
     const id = await useTerminalStore.getState().spawnTerminal('s1', 'S', '/wt')
     expect(id).toBe('t-retry')
     expect(spawn).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('terminalStore.killTerminal', () => {
-  it('destroys the xterm instance, kills the PTY and forgets the terminal', async () => {
-    seedTerminal('s1:shell', 'term-1', 's1')
-    await useTerminalStore.getState().killTerminal('s1')
-    expect(destroyMock).toHaveBeenCalledWith('term-1')
-    expect(kill).toHaveBeenCalledWith('term-1')
-    expect(useTerminalStore.getState().terminals).toEqual({})
-  })
-
-  it('only removes the requested mode and leaves the sibling terminal', async () => {
-    seedTerminal('s1:shell', 'term-sh', 's1', 'shell')
-    seedTerminal('s1:claude', 'term-cl', 's1', 'claude')
-    await useTerminalStore.getState().killTerminal('s1', 'claude')
-    expect(kill).toHaveBeenCalledWith('term-cl')
-    expect(Object.keys(useTerminalStore.getState().terminals)).toEqual(['s1:shell'])
-  })
-
-  it('is a no-op when no terminal exists for the session', async () => {
-    await useTerminalStore.getState().killTerminal('ghost')
-    expect(destroyMock).not.toHaveBeenCalled()
-    expect(kill).not.toHaveBeenCalled()
   })
 })
 
@@ -302,26 +278,11 @@ describe('terminalStore.spawnDynamicTerminal', () => {
   })
 })
 
-describe('terminalStore.getDynamicTerminal / killDynamicTerminal', () => {
+describe('terminalStore.getDynamicTerminal', () => {
   it('getDynamicTerminal looks up by tab and session', () => {
     seedTerminal('dyn:tab-1:s1', 'dyn-1', 's1', 'shell', 'tab-1')
     expect(useTerminalStore.getState().getDynamicTerminal('tab-1', 's1')?.terminalId).toBe('dyn-1')
     expect(useTerminalStore.getState().getDynamicTerminal('tab-2', 's1')).toBeUndefined()
-  })
-
-  it('killDynamicTerminal removes only the targeted dynamic terminal', async () => {
-    seedTerminal('dyn:tab-1:s1', 'dyn-a', 's1', 'shell', 'tab-1')
-    seedTerminal('dyn:tab-1:s2', 'dyn-b', 's2', 'shell', 'tab-1')
-    await useTerminalStore.getState().killDynamicTerminal('tab-1', 's1')
-    expect(destroyMock).toHaveBeenCalledWith('dyn-a')
-    expect(kill).toHaveBeenCalledWith('dyn-a')
-    expect(Object.keys(useTerminalStore.getState().terminals)).toEqual(['dyn:tab-1:s2'])
-  })
-
-  it('killDynamicTerminal is a no-op for an unknown tab+session pair', async () => {
-    await useTerminalStore.getState().killDynamicTerminal('nope', 's1')
-    expect(kill).not.toHaveBeenCalled()
-    expect(destroyMock).not.toHaveBeenCalled()
   })
 })
 

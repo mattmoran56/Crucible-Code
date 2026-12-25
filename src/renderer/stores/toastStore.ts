@@ -18,6 +18,8 @@ export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
 
   addToast: (type, message) => {
+    // Something that keeps failing (a poll) must not stack the same error.
+    if (get().toasts.some((t) => t.type === type && t.message === message)) return
     const id = crypto.randomUUID()
     set({ toasts: [...get().toasts, { id, type, message }] })
     // An error stays until dismissed: it may be the only trace of what failed.

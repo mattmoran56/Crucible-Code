@@ -84,10 +84,13 @@ export const stampOf = (line: unknown): string | null => {
   return null
 }
 
-/** Usage an assistant message reports (cumulative for the turn — take the latest). */
+/**
+ * Usage an assistant message reports (cumulative for the turn — take the
+ * latest). A sub-agent's messages are its own context, not this one's.
+ */
 export const usageIn = (line: unknown): VisualAgentUsage | null => {
   const raw = obj(line)
-  if (!raw || str(raw.type) !== 'assistant') return null
+  if (!raw || str(raw.type) !== 'assistant' || str(raw.parent_tool_use_id)) return null
   const message = obj(raw.message)
   return message ? usageOf(message.usage) : null
 }

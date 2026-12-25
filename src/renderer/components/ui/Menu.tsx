@@ -18,7 +18,7 @@ export interface MenuItem {
 interface MenuListProps {
   items: MenuItem[]
   onClose: () => void
-  /** Focus the first item on mount: set when opened from the keyboard. */
+  /** Start on the first item, or the ticked one: set when opened from the keyboard. */
   autoFocus?: boolean
 }
 
@@ -27,24 +27,46 @@ export function MenuList({ items, onClose, autoFocus = false }: MenuListProps) {
   const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (autoFocus) list.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+    const el = list.current
+    const first =
+      el?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
+      el?.querySelector<HTMLElement>('button:not(:disabled)')
+    // Opened with the mouse, the list itself takes focus so arrow keys work.
+    ;(autoFocus && first ? first : el)?.focus()
   }, [autoFocus])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      onClose()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     const buttons = Array.from(
       list.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []
     )
     const at = buttons.indexOf(document.activeElement as HTMLElement)
-    buttons[(at + step + buttons.length) % buttons.length]?.focus()
+    const last = buttons.length - 1
+    const next =
+      e.key === 'Home' || (e.key === 'ArrowDown' && at === last)
+        ? 0
+        : e.key === 'End' || (e.key === 'ArrowUp' && at <= 0)
+          ? last
+          : at + (e.key === 'ArrowDown' ? 1 : -1)
+    buttons[next]?.focus()
   }
 
   const choices = items.some((item) => item.checked !== undefined)
 
   return (
-    <div ref={list} role="menu" onKeyDown={onKeyDown} className="flex min-w-40 flex-col p-1">
+    <div
+      ref={list}
+      role="menu"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      className="flex min-w-40 flex-col p-1 outline-none"
+    >
       {items.map((item, i) => {
         const Icon = item.icon
         const danger = item.variant === 'danger'
@@ -61,7 +83,7 @@ export function MenuList({ items, onClose, autoFocus = false }: MenuListProps) {
                 item.onClick()
               }}
               className={cn(
-                'flex h-7 w-full items-center gap-2 whitespace-nowrap rounded-sm px-2 text-left text-sm transition-colors focus-ring-inset disabled:opacity-50',
+                'flex h-7 pointer-coarse:h-11 w-full items-center gap-2 whitespace-nowrap rounded-sm px-2 text-left text-sm transition-colors focus-ring-inset disabled:opacity-50',
                 danger
                   ? 'text-danger enabled:hover:bg-danger-subtle focus-visible:bg-danger-subtle'
                   : 'text-text enabled:hover:bg-hover focus-visible:bg-hover'

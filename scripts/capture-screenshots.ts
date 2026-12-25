@@ -193,7 +193,7 @@ const targets: ScreenshotTarget[] = [
     name: 'button-settings',
     storyId: 'app-full-layout--button-settings',
     delay: 2000,
-    clickNav: 'Buttons',
+    clickNav: 'Custom buttons',
   },
   {
     name: 'new-session-dialog',
@@ -245,13 +245,13 @@ const targets: ScreenshotTarget[] = [
     name: 'startup-prompt-settings',
     storyId: 'app-full-layout--startup-prompt-settings',
     delay: 2000,
-    clickNav: 'Startup Prompts',
+    clickNav: 'Startup prompts',
   },
   {
     name: 'startup-prompt-editor',
     storyId: 'app-full-layout--startup-prompt-editor',
     delay: 2000,
-    clickNav: 'Startup Prompts',
+    clickNav: 'Startup prompts',
   },
   {
     name: 'review-loop-running',
@@ -277,7 +277,7 @@ const targets: ScreenshotTarget[] = [
     name: 'review-loop-settings',
     storyId: 'app-full-layout--review-loop-settings',
     delay: 2000,
-    clickNav: 'Review Loop',
+    clickNav: 'Review loop',
   },
   {
     name: 'code-attention',
@@ -439,7 +439,7 @@ const targets: ScreenshotTarget[] = [
   },
   {
     name: 'cloud-receiver-handlepage',
-    storyId: 'remote-handlepage--default',
+    storyId: 'remote-pairingpage--relay',
     viewport: { width: 420, height: 900 },
     delay: 800,
   },

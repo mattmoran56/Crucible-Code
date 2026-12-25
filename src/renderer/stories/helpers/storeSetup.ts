@@ -44,7 +44,7 @@ import {
   mockPRCommits,
   mockPRReviewThreads,
   mockPRComments,
-  mockSessionUsage,
+  mockSessionUsages,
   mockUsageStats,
   mockPlanUsage,
   mockNotes,
@@ -53,7 +53,6 @@ import {
   mockButtonGroups,
   mockStartupPrompts,
   mockReviewLoopSettings,
-  mockReviewLoopRunning,
 } from '@mock/mockData'
 
 interface StorySetupOptions {
@@ -135,7 +134,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
     currentProjectId: projectId,
     activeSessionId: activeSessionForStore,
     activePRNumber: options.activePRNumber ?? null,
-    activeWorkspaceTab: options.activeWorkspaceTab ?? 'agent',
     openedAsMainBranch: options.openedAsMainBranch ?? null,
     previousMainBranch: null,
     detachedWorktree: null,
@@ -213,7 +211,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
     pullRequests: mockPullRequests,
     seenPRs: [],
     loading: false,
-    hasLoaded: true,
     prCache: {},
     seenCache: {},
     collaboratorsCache: {
@@ -269,7 +266,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
           name: 'App.tsx',
           content: mockFileContent,
           savedContent: mockFileContent,
-          language: 'typescript-jsx',
         },
       ],
       activeFilePath: '/Users/dev/repos/CodeCrucible/src/renderer/App.tsx',
@@ -281,12 +277,10 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
   // Usage store
   useUsageStore.setState({
-    sessionUsages: { 'sess-1': mockSessionUsage },
+    sessionUsages: mockSessionUsages,
     stats: mockUsageStats,
     planUsage: mockPlanUsage,
-    subscription: mockPlanUsage,
     planUsageLoading: false,
-    statsLoading: false,
   })
 
   // Notes store
@@ -323,7 +317,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
   }
   useReviewLoopStore.setState({
     settings: mockReviewLoopSettings,
-    loaded: true,
     states: reviewLoopStates,
   })
 
@@ -377,14 +370,13 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
 export function resetStores() {
   useProjectStore.setState({ projects: [], activeProjectId: null, claudeAccounts: [] })
-  useSessionStore.setState({ sessions: [], currentProjectId: null, activeSessionId: null, activePRNumber: null, activeWorkspaceTab: 'agent' })
+  useSessionStore.setState({ sessions: [], currentProjectId: null, activeSessionId: null, activePRNumber: null })
   useGitStore.setState({ commits: [], changedFiles: [], workingFiles: [], selectedCommitHash: null, selectedFilePath: null, filePatch: null, loading: false })
   useNotificationStore.setState({ contextStatuses: new Map(), sessionProjectMap: new Map() })
   usePRStore.setState({
     pullRequests: [],
     seenPRs: [],
     loading: false,
-    hasLoaded: false,
     prCache: {},
     seenCache: {},
     collaboratorsCache: {},
@@ -397,14 +389,13 @@ export function resetStores() {
   usePRListDisplayStore.setState({ default: DEFAULT_PR_LIST_DISPLAY, byRepo: {} })
   usePRReviewStore.setState({ prNumber: null, files: [], selectedFilePath: null, fullDiff: null, comments: [], detail: null, conversationComments: [], checks: [], commits: [] })
   useEditorStore.setState({ editorMode: false, openFiles: [], activeFilePath: null })
-  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, subscription: null, planUsageLoading: false })
+  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false })
   useNotesStore.setState({ notes: [], selectedNoteId: null })
   useSettingsStore.setState({ isOpen: false })
   useButtonStore.setState({ buttons: [], groups: [], runningButtons: {} })
   useStartupPromptStore.setState({ byProject: {}, loadingProjects: new Set() })
   useReviewLoopStore.setState({
     settings: mockReviewLoopSettings,
-    loaded: false,
     states: {},
   })
   useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: {} })

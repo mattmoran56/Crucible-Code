@@ -1,4 +1,4 @@
-// The effort pill beside the model pill. Same popover as the model pill; a
+// The effort picker beside the model picker. Same popover; a
 // change restarts the agent's process on the new `--effort` (resuming the
 // conversation), so it is only offered between turns.
 
@@ -17,7 +17,7 @@ const EFFORT_HINTS: Record<ClaudeEffort, string> = {
   max: 'Thinks longest; uses the most of your plan',
 }
 
-/** The pill's options: the account default first, then each level. */
+/** The options: the account default first, then each level. */
 export const EFFORT_OPTIONS: readonly VisualAgentModel[] = [
   { id: DEFAULT_ID, label: 'Default effort', hint: "Your account's default level" },
   ...CLAUDE_EFFORTS.map((level) => ({ id: level, label: `${EFFORT_LABELS[level]} effort`, hint: EFFORT_HINTS[level] })),

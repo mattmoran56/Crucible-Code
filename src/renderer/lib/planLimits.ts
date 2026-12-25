@@ -1,5 +1,6 @@
 import type { PlanLimit, PlanUsage, RateLimitWindow, SessionUsage } from '../../shared/types'
 import { SESSION_LIMIT, WEEK_LIMIT, modelLimit } from '../../shared/planLimits'
+import { clockTime, formatDuration } from './time'
 
 interface Reading {
   limit: PlanLimit
@@ -56,8 +57,8 @@ const SCOPE_ORDER: Record<PlanLimit['scope'], number> = { session: 0, week: 1, m
 /**
  * One list of plan limits for the UI: the account's own answer combined with
  * what the live session reports, taking the fresher reading of each window. A
- * reading whose window has already reset loses to one that hasn't. Ordered
- * session, week, then models.
+ * reading whose window has already reset loses to one that hasn't, and reads as
+ * unused when it is all we have. Ordered session, week, then models.
  */
 export function mergedPlanLimits(
   planUsage: PlanUsage | null,
@@ -85,6 +86,28 @@ export function mergedPlanLimits(
     }
   }
   return [...best.values()]
-    .map((r) => r.limit)
+    .map((r) => (hasReset(r) ? { ...r.limit, usedPercentage: 0, resetsAt: null } : r.limit))
     .sort((a, b) => SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope])
+}
+
+/** The limit closest to stopping work, or null when none are known. */
+export function tightestLimit(limits: PlanLimit[]): PlanLimit | null {
+  return limits.reduce<PlanLimit | null>(
+    (worst, limit) => (!worst || limit.usedPercentage > worst.usedPercentage ? limit : worst),
+    null
+  )
+}
+
+const DAY_MS = 24 * 60 * 60_000
+
+/** "Resets in 3h 20m" within a day, "Resets Tue 14:00" within the week, then "Resets 3 Mar". */
+export function formatReset(resetsAt: number, now: number = Date.now()): string {
+  const at = new Date(resetsAt * 1000)
+  const left = at.getTime() - now
+  if (left < DAY_MS) return `Resets in ${formatDuration(Math.max(60_000, left))}`
+  if (left > 6 * DAY_MS) {
+    return `Resets ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+  }
+  const day = at.toLocaleDateString(undefined, { weekday: 'short' })
+  return `Resets ${day} ${clockTime(resetsAt)}`
 }

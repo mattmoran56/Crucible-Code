@@ -7,9 +7,59 @@ import type { Commit, FileDiff, PRFile } from '../../shared/types'
 
 const execFileAsync = promisify(execFile)
 
+/** Git's well-known empty tree: what a commit without a parent is compared with. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+
 function git(repoPath: string): SimpleGit {
-  return simpleGit(repoPath)
+  // Non-ASCII paths as they are, not "\\321\\204.ts": the UI matches files by path.
+  return simpleGit({ baseDir: repoPath, config: ['core.quotepath=false'] })
 }
+
+const FILE_STATUS: Record<string, FileDiff['status']> = {
+  A: 'added',
+  C: 'added',
+  D: 'deleted',
+  R: 'renamed',
+}
+
+/**
+ * The files a `git diff <args>` touches, with status and line counts. A rename
+ * is listed once, under its new path. Uses `-z` so no path is quoted or cut.
+ */
+async function diffFiles(g: SimpleGit, args: string[]): Promise<FileDiff[]> {
+  const fields = (await g.raw(['diff', '--raw', '--numstat', '-z', '--find-renames', ...args])).split('\0')
+  const files = new Map<string, FileDiff>()
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i]
+    if (field.startsWith(':')) {
+      const code = field.slice(field.lastIndexOf(' ') + 1).charAt(0)
+      const moved = code === 'R' || code === 'C'
+      const filePath = fields[i + (moved ? 2 : 1)]
+      i += moved ? 2 : 1
+      if (!files.has(filePath)) {
+        files.set(filePath, { filePath, status: FILE_STATUS[code] ?? 'modified', insertions: 0, deletions: 0 })
+      }
+      continue
+    }
+    const stat = field.match(/^(\d+|-)\t(\d+|-)\t([\s\S]*)$/)
+    if (!stat) continue
+    // A rename leaves the path empty here and puts old and new after it.
+    const filePath = stat[3] || fields[i + 2]
+    if (!stat[3]) i += 2
+    const file = files.get(filePath)
+    if (!file) continue
+    file.insertions = Number(stat[1]) || 0
+    file.deletions = Number(stat[2]) || 0
+  }
+  return [...files.values()]
+}
+
+const toPRFile = (f: FileDiff): PRFile => ({
+  path: f.filePath,
+  status: f.status,
+  additions: f.insertions,
+  deletions: f.deletions,
+})
 
 /** Git instance with LFS hooks suppressed — use for checkout operations */
 function gitNoLFS(repoPath: string): SimpleGit {
@@ -42,21 +92,9 @@ export async function getDiff(repoPath: string, commitHash: string): Promise<Fil
     await g.raw(['rev-parse', '--verify', parentRef])
   } catch {
     // Root commit: diff against the git empty tree
-    parentRef = '4b825dc642cb6eb9a060e54bf899d69f82cf7202'
+    parentRef = EMPTY_TREE
   }
-  const diff = await g.diffSummary([parentRef, commitHash])
-  return diff.files.map((f) => ({
-    filePath: f.file,
-    status: f.binary
-      ? 'modified'
-      : (f as any).status === 'added'
-        ? 'added'
-        : (f as any).status === 'deleted'
-          ? 'deleted'
-          : 'modified',
-    insertions: (f as any).insertions ?? 0,
-    deletions: (f as any).deletions ?? 0,
-  }))
+  return diffFiles(g, [parentRef, commitHash])
 }
 
 export async function getFileDiff(
@@ -76,7 +114,7 @@ export async function getFileDiff(
     return g.diff([`${commitHash}~1`, commitHash, '--', filePath])
   }
   // Root commit: diff against empty tree
-  return g.diff(['4b825dc642cb6eb9a060e54bf899d69f82cf7202', commitHash, '--', filePath])
+  return g.diff([EMPTY_TREE, commitHash, '--', filePath])
 }
 
 export interface CheckoutResult {
@@ -346,9 +384,10 @@ export async function getCommitStatuses(repoPath: string): Promise<CommitStatuse
     const result = await g.raw(['log', `origin/${branch}..HEAD`, '--format=%H'])
     unpushedHashes = result.trim().split('\n').filter(Boolean)
   } catch {
-    // No remote branch yet — all local commits are unpushed
+    // The branch isn't on the remote yet: count only what no remote branch has,
+    // not the whole history it was cut from.
     try {
-      const result = await g.raw(['log', 'HEAD', '--format=%H'])
+      const result = await g.raw(['log', 'HEAD', '--not', '--remotes', '--format=%H'])
       unpushedHashes = result.trim().split('\n').filter(Boolean)
     } catch {}
   }
@@ -412,42 +451,8 @@ async function synthesizeAddedFileDiff(repoPath: string, filePath: string): Prom
 
 // ── Branch comparison (PR preview) ─────────────────────────────────────────
 
-const STATUS_MAP: Record<string, string> = {
-  A: 'added',
-  M: 'modified',
-  D: 'deleted',
-  R: 'renamed',
-}
-
 export async function getCompareFiles(repoPath: string, baseBranch: string): Promise<PRFile[]> {
-  const g = git(repoPath)
-  const ref = `${baseBranch}...HEAD`
-
-  // Get line stats
-  const numstat = await g.raw(['diff', '--numstat', ref])
-  const statsMap = new Map<string, { additions: number; deletions: number }>()
-  for (const line of numstat.trim().split('\n').filter(Boolean)) {
-    const [add, del, ...pathParts] = line.split('\t')
-    const filePath = pathParts.join('\t') // handle paths with tabs (renames)
-    statsMap.set(filePath, {
-      additions: add === '-' ? 0 : parseInt(add, 10),
-      deletions: del === '-' ? 0 : parseInt(del, 10),
-    })
-  }
-
-  // Get file statuses
-  const nameStatus = await g.raw(['diff', '--name-status', ref])
-  const files: PRFile[] = []
-  for (const line of nameStatus.trim().split('\n').filter(Boolean)) {
-    const [statusCode, ...pathParts] = line.split('\t')
-    // Renames have two paths: old\tnew — use the new path
-    const filePath = pathParts.length > 1 ? pathParts[pathParts.length - 1] : pathParts[0]
-    const status = STATUS_MAP[statusCode.charAt(0)] || 'modified'
-    const stats = statsMap.get(filePath) || statsMap.get(pathParts[0]) || { additions: 0, deletions: 0 }
-    files.push({ path: filePath, status, ...stats })
-  }
-
-  return files
+  return (await diffFiles(git(repoPath), [`${baseBranch}...HEAD`])).map(toPRFile)
 }
 
 export async function getCompareDiff(repoPath: string, baseBranch: string): Promise<string> {
@@ -479,54 +484,29 @@ export async function getCommitFullDiff(repoPath: string, commitHash: string): P
   try {
     await g.raw(['rev-parse', '--verify', parentRef])
   } catch {
-    parentRef = '4b825dc642cb6eb9a060e54bf899d69f82cf7202'
+    parentRef = EMPTY_TREE
   }
   return g.diff([parentRef, commitHash])
 }
 
 export async function getWorkingFilesPR(repoPath: string): Promise<PRFile[]> {
-  const g = git(repoPath)
-  const status = await g.status()
-  const allFiles = [
-    ...status.modified.map((f) => ({ path: f, status: 'modified' })),
-    ...status.not_added.map((f) => ({ path: f, status: 'added' })),
-    ...status.created.map((f) => ({ path: f, status: 'added' })),
-    ...status.deleted.map((f) => ({ path: f, status: 'deleted' })),
-    ...status.renamed.map((f) => ({ path: (f as any).to ?? String(f), status: 'renamed' })),
-    ...status.staged.map((f) => ({ path: f, status: 'modified' })),
-  ]
-  // Dedupe by path
-  const seen = new Set<string>()
-  const files: PRFile[] = []
-  for (const f of allFiles) {
-    if (seen.has(f.path)) continue
-    seen.add(f.path)
-    files.push({ path: f.path, status: f.status, additions: 0, deletions: 0 })
-  }
-  return files
+  return (await getWorkingChangedFiles(repoPath)).map(toPRFile)
 }
 
+/** Everything that differs from the last commit: staged, unstaged and untracked. */
 export async function getWorkingChangedFiles(repoPath: string): Promise<FileDiff[]> {
-  const status = await git(repoPath).status()
-  const files: FileDiff[] = []
-
-  for (const f of status.modified) {
-    files.push({ filePath: f, status: 'modified', insertions: 0, deletions: 0 })
-  }
-  for (const f of status.not_added) {
-    files.push({ filePath: f, status: 'added', insertions: 0, deletions: 0 })
-  }
-  for (const f of status.created) {
-    files.push({ filePath: f, status: 'added', insertions: 0, deletions: 0 })
-  }
-  for (const f of status.deleted) {
-    files.push({ filePath: f, status: 'deleted', insertions: 0, deletions: 0 })
-  }
-  for (const f of status.renamed) {
-    files.push({ filePath: (f as any).to ?? f, status: 'renamed', insertions: 0, deletions: 0 })
-  }
-
-  return files
+  const g = git(repoPath)
+  const [tracked, untracked] = await Promise.all([
+    // No HEAD before the first commit.
+    diffFiles(g, ['HEAD']).catch(() => diffFiles(g, [EMPTY_TREE])),
+    g.raw(['ls-files', '--others', '--exclude-standard', '-z']),
+  ])
+  const seen = new Set(tracked.map((f) => f.filePath))
+  const added = untracked
+    .split('\0')
+    .filter((filePath) => filePath && !seen.has(filePath))
+    .map((filePath): FileDiff => ({ filePath, status: 'added', insertions: 0, deletions: 0 }))
+  return [...tracked, ...added].sort((a, b) => a.filePath.localeCompare(b.filePath))
 }
 
 // ── Per-file mutations (for context-menu actions) ─────────────────────────
