@@ -593,9 +593,6 @@ export const useVisualAgentStore = create<VisualAgentStoreState>((set, get) => {
   }
 })
 
-export const visualAgentUi = (agentId: string): VisualAgentUi =>
-  useVisualAgentStore.getState().ui[agentId] ?? EMPTY_UI
-
 export { EMPTY_UI as EMPTY_VISUAL_AGENT_UI }
 export type { VisualAgentUi }
 

@@ -2,7 +2,6 @@
 // <body>, or inside this panel on something that does not take typing) goes
 // into the composer, and a plain click on the conversation focuses it —
 // without stealing a click that ended a text selection or hit a control.
-// Ported from Jef's `composerFocus.ts`.
 
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { ownsClick, takesTyping, typedKey } from './composerKeys'
@@ -67,6 +66,8 @@ export function useComposerFocus({
       const from = pressed.current
       pressed.current = null
       if (!live.current || !from) return
+      // A dialog or menu opened from the panel is drawn elsewhere on the page.
+      if (!event.currentTarget.contains(event.target as Node)) return
       if (Math.abs(event.clientX - from.x) > SLOP || Math.abs(event.clientY - from.y) > SLOP) return
       const selection = window.getSelection?.()
       if (selection && !selection.isCollapsed) return

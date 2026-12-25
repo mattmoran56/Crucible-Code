@@ -30,11 +30,11 @@ export const Open: Story = {
     const [settingsOpen, setSettingsOpen] = useState(false)
     return (
       <div className="h-screen bg-bg text-text flex flex-col">
-        <header className="flex items-center h-14 bg-bg-tertiary border-b border-border">
+        <header className="flex h-12 items-center border-b border-border bg-bg-secondary px-1.5">
           <HamburgerButton onClick={() => setOpen(true)} />
-          <span className="text-base font-semibold ml-2">Crucible Code</span>
+          <span className="ml-2 text-sm font-semibold">Crucible Code</span>
         </header>
-        <main className="flex-1 flex items-center justify-center text-text-muted text-sm">
+        <main className="flex-1 flex items-center justify-center text-sm text-text-muted">
           (workspace)
         </main>
         <MobileNav
@@ -57,11 +57,11 @@ export const Open: Story = {
 export const Closed: Story = {
   render: () => (
     <div className="h-screen bg-bg text-text flex flex-col">
-      <header className="flex items-center h-14 bg-bg-tertiary border-b border-border">
+      <header className="flex h-12 items-center border-b border-border bg-bg-secondary px-1.5">
         <HamburgerButton onClick={() => {}} />
-        <span className="text-base font-semibold ml-2">Crucible Code</span>
+        <span className="ml-2 text-sm font-semibold">Crucible Code</span>
       </header>
-      <main className="flex-1 flex items-center justify-center text-text-muted text-sm">
+      <main className="flex-1 flex items-center justify-center text-sm text-text-muted">
         Tap the hamburger to open the drawer.
       </main>
       <MobileNav

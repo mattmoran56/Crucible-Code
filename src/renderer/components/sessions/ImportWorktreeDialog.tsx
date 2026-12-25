@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react'
+import type { Project, WorktreeInfo } from '../../../shared/types'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useToastStore } from '../../stores/toastStore'
-import type { Project, WorktreeInfo } from '../../../shared/types'
-import { Dialog } from '../ui/Dialog'
-import { Button } from '../ui/Button'
-import { ListBox, ListItem } from '../ui/ListBox'
+import { Button, Dialog, EmptyState, ListBox, ListItem, Spinner } from '../ui'
 
 interface Props {
   open: boolean
@@ -12,9 +10,11 @@ interface Props {
   onClose: () => void
 }
 
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
 export function ImportWorktreeDialog({ open, project, onClose }: Props) {
-  const [worktrees, setWorktrees] = useState<WorktreeInfo[]>([])
-  const [loading, setLoading] = useState(false)
+  const [worktrees, setWorktrees] = useState<WorktreeInfo[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   const { sessions, importWorktree } = useSessionStore()
@@ -22,76 +22,77 @@ export function ImportWorktreeDialog({ open, project, onClose }: Props) {
   useEffect(() => {
     if (!open) return
     setSelectedPath(null)
-    setLoading(true)
+    setWorktrees(null)
+    setLoadError(null)
+    window.api.worktree
+      .list(project.repoPath)
+      .then((all: WorktreeInfo[]) => {
+        const taken = new Set([project.repoPath, ...sessions.map((s) => s.worktreePath)])
+        setWorktrees(all.filter((wt) => !taken.has(wt.path)))
+      })
+      .catch((err) => setLoadError(errorText(err)))
+    // Not on `sessions`: a background change to them must not reset the choice.
+  }, [open, project.repoPath])
 
-    window.api.worktree.list(project.repoPath).then((all) => {
-      const sessionPaths = new Set(sessions.map((s) => s.worktreePath))
-      // Filter out the main worktree (bare repo) and any already-tracked sessions
-      const untracked = all.filter(
-        (wt) => !sessionPaths.has(wt.path) && wt.path !== project.repoPath
-      )
-      setWorktrees(untracked)
-      setLoading(false)
-    })
-  }, [open, project.repoPath, sessions])
-
-  const handleImport = async () => {
-    const wt = worktrees.find((w) => w.path === selectedPath)
-    if (!wt) return
+  const importSelected = async () => {
+    const worktree = worktrees?.find((w) => w.path === selectedPath)
+    if (!worktree) return
     setImporting(true)
     try {
-      await importWorktree(project.id, wt)
+      await importWorktree(project.id, worktree)
       onClose()
     } catch (err) {
-      const { addToast } = useToastStore.getState()
-      addToast('error', err instanceof Error ? err.message : String(err))
+      useToastStore.getState().addToast('error', errorText(err))
     } finally {
       setImporting(false)
     }
   }
 
-  // Derive a display name from the worktree path (last segment)
-  const displayName = (wt: WorktreeInfo) => {
-    const segments = wt.path.split('/')
-    return segments[segments.length - 1] || wt.path
-  }
-
   return (
-    <Dialog open={open} onClose={onClose} title="Import Existing Worktree">
-      {loading ? (
-        <p className="text-text-muted text-xs text-center py-4">Loading worktrees...</p>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Import existing worktree"
+      description="Makes a session from a worktree created outside Crucible."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={importSelected} disabled={!selectedPath} loading={importing}>
+            Import worktree
+          </Button>
+        </>
+      }
+    >
+      {loadError ? (
+        <EmptyState compact title="Couldn't list worktrees" description={loadError} />
+      ) : !worktrees ? (
+        <div className="flex justify-center py-6 text-text-muted">
+          <Spinner label="Loading worktrees" />
+        </div>
       ) : worktrees.length === 0 ? (
-        <p className="text-text-muted text-xs text-center py-4">No untracked worktrees found</p>
+        <EmptyState compact title="Nothing to import" description="Every worktree of this repo already has a session." />
       ) : (
-        <ListBox label="Worktrees" className="max-h-60 overflow-y-auto mb-4">
+        <ListBox
+          label="Worktrees"
+          className="max-h-60 overflow-y-auto rounded-md border border-border p-1"
+          onSelect={(i) => setSelectedPath(worktrees[i].path)}
+        >
           {worktrees.map((wt) => (
             <ListItem
               key={wt.path}
               selected={selectedPath === wt.path}
               onClick={() => setSelectedPath(wt.path)}
-              style={{ padding: '8px 10px' }}
+              title={wt.path}
+              className="rounded-sm px-2 py-1.5"
             >
-              <div className="text-xs font-medium">{displayName(wt)}</div>
-              <div className="text-[10px] text-text-muted mt-0.5">{wt.branch}</div>
+              <div className="truncate text-sm font-medium text-text">{wt.path.split('/').pop() || wt.path}</div>
+              <div className="truncate font-mono text-xs text-text-muted">{wt.branch}</div>
             </ListItem>
           ))}
         </ListBox>
       )}
-
-      <div className="flex gap-3 justify-end">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={handleImport}
-          disabled={!selectedPath}
-          loading={importing}
-        >
-          Import
-        </Button>
-      </div>
     </Dialog>
   )
 }

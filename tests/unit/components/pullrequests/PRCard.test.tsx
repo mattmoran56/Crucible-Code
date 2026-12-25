@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PRCard } from '../../../../src/renderer/components/pullrequests/PRCard'
+import { usePRStore } from '../../../../src/renderer/stores/prStore'
 import { DEFAULT_PR_LIST_DISPLAY } from '../../../../src/shared/prDisplay'
 
 const basePR = {
@@ -22,6 +23,8 @@ const basePR = {
   reviews: [],
 } as any
 
+beforeEach(() => usePRStore.setState({ currentUser: null, defaultBranch: null }))
+
 describe('PRCard', () => {
   it('renders the title and #number', () => {
     render(<PRCard pr={basePR} isNew={false} isActive={false} onClick={() => {}} />)
@@ -29,10 +32,29 @@ describe('PRCard', () => {
     expect(screen.getByText(/#42/)).toBeInTheDocument()
   })
 
-  it('renders the head→base branches', () => {
+  it('names the base branch only when it is not the default one', () => {
+    usePRStore.setState({ defaultBranch: 'develop' })
+    const { rerender } = render(<PRCard pr={{ ...basePR, baseRefName: 'develop' }} isNew={false} isActive={false} onClick={() => {}} />)
+    expect(screen.queryByText(/into/)).not.toBeInTheDocument()
+    rerender(<PRCard pr={basePR} isNew={false} isActive={false} onClick={() => {}} />)
+    expect(screen.getByText(/into main/)).toBeInTheDocument()
+  })
+
+  it('marks an unseen PR in words too, not with weight alone', () => {
+    render(<PRCard pr={basePR} isNew isActive={false} onClick={() => {}} />)
+    expect(screen.getByRole('button', { name: /Add PR review panel \(new\)/ })).toBeInTheDocument()
+  })
+
+  it('says when my review is what it is waiting for', () => {
+    usePRStore.setState({ currentUser: 'carol' })
     render(<PRCard pr={basePR} isNew={false} isActive={false} onClick={() => {}} />)
-    expect(screen.getByText(/session\/x/)).toBeInTheDocument()
-    expect(screen.getByText(/main/)).toBeInTheDocument()
+    expect(screen.getByText('Your review')).toBeInTheDocument()
+  })
+
+  it('leaves the usual wait for somebody else unsaid', () => {
+    render(<PRCard pr={basePR} isNew={false} isActive={false} onClick={() => {}} />)
+    expect(screen.queryByText(/review$/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Awaiting review')).not.toBeInTheDocument()
   })
 
   it('shows the CI passed indicator for ciStatus=success', () => {
@@ -79,7 +101,7 @@ describe('PRCard', () => {
     expect(screen.getByText('bug')).toBeInTheDocument()
   })
 
-  it('uses the merged dot for merged PRs', () => {
+  it('uses the merged icon for merged PRs', () => {
     render(
       <PRCard
         pr={{ ...basePR, state: 'MERGED' }}
@@ -91,7 +113,7 @@ describe('PRCard', () => {
     expect(screen.getByTitle('Merged')).toBeInTheDocument()
   })
 
-  it('uses the draft dot for drafts', () => {
+  it('uses the draft icon for drafts', () => {
     render(
       <PRCard
         pr={{ ...basePR, isDraft: true }}

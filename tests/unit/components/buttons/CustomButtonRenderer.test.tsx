@@ -85,7 +85,7 @@ describe('CustomButtonRenderer', () => {
       <CustomButtonRenderer button={makeButton({ confirmMessage: 'Really deploy to prod?' })} />
     )
     await user.click(screen.getByRole('button', { name: 'Deploy' }))
-    expect(screen.getByRole('dialog', { name: 'Confirm Action' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Run "Deploy"?' })).toBeInTheDocument()
     expect(screen.getByText('Really deploy to prod?')).toBeInTheDocument()
     expect(executeButton).not.toHaveBeenCalled()
   })
@@ -94,7 +94,7 @@ describe('CustomButtonRenderer', () => {
     const user = userEvent.setup()
     render(<CustomButtonRenderer button={makeButton({ confirmMessage: 'Sure?' })} />)
     await user.click(screen.getByRole('button', { name: 'Deploy' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Run' }))
     expect(executeButton).toHaveBeenCalledWith('b1')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -132,36 +132,36 @@ describe('CustomButtonRenderer', () => {
     expect(screen.getByRole('button', { name: 'Deploy (running)' })).toBeInTheDocument()
   })
 
-  it('clicking a running background button opens View Output and Cancel options', async () => {
+  it('clicking a running background button opens View output and Cancel options', async () => {
     const user = userEvent.setup()
     useButtonStore.setState({
       runningButtons: { b1: { terminalId: 't1', running: true } },
     })
     render(<CustomButtonRenderer button={makeButton()} />)
     await user.click(screen.getByRole('button', { name: 'Deploy (running)' }))
-    expect(screen.getByRole('menuitem', { name: 'View Output' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'View output' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Cancel' })).toBeInTheDocument()
   })
 
-  it('omits View Output when the run state has no terminal id', async () => {
+  it('omits View output when the run state has no terminal id', async () => {
     const user = userEvent.setup()
     useButtonStore.setState({
       runningButtons: { b1: { terminalId: '', running: true } },
     })
     render(<CustomButtonRenderer button={makeButton()} />)
     await user.click(screen.getByRole('button', { name: 'Deploy (running)' }))
-    expect(screen.queryByRole('menuitem', { name: 'View Output' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'View output' })).not.toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Cancel' })).toBeInTheDocument()
   })
 
-  it('View Output calls viewButtonOutput with the button id', async () => {
+  it('View output calls viewButtonOutput with the button id', async () => {
     const user = userEvent.setup()
     useButtonStore.setState({
       runningButtons: { b1: { terminalId: 't1', running: true } },
     })
     render(<CustomButtonRenderer button={makeButton()} />)
     await user.click(screen.getByRole('button', { name: 'Deploy (running)' }))
-    await user.click(screen.getByRole('menuitem', { name: 'View Output' }))
+    await user.click(screen.getByRole('menuitem', { name: 'View output' }))
     expect(viewButtonOutput).toHaveBeenCalledWith('b1')
   })
 
@@ -233,14 +233,14 @@ describe('ButtonGroupRenderer', () => {
     expect(executeButton).toHaveBeenCalledWith('b1')
   })
 
-  it('clicking a confirm item opens the dialog first, then executes on Confirm', async () => {
+  it('clicking a confirm item opens the dialog first, then executes on Run', async () => {
     const user = userEvent.setup()
     render(<ButtonGroupRenderer group={group} buttons={groupButtons} />)
     await user.click(screen.getByRole('button', { name: 'Tools' }))
     await user.click(screen.getByRole('menuitem', { name: 'Format' }))
     expect(executeButton).not.toHaveBeenCalled()
     expect(screen.getByText('Rewrite all files?')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Run' }))
     expect(executeButton).toHaveBeenCalledWith('b2')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -253,6 +253,17 @@ describe('ButtonGroupRenderer', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(executeButton).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('offers the output and a way to stop for a member running in the background', async () => {
+    const user = userEvent.setup()
+    useButtonStore.setState({ runningButtons: { b1: { terminalId: 't1', running: true } } })
+    render(<ButtonGroupRenderer group={group} buttons={groupButtons} />)
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    expect(screen.getByRole('menuitem', { name: 'View output: Lint' })).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Cancel: Lint' }))
+    expect(cancelButton).toHaveBeenCalledWith('b1')
+    expect(executeButton).not.toHaveBeenCalled()
   })
 
   it('marks the group trigger with the accent class when any member is running', () => {

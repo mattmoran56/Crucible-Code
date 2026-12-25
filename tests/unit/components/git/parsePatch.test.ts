@@ -171,3 +171,29 @@ describe('buildDisplayLines', () => {
     expect(tails.map((t) => t.content)).toEqual(['tail-1', 'tail-2'])
   })
 })
+
+describe('parsePatch on real git output', () => {
+  it('adds no line for the final newline or for "No newline at end of file"', () => {
+    const lines = parsePatch('@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n')
+    expect(lines.map((l) => l.type)).toEqual(['hunk', 'delete', 'add', 'expander'])
+  })
+
+  it('reads the headers of a second patch as headers, not as code', () => {
+    const one = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-1\n+2\n'
+    const lines = parsePatch(one + one)
+    expect(lines.filter((l) => l.type === 'header')).toHaveLength(6)
+    expect(lines.filter((l) => l.type === 'add').map((l) => l.newLine)).toEqual([1, 1])
+    const shown = buildDisplayLines(lines, { expandedNewLines: undefined, blobLines: null, collapsedHunks: new Set() })
+    expect(shown.some((l) => l.type === 'header')).toBe(false)
+  })
+
+  it('offers nothing below a file that is new, or already read to its end', () => {
+    expect(parsePatch('@@ -0,0 +1,2 @@\n+a\n+b\n').some((l) => l.type === 'expander')).toBe(false)
+    const shown = buildDisplayLines(parsePatch('@@ -1 +1 @@\n-a\n+b\n'), {
+      expandedNewLines: undefined,
+      blobLines: ['b'],
+      collapsedHunks: new Set(),
+    })
+    expect(shown.some((l) => l.type === 'expander')).toBe(false)
+  })
+})

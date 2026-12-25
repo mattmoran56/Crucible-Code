@@ -1,6 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AsideSplit } from '../../../../src/renderer/components/visual-agent/AsidePanel'
 import { VisualAgentPanel } from '../../../../src/renderer/components/visual-agent/VisualAgentPanel'
 import { __resetVisualAgentSubscription, useVisualAgentStore } from '../../../../src/renderer/stores/visualAgentStore'
@@ -71,6 +71,37 @@ describe('<VisualAgentPanel>', () => {
     expect(options.map((o) => o.textContent)).toEqual(['Opus 5.5Everyday', 'Fable 5.2Hardest tasks', 'Opus 4.8Older'])
     fireEvent.mouseDown(options[1])
     expect(api.setModel).toHaveBeenCalledWith('p1', 'claude-fable-5-2')
+  })
+
+  it('ends the session only once confirmed', async () => {
+    mount()
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Session actions' }))
+      fireEvent.click(screen.getByRole('menuitem', { name }))
+    }
+    pick('End session…')
+    expect(api.stop).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'End session?' })).getByRole('button', { name: 'End session' }))
+    await waitFor(() => expect(api.stop).toHaveBeenCalledWith('p1'))
+  })
+
+  it('offers Restart in the bar once the session has ended', () => {
+    useVisualAgentStore.getState().seed({ ...demoVisualAgentSnapshot('p1'), state: 'done', turnStartedAt: null })
+    render(<VisualAgentPanel agentId="p1" startOptions={{ agentId: 'p1', sessionId: 's', cwd: DEMO_CWD }} visible />)
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop turn' })).toBeNull()
+  })
+
+  it('spells the keys out only until something has been sent', () => {
+    const options = { agentId: 'p1', sessionId: 's', cwd: DEMO_CWD }
+    useVisualAgentStore.getState().seed({ ...demoVisualAgentSnapshot('p1'), state: 'idle', turnStartedAt: null, events: [], forks: [] })
+    const { unmount } = render(<VisualAgentPanel agentId="p1" startOptions={options} visible />)
+    expect(screen.getByText(/Enter to send/)).toBeInTheDocument()
+    expect(screen.getByTitle(DEMO_CWD)).toHaveTextContent('acme-web')
+    unmount()
+    useVisualAgentStore.getState().seed({ ...demoVisualAgentSnapshot('p1'), state: 'idle', turnStartedAt: null })
+    render(<VisualAgentPanel agentId="p1" startOptions={options} visible />)
+    expect(screen.queryByText(/Enter to send/)).toBeNull()
   })
 
   it('answers a pending permission ask', () => {
@@ -211,8 +242,9 @@ describe('<VisualAgentPanel> for a cloud session', () => {
 
   it('leaves out what only a local process can do: model, effort, asides, restart, end', () => {
     mountCloud()
-    expect(screen.queryByRole('button', { name: /Restart/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /End session/ })).toBeNull()
+    // Both live in the session bar's menu, which the cloud tab's own bar replaces.
+    expect(screen.queryByRole('button', { name: 'Session actions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Restart|End session/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Ask aside/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Opus|Sonnet|Default/ })).toBeNull()
     // /btw and /clear are not offered, and typed anyway they go nowhere.
@@ -223,9 +255,9 @@ describe('<VisualAgentPanel> for a cloud session', () => {
     expect(screen.getByText('Not available in this session')).toBeInTheDocument()
   })
 
-  it('shows it is working while a turn runs, with no streamed text to show', () => {
+  it('says what it is doing while a turn runs, with no streamed text to show', () => {
     mountCloud({ state: 'running', turnStartedAt: '2026-10-21T09:00:00.000Z', partial: null })
-    expect(screen.getByTestId('cloud-working')).toBeInTheDocument()
+    expect(screen.getByText('Running git push origin HEAD')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stop turn/ })).toBeInTheDocument()
   })
 

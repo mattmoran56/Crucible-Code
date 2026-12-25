@@ -1,45 +1,23 @@
-import { useContextStatus, type SessionStatus } from '../api/sessionStatus'
+import { StatusDot, TONE_TEXT, type Tone } from '@renderer/components/ui'
+import { cn } from '@renderer/lib/cn'
+import type { SessionStatus } from '../api/sessionStatus'
 
-const COLORS: Record<SessionStatus, string> = {
-  running: 'var(--color-accent)',
-  attention: 'var(--color-warning, #f7768e)',
-  completed: 'var(--color-success, #9ece6a)',
+const LOOK: Record<SessionStatus, { tone: Tone; label: string }> = {
+  running: { tone: 'accent', label: 'Running' },
+  attention: { tone: 'warning', label: 'Needs you' },
+  completed: { tone: 'success', label: 'Finished' },
 }
 
-const LABELS: Record<SessionStatus, string> = {
-  running: 'Active',
-  attention: 'Needs attention',
-  completed: 'Finished',
+/** Only "needs you" moves: it is the one that wants something done. */
+export function SessionStatusDot({ status, className }: { status: SessionStatus; className?: string }) {
+  return <StatusDot tone={LOOK[status].tone} pulse={status === 'attention'} className={className} />
 }
 
-interface Props {
-  contextId: string
-  size?: number
-}
-
-export function SessionStatusDot({ contextId, size = 8 }: Props) {
-  const status = useContextStatus(contextId)
-  if (!status) {
-    // Reserve the space so labels don't jitter when a status appears.
-    return <span style={{ width: size, height: size, display: 'inline-block' }} aria-hidden />
-  }
-  const color = COLORS[status]
-  // Pulse 'attention' so it actually grabs the user — it's the state that
-  // needs them to do something, not the others.
-  const animate = status === 'attention'
+export function SessionStatusBadge({ status }: { status: SessionStatus }) {
   return (
-    <span
-      title={LABELS[status]}
-      aria-label={LABELS[status]}
-      className={animate ? 'crucible-status-dot-pulse' : ''}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: '50%',
-        display: 'inline-block',
-        background: color,
-        flexShrink: 0,
-      }}
-    />
+    <span className={cn('flex shrink-0 items-center gap-1.5 text-xs', TONE_TEXT[LOOK[status].tone])}>
+      <SessionStatusDot status={status} />
+      {LOOK[status].label}
+    </span>
   )
 }

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { WORKING_CHANGES_HASH } from '../../stores/gitStore'
-import type { ExpanderMeta } from './DiffViewer'
+import type { ExpanderMeta } from './diff/parsePatch'
 
 interface UseExpandableBlobInput {
   repoPath: string | null
   filePath: string | null
   /** Commit being viewed, or WORKING_CHANGES_HASH when looking at uncommitted changes. */
   commitHash: string | null
+  /** Changes with the diff (its patch), so a file edited meanwhile is read again. */
+  version?: string | null
 }
 
 interface UseExpandableBlobResult {
@@ -27,22 +29,17 @@ export function useExpandableBlob({
   repoPath,
   filePath,
   commitHash,
+  version,
 }: UseExpandableBlobInput): UseExpandableBlobResult {
   const [blobLines, setBlobLines] = useState<string[] | null>(null)
   const [expandedNewLines, setExpandedNewLines] = useState<Set<number>>(new Set())
   const fetchPromiseRef = useRef<Promise<string[] | null> | null>(null)
-  const cacheKeyRef = useRef<string | null>(null)
 
-  // Reset state when the selected file changes — the blob is per-file.
   useEffect(() => {
-    const key = repoPath && filePath && commitHash ? `${commitHash}:${filePath}` : null
-    if (cacheKeyRef.current !== key) {
-      cacheKeyRef.current = key
-      setBlobLines(null)
-      setExpandedNewLines(new Set())
-      fetchPromiseRef.current = null
-    }
-  }, [repoPath, filePath, commitHash])
+    fetchPromiseRef.current = null
+    setBlobLines(null)
+    setExpandedNewLines((prev) => (prev.size === 0 ? prev : new Set()))
+  }, [repoPath, filePath, commitHash, version])
 
   const ensureBlob = useCallback(async (): Promise<string[] | null> => {
     if (blobLines) return blobLines
@@ -53,8 +50,7 @@ export function useExpandableBlob({
         try {
           let raw: string | null = null
           if (commitHash === WORKING_CHANGES_HASH) {
-            // Working changes — read the file directly from the worktree.
-            raw = await window.api.file.read(filePath, repoPath)
+            raw = await window.api.file.read(`${repoPath}/${filePath}`, repoPath)
           } else {
             raw = await window.api.git.showFile(repoPath, commitHash, filePath)
           }
@@ -70,7 +66,10 @@ export function useExpandableBlob({
       })()
     }
 
-    const lines = await fetchPromiseRef.current
+    const request = fetchPromiseRef.current
+    const lines = await request
+    // The file changed, or another was picked, while this was loading.
+    if (fetchPromiseRef.current !== request) return null
     if (lines) setBlobLines(lines)
     return lines
   }, [blobLines, repoPath, filePath, commitHash])

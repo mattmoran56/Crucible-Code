@@ -31,7 +31,6 @@ function spawnContextForProject(projectId: string): {
 
 interface ReviewLoopStoreState {
   settings: ReviewLoopSettings
-  loaded: boolean
   /** Latest state per session id (only populated for sessions whose loop has been observed) */
   states: Record<string, ReviewLoopState>
 
@@ -43,8 +42,6 @@ interface ReviewLoopStoreState {
   ) => Promise<void>
   /** Resolve effective config for a project, applying per-project overrides. */
   effectiveConfig: (projectId: string | null) => ReviewLoopConfig
-  /** Toggle the per-project enabled flag (persists). */
-  setProjectEnabled: (projectId: string, enabled: boolean) => Promise<void>
 
   start: (opts: {
     sessionId: string
@@ -66,16 +63,14 @@ const DEFAULT_SETTINGS: ReviewLoopSettings = {
 
 export const useReviewLoopStore = create<ReviewLoopStoreState>()((set, get) => ({
   settings: DEFAULT_SETTINGS,
-  loaded: false,
   states: {},
 
   loadSettings: async () => {
     try {
       const settings = await window.api.reviewLoop.getSettings()
-      set({ settings, loaded: true })
+      set({ settings })
     } catch (err: any) {
       useToastStore.getState().addToast('error', err.message ?? 'Failed to load review loop settings')
-      set({ loaded: true })
     }
   },
 
@@ -116,19 +111,6 @@ export const useReviewLoopStore = create<ReviewLoopStoreState>()((set, get) => (
       maxIterations: override.maxIterations ?? workspace.maxIterations,
       consecutiveCleanRounds: override.consecutiveCleanRounds ?? workspace.consecutiveCleanRounds,
       headless: override.headless ?? workspace.headless,
-    }
-  },
-
-  setProjectEnabled: async (projectId, enabled) => {
-    const overrides = { ...get().settings.projectOverrides }
-    const existing = overrides[projectId] ?? {}
-    overrides[projectId] = { ...existing, enabled }
-    const next: ReviewLoopSettings = { ...get().settings, projectOverrides: overrides }
-    set({ settings: next })
-    try {
-      await window.api.reviewLoop.setSettings(next)
-    } catch (err: any) {
-      useToastStore.getState().addToast('error', err.message ?? 'Failed to save')
     }
   },
 

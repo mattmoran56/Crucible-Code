@@ -3,10 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ScheduledSessionCard } from '../../../../src/renderer/components/sessions/ScheduledSessionCard'
 import {
-  formatClockTime,
   fromLocalDateTimeInputValue,
   toLocalDateTimeInputValue,
 } from '../../../../src/renderer/lib/scheduleTime'
+import { clockTime } from '../../../../src/renderer/lib/time'
 import type { QueuedSession } from '../../../../src/shared/types'
 
 const TEN_MINUTES_OUT = Date.now() + 10 * 60_000
@@ -56,7 +56,7 @@ describe('ScheduledSessionCard', () => {
 
   it('renders the absolute clock time', () => {
     setup()
-    const clock = formatClockTime(TEN_MINUTES_OUT)
+    const clock = clockTime(TEN_MINUTES_OUT)
     expect(screen.getByText(new RegExp(clock.replace(/\s/g, '\\s')))).toBeInTheDocument()
   })
 
@@ -75,28 +75,30 @@ describe('ScheduledSessionCard', () => {
     expect(screen.getByRole('button', { name: 'Actions for my-task' })).toBeInTheDocument()
   })
 
-  it('the actions menu lists Fire now, Reschedule and Cancel', async () => {
+  it('the actions menu lists Start now, Reschedule and Delete', async () => {
     const user = userEvent.setup()
     setup()
     await openMenu(user)
-    expect(screen.getByRole('menuitem', { name: 'Fire now' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Start now' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Reschedule…' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete…' })).toBeInTheDocument()
   })
 
-  it('Fire now invokes onFireNow', async () => {
+  it('Start now invokes onFireNow', async () => {
     const user = userEvent.setup()
     const { onFireNow } = setup()
     await openMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Fire now' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Start now' }))
     expect(onFireNow).toHaveBeenCalledTimes(1)
   })
 
-  it('Cancel invokes onCancel', async () => {
+  it('Delete asks first, then invokes onCancel', async () => {
     const user = userEvent.setup()
     const { onCancel, onReschedule } = setup()
     await openMenu(user)
-    await user.click(screen.getByRole('menuitem', { name: 'Cancel' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    expect(onCancel).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Delete scheduled session' }))
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onReschedule).not.toHaveBeenCalled()
   })
@@ -118,16 +120,16 @@ describe('ScheduledSessionCard', () => {
     expect(input.value).toBe(toLocalDateTimeInputValue(session.scheduledFor))
   })
 
-  it('disables Save when the picker is cleared', async () => {
+  it('disables Reschedule when the picker is cleared', async () => {
     const user = userEvent.setup()
     setup()
     await openMenu(user)
     await user.click(screen.getByRole('menuitem', { name: 'Reschedule…' }))
     fireEvent.change(screen.getByLabelText('Scheduled for'), { target: { value: '' } })
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reschedule' })).toBeDisabled()
   })
 
-  it('shows an error and disables Save for a time in the past', async () => {
+  it('shows an error and disables Reschedule for a time in the past', async () => {
     const user = userEvent.setup()
     setup()
     await openMenu(user)
@@ -135,7 +137,7 @@ describe('ScheduledSessionCard', () => {
     const past = toLocalDateTimeInputValue(Date.now() - 60 * 60_000)
     fireEvent.change(screen.getByLabelText('Scheduled for'), { target: { value: past } })
     expect(screen.getByText('Pick a time at least 30 seconds from now.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reschedule' })).toBeDisabled()
   })
 
   it('saving a valid future time calls onReschedule with the epoch ms and closes the dialog', async () => {
@@ -145,7 +147,7 @@ describe('ScheduledSessionCard', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Reschedule…' }))
     const future = toLocalDateTimeInputValue(Date.now() + 2 * 60 * 60_000)
     fireEvent.change(screen.getByLabelText('Scheduled for'), { target: { value: future } })
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }))
     expect(onReschedule).toHaveBeenCalledWith(fromLocalDateTimeInputValue(future))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

@@ -1,27 +1,27 @@
 @import "tailwindcss";
 
+/* Scan the renderer wherever the stylesheet is built from. Tailwind otherwise
+   only looks under the Vite root, so the mock app and the web receiver (their
+   own roots) would miss every class used in here. */
+@source "..";
+
 /*
- * Theme system
- *
- * Colors are defined as CSS custom properties on [data-theme].
- * The @theme block maps them into Tailwind so utilities like
- * bg-bg, text-accent, border-border etc. work automatically.
- *
- * To add a new theme: add a [data-theme="your-theme"] block below
- * with the same custom property names. Switch theme by setting
- * data-theme on <html>.
+ * Themes. Each block matches an entry in src/shared/themes.ts (the unit tests
+ * compare them); set data-theme on <html> to switch. color-scheme makes the
+ * browser's own parts (select menus, number steppers) follow suit.
  */
 
 /* --- Tokyo Night (default dark) --- */
 [data-theme="dark"], :root {
+  color-scheme: dark;
   --color-bg: #1a1b26;
-  --color-bg-secondary: #24283b;
-  --color-bg-tertiary: #1f2335;
-  --color-border: #3b4261;
+  --color-bg-secondary: #1f2030;
+  --color-bg-tertiary: #2a2c40;
+  --color-border: #31344a;
   --color-text: #c0caf5;
-  --color-text-muted: #565f89;
+  --color-text-muted: #8f97bd;
   --color-accent: #7aa2f7;
-  --color-accent-hover: #89b4fa;
+  --color-accent-hover: #9ab8fa;
   --color-success: #9ece6a;
   --color-danger: #f7768e;
   --color-warning: #e0af68;
@@ -30,46 +30,49 @@
 
 /* --- Light --- */
 [data-theme="light"] {
-  --color-bg: #f5f5f5;
-  --color-bg-secondary: #e8e8e8;
-  --color-bg-tertiary: #efefef;
-  --color-border: #d0d0d0;
+  color-scheme: light;
+  --color-bg: #fcfcfd;
+  --color-bg-secondary: #f4f4f6;
+  --color-bg-tertiary: #ececef;
+  --color-border: #dfdfe4;
   --color-text: #1a1a2e;
-  --color-text-muted: #6b7280;
-  --color-accent: #3b82f6;
-  --color-accent-hover: #2563eb;
-  --color-success: #22c55e;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
-  --color-merged: #a855f7;
+  --color-text-muted: #5b606c;
+  --color-accent: #2459d6;
+  --color-accent-hover: #1d49b4;
+  --color-success: #1a6f38;
+  --color-danger: #c2202c;
+  --color-warning: #8f5206;
+  --color-merged: #7c2fc9;
 }
 
 /* --- Soft Light (cream/pastel) --- */
 [data-theme="soft-light"] {
+  color-scheme: light;
   --color-bg: #faf6f1;
-  --color-bg-secondary: #f0ebe4;
-  --color-bg-tertiary: #f5f0ea;
-  --color-border: #ddd5ca;
+  --color-bg-secondary: #f4eee6;
+  --color-bg-tertiary: #eae2d7;
+  --color-border: #ddd3c5;
   --color-text: #3d3229;
-  --color-text-muted: #8c7e72;
-  --color-accent: #7c6f9b;
-  --color-accent-hover: #6b5e8a;
-  --color-success: #6a9e6b;
-  --color-danger: #c46a6a;
-  --color-warning: #c4976a;
-  --color-merged: #9b86b8;
+  --color-text-muted: #6a5e53;
+  --color-accent: #66588a;
+  --color-accent-hover: #544874;
+  --color-success: #3f6a42;
+  --color-danger: #a03f3f;
+  --color-warning: #80521f;
+  --color-merged: #75559a;
 }
 
 /* --- Ultra Dark --- */
 [data-theme="ultra-dark"] {
+  color-scheme: dark;
   --color-bg: #0d0d0d;
   --color-bg-secondary: #141414;
-  --color-bg-tertiary: #111111;
-  --color-border: #252525;
+  --color-bg-tertiary: #1f1f1f;
+  --color-border: #2a2a2a;
   --color-text: #d4d4d4;
-  --color-text-muted: #525252;
+  --color-text-muted: #8c8c8c;
   --color-accent: #6d9efd;
-  --color-accent-hover: #85b0ff;
+  --color-accent-hover: #92b7ff;
   --color-success: #4ade80;
   --color-danger: #fb7185;
   --color-warning: #fbbf24;
@@ -84,6 +87,7 @@
 
 /* --- Tokyo Night High Contrast --- */
 [data-theme="dark-hc"] {
+  color-scheme: dark;
   --color-bg: #101119;
   --color-bg-secondary: #1a1c2b;
   --color-bg-tertiary: #15161f;
@@ -100,6 +104,7 @@
 
 /* --- Light High Contrast --- */
 [data-theme="light-hc"] {
+  color-scheme: light;
   --color-bg: #ffffff;
   --color-bg-secondary: #f0f0f0;
   --color-bg-tertiary: #f7f7f7;
@@ -116,6 +121,7 @@
 
 /* --- Soft Light High Contrast --- */
 [data-theme="soft-light-hc"] {
+  color-scheme: light;
   --color-bg: #fdfaf6;
   --color-bg-secondary: #f3ede5;
   --color-bg-tertiary: #f8f4ee;
@@ -132,6 +138,7 @@
 
 /* --- Ultra Dark High Contrast --- */
 [data-theme="ultra-dark-hc"] {
+  color-scheme: dark;
   --color-bg: #000000;
   --color-bg-secondary: #0f0f0f;
   --color-bg-tertiary: #080808;
@@ -146,26 +153,135 @@
   --color-merged: #b69ffb;
 }
 
-/* Tailwind theme tokens — reference the CSS custom properties */
+/*
+ * Design tokens. DESIGN.md explains when to use which.
+ *
+ * Colours reference the [data-theme] properties above; everything derived from
+ * them (subtle fills, tinted borders) uses color-mix, so a new theme only has
+ * to supply the twelve base colours.
+ */
 @theme {
-  --color-bg: var(--color-bg);
-  --color-bg-secondary: var(--color-bg-secondary);
-  --color-bg-tertiary: var(--color-bg-tertiary);
-  --color-border: var(--color-border);
-  --color-text: var(--color-text);
-  --color-text-muted: var(--color-text-muted);
-  --color-accent: var(--color-accent);
-  --color-accent-hover: var(--color-accent-hover);
-  --color-success: var(--color-success);
-  --color-danger: var(--color-danger);
-  --color-warning: var(--color-warning);
-  --color-merged: var(--color-merged);
+  /* Tailwind's stock palette is off: only theme colours exist as utilities. */
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  --color-bg: #1a1b26;
+  --color-bg-secondary: #1f2030;
+  --color-bg-tertiary: #2a2c40;
+  --color-border: #31344a;
+  --color-text: #c0caf5;
+  --color-text-muted: #8f97bd;
+  --color-accent: #7aa2f7;
+  --color-accent-hover: #9ab8fa;
+  --color-success: #9ece6a;
+  --color-danger: #f7768e;
+  --color-warning: #e0af68;
+  --color-merged: #bb9af7;
+
+  /* Text and icons on a solid accent / status fill. */
+  --color-on-accent: var(--color-bg);
+  /* Outline of an interactive control: stronger than a divider. */
+  --color-border-strong: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-border));
+  /* Hover and pressed fills that work on any surface. */
+  --color-hover: color-mix(in srgb, var(--color-text) 7%, transparent);
+  --color-pressed: color-mix(in srgb, var(--color-text) 12%, transparent);
+  --color-overlay: rgb(0 0 0 / 0.5);
+  /* Dialogs, menus and toasts: the lightest surface of a light theme. */
+  --color-raised: var(--color-bg-secondary);
+
+  /* 10% keeps both the tone and muted text at 4.5:1 on top. */
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  --color-success-subtle: color-mix(in srgb, var(--color-success) 10%, transparent);
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  --color-merged-subtle: color-mix(in srgb, var(--color-merged) 10%, transparent);
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 45%, transparent);
+  --color-success-border: color-mix(in srgb, var(--color-success) 45%, transparent);
+  --color-warning-border: color-mix(in srgb, var(--color-warning) 45%, transparent);
+  --color-danger-border: color-mix(in srgb, var(--color-danger) 45%, transparent);
+  --color-merged-border: color-mix(in srgb, var(--color-merged) 45%, transparent);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+
+  /* Type scale: five sizes, no others. */
+  --text-*: initial;
+  --text-2xs: 10px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --shadow-*: initial;
+  --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.04), 0 8px 24px -4px var(--shadow-ink);
+  --shadow-dialog: 0 24px 64px -12px var(--shadow-ink);
+
+  --animate-pop: pop 120ms ease-out;
+  /* Waits before it shows, so crossing a toolbar doesn't set off a row of them. */
+  --animate-tooltip: fade 100ms ease-out 250ms both;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  --shadow-ink: rgb(0 0 0 / 0.45);
+}
+[data-theme*="light"] {
+  --shadow-ink: rgb(0 0 0 / 0.18);
+  --color-overlay: rgb(0 0 0 / 0.32);
+  --color-raised: var(--color-bg);
+}
+
+/* High-contrast themes: full-strength outlines, and tints mixed into the
+   canvas so that text on them stays at 7:1 whatever is behind. */
+[data-theme$="-hc"] {
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg));
+  --color-success-subtle: color-mix(in srgb, var(--color-success) 7%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 7%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg));
+  --color-merged-subtle: color-mix(in srgb, var(--color-merged) 7%, var(--color-bg));
+  --color-border-strong: var(--color-text-muted);
+  --color-accent-border: var(--color-accent);
+  --color-success-border: var(--color-success);
+  --color-warning-border: var(--color-warning);
+  --color-danger-border: var(--color-danger);
+  --color-merged-border: var(--color-merged);
+}
+
+/* Layers, lowest to highest. Webviews sit just above the app (see
+   CLOUD_WEB_LAYER_Z); everything portalled goes over them. */
+@utility z-sticky { z-index: 10; }
+@utility z-dialog { z-index: 9000; }
+@utility z-popover { z-index: 9500; }
+@utility z-toast { z-index: 9600; }
+@utility z-tooltip { z-index: 9700; }
+
+/* The one keyboard-focus treatment. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible { box-shadow: 0 0 0 2px var(--color-accent); }
+}
+@utility focus-ring-inset {
+  outline: none;
+  &:focus-visible { box-shadow: inset 0 0 0 2px var(--color-accent); }
+}
+
+@layer base {
+  button { cursor: default; }
+  button:disabled { cursor: not-allowed; }
+  /* A high-contrast tint has to stay so faint that what is selected needs an outline. */
+  [data-theme$="-hc"] .bg-accent-subtle { box-shadow: inset 0 0 0 1px var(--color-accent); }
 }
 
 html, body, #root {
@@ -177,8 +293,8 @@ html, body, #root {
 body {
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -208,7 +324,7 @@ body {
 
 /* Markdown rendering for PR comments/descriptions */
 .markdown-body {
-  font-size: 12px;
+  font-size: var(--text-base);
   line-height: 1.6;
   color: var(--color-text);
   word-wrap: break-word;
@@ -224,12 +340,12 @@ body {
   margin-top: 16px;
   margin-bottom: 8px;
 }
-.markdown-body h1 { font-size: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
-.markdown-body h2 { font-size: 15px; padding-bottom: 4px; border-bottom: 1px solid var(--color-border); }
-.markdown-body h3 { font-size: 13px; }
-.markdown-body h4 { font-size: 12px; }
+.markdown-body h1 { font-size: var(--text-lg); padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
+.markdown-body h2 { font-size: var(--text-base); padding-bottom: 4px; border-bottom: 1px solid var(--color-border); }
+.markdown-body h3 { font-size: var(--text-base); }
+.markdown-body h4 { font-size: var(--text-sm); }
 .markdown-body h5,
-.markdown-body h6 { font-size: 11px; color: var(--color-text-muted); }
+.markdown-body h6 { font-size: var(--text-xs); color: var(--color-text-muted); }
 .markdown-body p {
   margin-top: 6px;
   margin-bottom: 6px;
@@ -244,8 +360,8 @@ body {
 .markdown-body strong { font-weight: 600; }
 .markdown-body em { font-style: italic; }
 .markdown-body code {
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   background: var(--color-bg-tertiary);
   padding: 2px 5px;
   border-radius: 4px;
@@ -264,7 +380,7 @@ body {
   padding: 0;
   border: none;
   border-radius: 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 .markdown-body ul,
@@ -276,6 +392,12 @@ body {
 .markdown-body ol { list-style-type: decimal; }
 .markdown-body li {
   margin: 3px 0;
+}
+/* A task's box is its bullet. */
+.markdown-body li:has(> [role='img']:first-child),
+.markdown-body li:has(> p:first-child > [role='img']:first-child) {
+  list-style: none;
+  margin-left: -18px;
 }
 .markdown-body li > ul,
 .markdown-body li > ol {
@@ -298,7 +420,7 @@ body {
   width: 100%;
   border-collapse: collapse;
   margin: 8px 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .markdown-body th,
 .markdown-body td {
@@ -325,12 +447,18 @@ body {
 .markdown-body > :first-child { margin-top: 0; }
 .markdown-body > :last-child { margin-bottom: 0; }
 
-/* Loading screen animations */
-@keyframes cc-spin {
-  to { transform: rotate(360deg); }
+/* Entrance for popovers, menus, dialogs and toasts. */
+@keyframes pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
 }
 
-@keyframes cc-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(0.95); }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

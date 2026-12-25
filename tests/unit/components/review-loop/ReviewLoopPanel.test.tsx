@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ReviewLoopPanel } from '../../../../src/renderer/components/review-loop/ReviewLoopPanel'
 import { useReviewLoopStore } from '../../../../src/renderer/stores/reviewLoopStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
@@ -56,7 +57,6 @@ beforeEach(() => {
   }
   useReviewLoopStore.setState({
     settings: { workspace: { ...DEFAULT_REVIEW_LOOP_CONFIG }, projectOverrides: {} },
-    loaded: true,
     states: { s1: state() },
   })
   useSessionStore.setState({
@@ -72,61 +72,94 @@ beforeEach(() => {
   usePRStore.setState({ pullRequests: [] } as any)
 })
 
+const phase = (name: string) => screen.getByRole('region', { name })
+const issue = (id: string) => ({ id, title: id, description: '' })
+const ruled = (id: string, decision: 'fix' | 'defer') => ({
+  ...issue(id),
+  introducedInPR: true,
+  decision,
+  justification: '',
+})
+
 describe('ReviewLoopPanel', () => {
-  it('renders a row of three labelled phase columns per round', () => {
+  it('opens only the active round, with its three phases', () => {
     render(<ReviewLoopPanel />)
-    // 2 rounds × (Review, Triage, Implementation)
-    expect(screen.getAllByText('Review')).toHaveLength(2)
-    expect(screen.getAllByText('Triage')).toHaveLength(2)
-    expect(screen.getAllByText('Implementation')).toHaveLength(2)
-    // "Round 1" is the round-1 header; "Round 2" also appears in the summary bar
-    // (Round {iteration}), so it shows more than once.
-    expect(screen.getByText('Round 1')).toBeInTheDocument()
-    expect(screen.getAllByText('Round 2').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: /^Round 2/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /^Round 1/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(phase('Review')).toHaveTextContent('Done')
+    expect(phase('Triage')).toHaveTextContent('Running')
+    expect(phase('Implementation')).toHaveTextContent('Waiting to start')
   })
 
-  it('binds each spawned phase to its terminal id', () => {
+  it('binds each spawned phase to its terminal, and brings back a finished round on demand', async () => {
     render(<ReviewLoopPanel />)
-    const terms = screen.getAllByTestId('terminal-view').map((n) => n.textContent)
-    // 5 phases have a terminal id; the pending fix of round 2 does not.
-    expect(terms).toContain('t-r1-review')
-    expect(terms).toContain('t-r2-triage')
-    expect(terms).toHaveLength(5)
+    const terminals = () => screen.queryAllByTestId('terminal-view').map((n) => n.textContent)
+    expect(terminals()).toEqual(['t-r2-review', 't-r2-triage'])
+    await userEvent.click(screen.getByRole('button', { name: /^Round 1/ }))
+    expect(terminals()).toEqual(['t-r2-review', 't-r2-triage', 't-r1-review', 't-r1-triage', 't-r1-fix'])
   })
 
-  it('overlays a read-only Completed badge on finished phases', () => {
-    render(<ReviewLoopPanel />)
-    // round 1 has 3 completed phases; round 2 review is also completed → 4.
-    expect(screen.getAllByText(/Completed — read-only/i)).toHaveLength(4)
-  })
-
-  it('shows a waiting placeholder for a not-yet-started phase', () => {
-    render(<ReviewLoopPanel />)
-    expect(screen.getByText(/Waiting to start/i)).toBeInTheDocument()
-  })
-
-  it('offers a Cancel action while the loop is running', () => {
-    render(<ReviewLoopPanel />)
-    expect(screen.getByRole('button', { name: /Cancel/i })).toBeInTheDocument()
-  })
-
-  it('shows the Start action and a headless intro when no loop has run (default)', () => {
-    useReviewLoopStore.setState({ states: {} }) // workspace default is headless
-    render(<ReviewLoopPanel />)
-    expect(screen.getByRole('button', { name: /Start review loop/i })).toBeInTheDocument()
-    expect(screen.getByText(/no pseudo-terminal/i)).toBeInTheDocument()
-  })
-
-  it('shows the interactive intro when headless is turned off', () => {
+  it('sums the run up in one line while it runs, and cancels it', async () => {
+    const cancel = vi.fn()
     useReviewLoopStore.setState({
-      states: {},
-      settings: {
-        workspace: { ...DEFAULT_REVIEW_LOOP_CONFIG, headless: false },
-        projectOverrides: {},
+      cancel,
+      states: {
+        s1: state({
+          variant: 'pro',
+          startedAt: new Date(Date.now() - 4 * 60_000 - 5000).toISOString(),
+          rounds: [
+            {
+              ...round(1, [{ phase: 'fix', status: 'completed' }]),
+              rawIssues: [issue('a'), issue('b'), issue('c')],
+              triaged: [ruled('a', 'fix'), ruled('b', 'fix'), ruled('c', 'defer')],
+            },
+            // Decided but not fixed yet, so not counted as fixed.
+            { ...round(2, [{ phase: 'fix', status: 'running' }]), rawIssues: [issue('d')], triaged: [ruled('d', 'fix')] },
+          ],
+        }),
       },
     })
     render(<ReviewLoopPanel />)
-    expect(screen.getByText(/Each terminal freezes \(read-only\)/i)).toBeInTheDocument()
+    expect(screen.getByText('Triaging')).toBeInTheDocument()
+    expect(screen.getByText('Round 2 of 5 · 4m · 4 found, 2 fixed, 1 skipped')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(cancel).toHaveBeenCalledWith('s1')
+  })
+
+  it('collapses every round once finished, and offers another run', () => {
+    useReviewLoopStore.setState({
+      states: {
+        s1: state({
+          status: 'completed',
+          stopReason: 'converged',
+          currentPhase: 'idle',
+          startedAt: '2026-04-30T13:00:00Z',
+          endedAt: '2026-04-30T13:12:00Z',
+        }),
+      },
+    })
+    render(<ReviewLoopPanel />)
+    expect(screen.getByText('Nothing left to fix')).toBeInTheDocument()
+    expect(screen.getByText('2 rounds · 12m')).toBeInTheDocument()
+    expect(screen.queryByTestId('terminal-view')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument()
+  })
+
+  it('offers no start while the loop is off for the project', () => {
+    useReviewLoopStore.setState({
+      states: {},
+      settings: { workspace: { ...DEFAULT_REVIEW_LOOP_CONFIG, enabled: false }, projectOverrides: {} },
+    })
+    render(<ReviewLoopPanel />)
+    expect(screen.getByText('The review loop is off for this project')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('explains the loop briefly before the first run', () => {
+    useReviewLoopStore.setState({ states: {} })
+    render(<ReviewLoopPanel />)
+    expect(screen.getByRole('button', { name: 'Start review loop' })).toBeInTheDocument()
+    expect(screen.getByText(/2 rounds in a row change nothing, or after 5 rounds/)).toBeInTheDocument()
   })
 
   it('renders a streamed transcript (no xterm) for a headless phase', () => {

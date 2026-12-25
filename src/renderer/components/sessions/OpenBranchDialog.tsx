@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { useSessionStore } from '../../stores/sessionStore'
 import type { Project } from '../../../shared/types'
-import { Dialog } from '../ui/Dialog'
-import { BranchCombobox } from '../ui/BranchCombobox'
-import { Button } from '../ui/Button'
+import { useSessionStore } from '../../stores/sessionStore'
+import { BranchCombobox, Button, Dialog } from '../ui'
 
 interface Props {
   open: boolean
@@ -11,15 +9,8 @@ interface Props {
   onClose: () => void
 }
 
-function branchToSessionName(branch: string): string {
-  // Strip common prefixes
-  const stripped = branch.replace(
-    /^(session|feature|feat|fix|bugfix|hotfix)\//,
-    ''
-  )
-  // Replace remaining slashes with dashes
-  return stripped.replace(/\//g, '-')
-}
+const sessionNameFor = (branch: string): string =>
+  branch.replace(/^(session|feature|feat|fix|bugfix|hotfix)\//, '').replace(/\//g, '-')
 
 export function OpenBranchDialog({ open, project, onClose }: Props) {
   const [branches, setBranches] = useState<string[]>([])
@@ -36,66 +27,65 @@ export function OpenBranchDialog({ open, project, onClose }: Props) {
     setSelectedBranch(null)
     setError(null)
     setLoading(true)
-    window.api.git.listBranches(project.repoPath).then((list) => {
-      // Filter out branches that already have active sessions
-      const activeBranches = new Set(sessions.map((s) => s.branchName))
-      setBranches(list.filter((b) => !activeBranches.has(b)))
-      setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [open, project.repoPath, sessions])
+    window.api.git
+      .listBranches(project.repoPath)
+      .then((list) => {
+        const taken = new Set(sessions.map((s) => s.branchName))
+        setBranches(list.filter((b) => !taken.has(b)))
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setLoading(false))
+    // Not on `sessions`: a background change to them must not reset the choice.
+  }, [open, project.repoPath])
 
-  const handleSelect = (branch: string) => {
-    setSelectedBranch(branch)
-    setSearch(branch)
-  }
-
-  const handleOpen = async () => {
+  const openSelected = async () => {
     if (!selectedBranch) return
     setOpening(true)
     setError(null)
     try {
-      const sessionName = branchToSessionName(selectedBranch)
-      await openBranch(project.id, project.repoPath, selectedBranch, sessionName)
+      await openBranch(project.id, project.repoPath, selectedBranch, sessionNameFor(selectedBranch))
       onClose()
-    } catch (err: any) {
-      setError(err.message || 'Failed to open branch')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open branch')
     } finally {
       setOpening(false)
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Open Existing Branch">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Open existing branch"
+      description="Starts a session on a branch that has none yet."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={openSelected} disabled={!selectedBranch} loading={opening}>
+            Open branch
+          </Button>
+        </>
+      }
+    >
       <BranchCombobox
         label="Branch"
         autoFocus
         value={search}
-        onChange={(v) => {
-          setSearch(v)
+        onChange={(value) => {
+          setSearch(value)
           setSelectedBranch(null)
         }}
-        onSelect={handleSelect}
+        onSelect={(branch) => {
+          setSelectedBranch(branch)
+          setSearch(branch)
+        }}
         branches={branches}
         loading={loading}
-        placeholder="Search branches..."
+        placeholder="Search branches"
         error={error || undefined}
-        className="mb-5"
       />
-
-      <div className="flex gap-3 justify-end">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={handleOpen}
-          disabled={!selectedBranch}
-          loading={opening}
-        >
-          Open
-        </Button>
-      </div>
     </Dialog>
   )
 }

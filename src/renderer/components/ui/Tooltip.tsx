@@ -1,64 +1,74 @@
-import React, { useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { cn } from '../../lib/cn'
+
+export type TooltipSide = 'top' | 'bottom' | 'left'
 
 interface TooltipProps {
-  content: string
+  content: React.ReactNode
   children: React.ReactNode
-  side?: 'top' | 'bottom' | 'left'
+  side?: TooltipSide
+  /** Classes for the wrapper around the trigger. */
   className?: string
 }
 
-export function Tooltip({ content, children, side = 'top', className = '' }: TooltipProps) {
-  const [visible, setVisible] = useState(false)
-  const [pos, setPos] = useState({ top: 0, left: 0 })
-  const ref = useRef<HTMLDivElement>(null)
+const GAP = 6
+const EDGE = 4
 
-  function show() {
-    if (!ref.current) return
-    const rect = ref.current.getBoundingClientRect()
-    if (side === 'left') {
-      setPos({ top: rect.top + rect.height / 2, left: rect.left - 8 })
-    } else if (side === 'top') {
-      setPos({ top: rect.top - 8, left: rect.left + rect.width / 2 })
-    } else {
-      setPos({ top: rect.bottom + 8, left: rect.left + rect.width / 2 })
-    }
-    setVisible(true)
-  }
+/** The name of an icon button, or what a truncated or terse thing means. */
+export function Tooltip({ content, children, side = 'bottom', className }: TooltipProps) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const trigger = useRef<HTMLDivElement>(null)
+  const bubble = useRef<HTMLSpanElement>(null)
+  const show = () => setOpen(true)
+  const hide = () => setOpen(false)
 
-  const transform =
-    side === 'left'
-      ? 'translate(-100%, -50%)'
-      : side === 'top'
-        ? 'translate(-50%, -100%)'
-        : 'translate(-50%, 0)'
+  useLayoutEffect(() => {
+    const el = bubble.current
+    const rect = trigger.current?.getBoundingClientRect()
+    if (!open || !el || !rect) return
+    const { offsetWidth: width, offsetHeight: height } = el
+    const above = rect.top - GAP - height
+    const below = rect.bottom + GAP
+    const useAbove =
+      side === 'top' ? above >= EDGE : below + height > window.innerHeight - EDGE && above >= EDGE
+    const top = side === 'left' ? rect.top + (rect.height - height) / 2 : useAbove ? above : below
+    const left = side === 'left' ? rect.left - GAP - width : rect.left + (rect.width - width) / 2
+    setPos({
+      top,
+      left: Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE)),
+    })
+  }, [open, side, content])
 
   return (
     <div
-      ref={ref}
-      className={`relative inline-flex ${className}`}
+      ref={trigger}
+      className={cn('relative inline-flex', className)}
       onMouseEnter={show}
-      onMouseLeave={() => setVisible(false)}
+      onMouseLeave={hide}
+      // A click opens a menu or panel; the tooltip must not sit on top of it.
+      onMouseDown={hide}
+      onFocus={(e) => {
+        if (e.target.matches(':focus-visible')) show()
+      }}
+      onBlur={hide}
+      onKeyDown={hide}
     >
       {children}
-      {visible &&
-        createPortal(
-          <span
-            style={{
-              position: 'fixed',
-              top: pos.top,
-              left: pos.left,
-              transform,
-              zIndex: 9999,
-              pointerEvents: 'none',
-              padding: '5px 10px',
-            }}
-            className="rounded text-[10px] whitespace-nowrap bg-bg-tertiary border border-border text-text shadow-lg"
-          >
-            {content}
-          </span>,
-          document.body
-        )}
+      {open && content
+        ? createPortal(
+            <span
+              ref={bubble}
+              role="tooltip"
+              style={{ top: pos?.top ?? 0, left: pos?.left ?? 0 }}
+              className="pointer-events-none fixed z-tooltip w-max max-w-80 animate-tooltip rounded-sm border border-border bg-bg-tertiary px-2 py-1 text-xs text-text shadow-popover"
+            >
+              {content}
+            </span>,
+            document.body
+          )
+        : null}
     </div>
   )
 }

@@ -23,15 +23,11 @@ describe('LoadingScreen', () => {
     expect(screen.getByText('Crucible Code')).toBeInTheDocument()
   })
 
-  it('renders the uppercase tagline', () => {
-    render(<LoadingScreen visible />)
-    expect(screen.getByText('Agentic Development')).toBeInTheDocument()
-  })
-
-  it('renders the CC monogram inside the logo svg', () => {
-    render(<LoadingScreen visible />)
-    const monogram = screen.getByText('CC')
-    expect(monogram.tagName.toLowerCase()).toBe('text')
+  it('takes its colours from the theme', () => {
+    const { container } = render(<LoadingScreen visible />)
+    const overlay = container.firstChild as HTMLElement
+    expect(overlay).toHaveClass('bg-bg')
+    expect(container.innerHTML).not.toMatch(/#[0-9a-f]{6}|rgb\(/i)
   })
 
   it('is fully opaque and interactive while visible', () => {

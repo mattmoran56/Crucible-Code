@@ -1,10 +1,5 @@
 // Assistant markdown rendered from `marked`'s token tree straight into React —
-// no HTML string and no dangerouslySetInnerHTML anywhere. Ported from Jef's
-// `Markdown.tsx`.
-//
-// NB: this app's globals.css resets `* { margin: 0; padding: 0 }` outside any
-// cascade layer, which beats Tailwind's layered spacing utilities. Spacing in
-// this folder therefore uses gap, or the `!` important suffix (`px-3!`).
+// no HTML string and no dangerouslySetInnerHTML anywhere.
 
 import React, { useMemo, type ReactNode } from 'react'
 import { marked, type Token, type Tokens } from 'marked'
@@ -37,7 +32,7 @@ export const decodeEntities = (text: string): string =>
     return NAMED[body.toLowerCase()] ?? whole
   })
 
-const CODE_SPAN = 'rounded bg-bg-tertiary border border-border/60 px-1! font-mono text-[0.88em] text-text'
+const CODE_SPAN = 'rounded-sm border border-border bg-bg-tertiary px-1 font-mono text-sm text-text'
 
 const Inline = ({ tokens }: { tokens: Token[] | undefined }) => (
   <>
@@ -91,7 +86,7 @@ const InlineToken = ({ token }: { token: Token }): ReactNode => {
           href={href}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+          className="text-accent underline-offset-2 hover:underline"
           {...(held.title ? { title: held.title } : {})}
         >
           <Inline tokens={held.tokens} />
@@ -103,7 +98,7 @@ const InlineToken = ({ token }: { token: Token }): ReactNode => {
       const href = safeHref(held.href)
       const label = held.text || held.href
       return href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline">
+        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline-offset-2 hover:underline">
           {label} (image)
         </a>
       ) : (
@@ -111,7 +106,7 @@ const InlineToken = ({ token }: { token: Token }): ReactNode => {
       )
     }
     case 'html':
-      return <span className="font-mono text-[0.88em]">{(token as Tokens.HTML).raw}</span>
+      return <span className="font-mono text-sm">{(token as Tokens.HTML).raw}</span>
     default: {
       const held = token as Tokens.Generic
       return held.tokens?.length ? <Inline tokens={held.tokens} /> : decodeEntities(held.raw ?? '')
@@ -120,12 +115,12 @@ const InlineToken = ({ token }: { token: Token }): ReactNode => {
 }
 
 const HEADINGS: Record<number, string> = {
-  1: 'text-[15px] font-semibold text-text',
-  2: 'text-[14px] font-semibold text-text',
-  3: 'text-[13px] font-semibold text-text',
-  4: 'text-[13px] font-semibold text-text',
-  5: 'text-[12px] font-semibold text-text-muted',
-  6: 'text-[11px] font-semibold uppercase tracking-wider text-text-muted',
+  1: 'mt-2 border-b border-border pb-1 text-lg font-semibold',
+  2: 'mt-2 border-b border-border pb-1 text-base font-semibold',
+  3: 'mt-1 text-base font-semibold',
+  4: 'text-base font-semibold',
+  5: 'text-sm font-semibold text-text-muted',
+  6: 'text-sm font-semibold text-text-muted',
 }
 const HEADING_TAGS: Record<number, 'h3' | 'h4' | 'h5' | 'h6'> = { 1: 'h3', 2: 'h4', 3: 'h5', 4: 'h6', 5: 'h6', 6: 'h6' }
 const ALIGN: Record<string, string> = { left: 'text-left', center: 'text-center', right: 'text-right' }
@@ -133,7 +128,7 @@ const ALIGN: Record<string, string> = { left: 'text-left', center: 'text-center'
 const ListItems = ({ list }: { list: Tokens.List }) => (
   <>
     {list.items.map((item, index) => (
-      <li key={index} className={cn(item.task && 'list-none -ml-4! flex gap-2')}>
+      <li key={index} className={cn(item.task && 'list-none -ml-4 flex gap-2')}>
         {item.task ? (
           <span aria-hidden="true" className="select-none text-text-muted">
             {item.checked ? '☑' : '☐'}
@@ -156,7 +151,7 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
       const held = token as Tokens.Heading
       const Tag = HEADING_TAGS[held.depth] ?? 'h6'
       return (
-        <Tag className={HEADINGS[held.depth] ?? HEADINGS[6]}>
+        <Tag className={cn('first:mt-0', HEADINGS[held.depth] ?? HEADINGS[6])}>
           <Inline tokens={held.tokens} />
         </Tag>
       )
@@ -178,7 +173,7 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
     }
     case 'blockquote':
       return (
-        <blockquote className="flex flex-col gap-2 border-l-2 border-border pl-3! text-text-muted">
+        <blockquote className="flex flex-col gap-2 border-l-2 border-border pl-3 text-text-muted">
           <Blocks tokens={(token as Tokens.Blockquote).tokens} />
         </blockquote>
       )
@@ -186,13 +181,13 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
       const held = token as Tokens.List
       return held.ordered ? (
         <ol
-          className="flex list-decimal flex-col gap-1 pl-5! marker:text-text-muted"
+          className="flex list-decimal flex-col gap-1 pl-5 marker:text-text-muted"
           {...(typeof held.start === 'number' && held.start !== 1 ? { start: held.start } : {})}
         >
           <ListItems list={held} />
         </ol>
       ) : (
-        <ul className="flex list-disc flex-col gap-1 pl-5! marker:text-text-muted">
+        <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-text-muted">
           <ListItems list={held} />
         </ul>
       )
@@ -201,14 +196,14 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
       const held = token as Tokens.Table
       return (
         <div className="overflow-x-auto rounded-md border border-border">
-          <table className="w-full border-collapse text-[12px]">
+          <table className="w-full border-collapse text-sm">
             <thead>
               <tr>
                 {held.header.map((cell, index) => (
                   <th
                     key={index}
                     className={cn(
-                      'border-b border-border bg-bg-secondary px-2.5! py-1.5! font-semibold',
+                      'border-b border-border bg-bg-tertiary px-2.5 py-1.5 font-semibold',
                       ALIGN[cell.align ?? 'left'] ?? 'text-left',
                     )}
                   >
@@ -219,12 +214,12 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
             </thead>
             <tbody>
               {held.rows.map((row, r) => (
-                <tr key={r}>
+                <tr key={r} className="last:*:border-b-0">
                   {row.map((cell, index) => (
                     <td
                       key={index}
                       className={cn(
-                        'border-b border-border px-2.5! py-1.5! text-text/90',
+                        'border-b border-border px-2.5 py-1.5',
                         ALIGN[cell.align ?? 'left'] ?? 'text-left',
                       )}
                     >
@@ -242,7 +237,7 @@ const BlockToken = ({ token, tight }: { token: Token; tight: boolean }): ReactNo
       return <hr className="border-border" />
     case 'html':
       return (
-        <p className="whitespace-pre-wrap break-words font-mono text-[11px] text-text-muted">
+        <p className="whitespace-pre-wrap break-words font-mono text-xs text-text-muted">
           {(token as Tokens.HTML).raw}
         </p>
       )
@@ -266,7 +261,7 @@ const Blocks = ({ tokens, tight = false }: { tokens: Token[]; tight?: boolean })
 export function Markdown({ text, className, children }: { text: string; className?: string; children?: ReactNode }) {
   const tokens = useMemo(() => marked.lexer(text, LEX), [text])
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2.5 break-words text-[13px] leading-relaxed text-text', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-2.5 break-words text-base leading-relaxed text-text', className)}>
       <Blocks tokens={tokens} />
       {children}
     </div>

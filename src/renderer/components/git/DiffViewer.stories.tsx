@@ -84,7 +84,7 @@ const meta: Meta<typeof PRDiffViewer> = {
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <div style={{ height: '100vh', width: '100vw' }} className="bg-bg">
+      <div className="flex h-screen w-screen bg-bg">
         <Story />
       </div>
     ),
@@ -101,6 +101,7 @@ export const UnifiedView: Story = {
     comments: [],
     threads: [],
     onAddComment: () => {},
+    onExpand: () => {},
     blobLines: SAMPLE_BLOB,
     expandEnabled: true,
     initialMode: 'unified',
@@ -114,6 +115,7 @@ export const SplitView: Story = {
     comments: [],
     threads: [],
     onAddComment: () => {},
+    onExpand: () => {},
     blobLines: SAMPLE_BLOB,
     expandEnabled: true,
     initialMode: 'split',
@@ -132,6 +134,7 @@ export const UnifiedWithExpandedContext: Story = {
     comments: [],
     threads: [],
     onAddComment: () => {},
+    onExpand: () => {},
     blobLines: SAMPLE_BLOB,
     expandedNewLines: new Set([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
     expandEnabled: true,
@@ -151,6 +154,7 @@ export const SplitWithExpandedContext: Story = {
     comments: [],
     threads: [],
     onAddComment: () => {},
+    onExpand: () => {},
     blobLines: SAMPLE_BLOB,
     expandedNewLines: new Set([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
     expandEnabled: true,

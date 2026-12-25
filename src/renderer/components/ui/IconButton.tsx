@@ -1,47 +1,64 @@
 import React from 'react'
-import { Tooltip } from './Tooltip'
+import { cn } from '../../lib/cn'
+import { Spinner } from './Spinner'
+import { Tooltip, type TooltipSide } from './Tooltip'
 
-interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Accessible name, and the tooltip. */
   label: string
+  /** sm in rows and headers, md in toolbars and the activity bar. */
   size?: 'sm' | 'md'
   variant?: 'ghost' | 'danger'
-  tooltipSide?: 'top' | 'bottom' | 'left'
-  /** When true, spin the icon and disable the button to signal in-flight work. */
+  /** Shows the button as switched on (an open panel, an applied filter). */
+  active?: boolean
+  tooltipSide?: TooltipSide
+  /** Swaps the icon for a spinner and disables the button. */
   loading?: boolean
 }
 
-const VARIANT_CLASSES: Record<string, string> = {
-  ghost: 'text-text-muted hover:text-text',
-  danger: 'text-danger hover:text-danger/80',
+const SIZES = {
+  sm: 'w-6 h-6 pointer-coarse:size-10',
+  md: 'w-8 h-8 pointer-coarse:size-11',
 }
 
-const SIZE_CLASSES: Record<string, string> = {
-  sm: 'w-6 h-6',
-  md: 'w-8 h-8',
-}
-
-export function IconButton({
-  label,
-  size = 'sm',
-  variant = 'ghost',
-  tooltipSide,
-  className = '',
-  loading = false,
-  disabled,
-  children,
-  ...rest
-}: IconButtonProps) {
+export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  {
+    label,
+    size = 'sm',
+    variant = 'ghost',
+    active = false,
+    tooltipSide,
+    className,
+    loading = false,
+    disabled,
+    children,
+    ...rest
+  },
+  ref
+) {
   return (
-    <Tooltip content={label} side={tooltipSide} className={className}>
+    <Tooltip content={label} side={tooltipSide}>
       <button
+        ref={ref}
+        type="button"
         aria-label={label}
         aria-busy={loading || undefined}
+        data-active={active || undefined}
         disabled={disabled || loading}
-        className={`inline-flex items-center justify-center rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]}`}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-md transition-colors focus-ring disabled:opacity-50',
+          SIZES[size],
+          variant === 'danger'
+            ? 'text-danger enabled:hover:bg-danger-subtle'
+            : active
+              ? 'bg-accent-subtle text-accent'
+              : 'text-text-muted enabled:hover:bg-hover enabled:hover:text-text',
+          className
+        )}
         {...rest}
       >
-        {loading ? <span className="inline-flex animate-spin">{children}</span> : children}
+        {loading ? <Spinner /> : children}
       </button>
     </Tooltip>
   )
-}
+})

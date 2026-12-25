@@ -66,8 +66,8 @@ describe('IconPicker', () => {
 
   it('highlights the currently selected icon', () => {
     render(<IconPicker value="Zap" onChange={() => {}} />)
-    expect(screen.getByTitle('Zap').className).toContain('bg-accent/20')
-    expect(screen.getByTitle('Play').className).not.toContain('bg-accent/20')
+    expect(screen.getByTitle('Zap').className).toContain('bg-accent-subtle')
+    expect(screen.getByTitle('Play').className).not.toContain('bg-accent-subtle')
   })
 
   it('renders the emoji input', () => {
@@ -118,7 +118,7 @@ describe('renderButtonIcon', () => {
     const { container } = render(<>{renderButtonIcon(undefined)}</>)
     const svg = container.querySelector('svg')
     expect(svg).not.toBeNull()
-    expect(svg!.querySelector('polygon')).toHaveAttribute('points', '6 3 20 12 6 21 6 3')
+    expect(svg).toHaveClass('lucide-play')
   })
 
   it('renders a known icon name as an svg of the requested size', () => {
@@ -139,7 +139,7 @@ describe('renderButtonIcon', () => {
     expect(container.querySelector('svg')).toBeNull()
     const span = container.querySelector('span')!
     expect(span.textContent).toBe('🔥')
-    expect(span.style.fontSize).toBe('18px')
+    expect(span.style.width).toBe('18px')
   })
 })
 
@@ -148,9 +148,13 @@ describe('BUTTON_ICONS / ICON_NAMES', () => {
     expect(ICON_NAMES).toEqual(Object.keys(BUTTON_ICONS))
   })
 
-  it('includes the expected staple icons', () => {
-    expect(ICON_NAMES).toEqual(
-      expect.arrayContaining(['Play', 'Terminal', 'Rocket', 'GitBranch', 'Settings'])
-    )
+  it('still draws every name a saved button may hold', () => {
+    const saved =
+      'Play Square Terminal Zap Upload Download RefreshCw Wrench Rocket Bug GitBranch Send Settings Check X ' +
+      'Search Eye Trash Copy FileText Code Database Cloud Star Heart Bell Clock ArrowRight Hammer Sparkles'
+    for (const name of saved.split(' ')) {
+      const { container } = render(<>{renderButtonIcon(name)}</>)
+      expect(container.querySelector('svg'), name).not.toBeNull()
+    }
   })
 })

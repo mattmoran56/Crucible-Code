@@ -73,18 +73,28 @@ describe('prReviewStore navigation', () => {
     expect(usePRReviewStore.getState().selectedFilePath).toBe('a.ts')
   })
 
-  it('selectNextFile advances and clamps at end', () => {
-    usePRReviewStore.getState().selectNextFile()
-    expect(usePRReviewStore.getState().selectedFilePath).toBe('c.ts')
-    usePRReviewStore.getState().selectNextFile()
-    expect(usePRReviewStore.getState().selectedFilePath).toBe('c.ts')
+  const step = (paths: string[], by: 1 | -1) => {
+    usePRReviewStore.getState().stepFile(paths, by)
+    return usePRReviewStore.getState().selectedFilePath
+  }
+
+  it('stepFile moves through the listed files and stops at both ends', () => {
+    const all = ['a.ts', 'b.ts', 'c.ts']
+    expect(step(all, 1)).toBe('c.ts')
+    expect(step(all, 1)).toBe('c.ts')
+    expect(step(all, -1)).toBe('b.ts')
+    expect(step(all, -1)).toBe('a.ts')
+    expect(step(all, -1)).toBe('a.ts')
   })
 
-  it('selectPrevFile retreats and clamps at start', () => {
-    usePRReviewStore.getState().selectPrevFile()
-    expect(usePRReviewStore.getState().selectedFilePath).toBe('a.ts')
-    usePRReviewStore.getState().selectPrevFile()
-    expect(usePRReviewStore.getState().selectedFilePath).toBe('a.ts')
+  it('stepFile skips files a filter hides', () => {
+    usePRReviewStore.getState().selectFile('a.ts')
+    expect(step(['a.ts', 'c.ts'], 1)).toBe('c.ts')
+  })
+
+  it('stepFile starts at the first listed file when the selected one is hidden', () => {
+    expect(step(['a.ts', 'c.ts'], 1)).toBe('a.ts')
+    expect(step([], 1)).toBe('a.ts')
   })
 })
 
@@ -118,19 +128,6 @@ describe('prReviewStore.toggleFileViewed', () => {
     expect(apiMocks.setViewedFiles).toHaveBeenCalledWith('p1', 10, ['a.ts'])
     usePRReviewStore.getState().toggleFileViewed('p1', 10, 'a.ts')
     expect(usePRReviewStore.getState().viewedFiles.has('a.ts')).toBe(false)
-  })
-})
-
-describe('prReviewStore.resetExpandedLines', () => {
-  it('clears the per-file/side set', () => {
-    const expanded = new Set([1, 2, 3])
-    usePRReviewStore.setState({
-      expandedLines: { 'head:a.ts': expanded, 'base:b.ts': new Set([5]) },
-    } as any)
-    usePRReviewStore.getState().resetExpandedLines('a.ts', 'head')
-    expect(usePRReviewStore.getState().expandedLines['head:a.ts']?.size ?? 0).toBe(0)
-    // unrelated keys untouched
-    expect(usePRReviewStore.getState().expandedLines['base:b.ts'].has(5)).toBe(true)
   })
 })
 
@@ -268,12 +265,56 @@ describe('prReviewStore.loadPR', () => {
     usePRReviewStore.getState().stopPollingChecks()
   })
 
-  it('toasts and clears loading when the fetch fails', async () => {
+  it('keeps the reason for the view to show when the first load fails', async () => {
     primeLoadPR()
     apiMocks.getFiles.mockRejectedValue(new Error('rate limited'))
     await usePRReviewStore.getState().loadPR('/repo', 5)
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'rate limited' })
+    expect(usePRReviewStore.getState().loadError).toBe('rate limited')
+    expect(useToastStore.getState().toasts).toEqual([])
     expect(usePRReviewStore.getState().loading).toBe(false)
+
+    apiMocks.getFiles.mockResolvedValue([F('a.ts')])
+    await usePRReviewStore.getState().loadPR('/repo', 5)
+    expect(usePRReviewStore.getState().loadError).toBeNull()
+  })
+
+  it('toasts when a refresh fails and keeps what was loaded', async () => {
+    usePRReviewStore.setState({ prNumber: 5, repoPath: '/repo', files: [F('a.ts')] } as any)
+    primeLoadPR()
+    apiMocks.getFiles.mockRejectedValue(new Error('rate limited'))
+    await usePRReviewStore.getState().loadPR('/repo', 5, undefined, true)
+    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'rate limited' })
+    expect(usePRReviewStore.getState().files).toHaveLength(1)
+    expect(usePRReviewStore.getState().loadError).toBeNull()
+  })
+
+  it('loads a PR with the same number in another repository', async () => {
+    primeLoadPR()
+    await usePRReviewStore.getState().loadPR('/repo', 5)
+    await usePRReviewStore.getState().loadPR('/other', 5)
+    expect(apiMocks.getFiles).toHaveBeenLastCalledWith('/other', 5)
+  })
+
+  it('ignores a slow answer for a PR that is no longer open', async () => {
+    primeLoadPR()
+    let answer: (files: unknown) => void = () => {}
+    apiMocks.getFiles.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    const slow = usePRReviewStore.getState().loadPR('/repo', 4)
+    await usePRReviewStore.getState().loadPR('/repo', 5)
+    answer([F('stale.ts')])
+    await slow
+    expect(usePRReviewStore.getState().prNumber).toBe(5)
+    expect(usePRReviewStore.getState().files.map((f) => f.path)).toEqual(['a.ts', 'b.ts'])
+  })
+
+  it('asks again while GitHub is still working out conflicts', async () => {
+    vi.useFakeTimers()
+    primeLoadPR({ mergeability: { mergeable: 'UNKNOWN' } })
+    await usePRReviewStore.getState().loadPR('/repo', 5)
+    apiMocks.getMergeability.mockResolvedValue({ mergeable: 'CONFLICTING' })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(usePRReviewStore.getState().mergeable).toBe('CONFLICTING')
+    vi.useRealTimers()
   })
 })
 
@@ -327,10 +368,10 @@ describe('prReviewStore.addComment', () => {
     expect(apiMocks.createComment).toHaveBeenCalledWith('/repo', 5, 'range', 'a.ts', 9, 3, 'LEFT')
   })
 
-  it('toasts and keeps the comment list unchanged on failure', async () => {
+  it('returns the error and keeps the comment list unchanged on failure', async () => {
     apiMocks.createComment.mockRejectedValue(new Error('forbidden'))
-    await usePRReviewStore.getState().addComment('/repo', 5, 'x', 'a.ts', 1, 1, 'RIGHT')
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'forbidden' })
+    const result = await usePRReviewStore.getState().addComment('/repo', 5, 'x', 'a.ts', 1, 1, 'RIGHT')
+    expect(result).toEqual({ ok: false, error: 'forbidden' })
     expect(usePRReviewStore.getState().comments).toEqual([])
   })
 })
@@ -360,10 +401,11 @@ describe('prReviewStore.submitReview / merge', () => {
     expect(useToastStore.getState().toasts[0].message).toBe('Comment submitted on PR #5')
   })
 
-  it('toasts the error and resets reviewLoading when submission fails', async () => {
+  it('returns the error for the dialog to show when submission fails', async () => {
     apiMocks.submitReview.mockRejectedValue(new Error('rejected'))
-    await usePRReviewStore.getState().submitReview('/repo', 5, 'APPROVE')
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'rejected' })
+    const result = await usePRReviewStore.getState().submitReview('/repo', 5, 'APPROVE')
+    expect(result).toEqual({ ok: false, error: 'rejected' })
+    expect(useToastStore.getState().toasts).toEqual([])
     expect(usePRReviewStore.getState().reviewLoading).toBe(false)
   })
 
@@ -375,10 +417,11 @@ describe('prReviewStore.submitReview / merge', () => {
     expect(usePRReviewStore.getState().mergeLoading).toBe(false)
   })
 
-  it('merge failure toasts the error and resets mergeLoading', async () => {
+  it('merge failure returns the error for the dialog to show', async () => {
     apiMocks.merge.mockRejectedValue(new Error('conflict'))
-    await usePRReviewStore.getState().merge('/repo', 5, 'merge')
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'conflict' })
+    const result = await usePRReviewStore.getState().merge('/repo', 5, 'merge')
+    expect(result).toEqual({ ok: false, error: 'conflict' })
+    expect(useToastStore.getState().toasts).toEqual([])
     expect(usePRReviewStore.getState().mergeLoading).toBe(false)
   })
 })
@@ -600,10 +643,10 @@ describe('prReviewStore threads', () => {
     expect(s.reviewThreads[1].comments.map((c: any) => c.id)).toEqual([2])
   })
 
-  it('replyToThread toasts on failure and changes nothing', async () => {
+  it('replyToThread returns the error on failure and changes nothing', async () => {
     replyThread.mockRejectedValue(new Error('locked thread'))
-    await usePRReviewStore.getState().replyToThread('/repo', 5, 1, 'x')
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'locked thread' })
+    const result = await usePRReviewStore.getState().replyToThread('/repo', 5, 1, 'x')
+    expect(result).toEqual({ ok: false, error: 'locked thread' })
     expect(usePRReviewStore.getState().comments).toHaveLength(1)
   })
 

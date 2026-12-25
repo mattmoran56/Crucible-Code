@@ -1,28 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { useContextMenu } from './ContextMenu'
+import { useContextMenu, type ContextMenuItem } from './ContextMenu'
 
-function Demo({ items }: { items: { label: string; variant?: 'default' | 'danger'; separatorAfter?: boolean }[] }) {
+function Demo({ items }: { items: Omit<ContextMenuItem, 'onClick'>[] }) {
   const { onContextMenu, menu } = useContextMenu()
   return (
     <div
-      onContextMenu={(e) =>
-        onContextMenu(
-          e,
-          items.map((it) => ({
-            ...it,
-            onClick: () => alert(`Clicked: ${it.label}`),
-          }))
-        )
-      }
-      style={{
-        width: 320,
-        height: 200,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        userSelect: 'none',
-      }}
-      className="bg-bg-secondary border border-border rounded text-text-muted text-xs"
+      onContextMenu={(e) => onContextMenu(e, items.map((item) => ({ ...item, onClick: () => {} })))}
+      className="flex h-52 w-80 select-none items-center justify-center rounded-lg border border-border bg-bg-secondary text-sm text-text-muted"
     >
       Right-click anywhere
       {menu}

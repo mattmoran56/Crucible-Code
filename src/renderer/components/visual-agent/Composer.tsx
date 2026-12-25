@@ -1,17 +1,19 @@
-// The composer: an autogrowing textarea with the slash menu sliding up above
-// it, the model pill and hints below it, and the panel's only filled button.
+// The composer: one card holding the message and, under it, everything that
+// shapes it (files, model, effort, dictation) and the ways to send it.
 // Files ride along as chips above the textarea: picked with the + button,
 // pasted, or dropped anywhere on the panel. In dictation mode, text pasted
 // into the box (how dictation apps hand over what you said) sends at once;
 // smart dictation only sends a paste the clipboard shows a dictation app made.
 
-import React, { forwardRef, useLayoutEffect, useRef, useState } from 'react'
+import React, { forwardRef, useRef, useState } from 'react'
 import { isInlineImage, type VisualAgentAttachment, type VisualAgentModel } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
+import { Button, IconButton, TextArea, TextInput, Tooltip } from '../ui'
+import { CloseIcon, FileIcon, MicIcon, PlusIcon, SendIcon, SparkleIcon } from '../ui/icons'
 import { BUILTIN_COMMANDS, intentOf, type SlashCommand } from './commands'
 import { CommandMenu, useCommandMenu } from './CommandMenu'
 import { composerKeyAction } from './composerKeys'
-import { Close, FileIcon, Mic, Plus, SendArrow, StopSquare } from './icons'
+import { messageCard, messageField, useAutoGrow } from './MessageBox'
 import { ModelPicker, type ModelPickerHandle } from './ModelPicker'
 import { EffortPicker } from './EffortPicker'
 import type { ClaudeEffort } from '../../../shared/types'
@@ -31,9 +33,9 @@ export interface ComposerProps {
   placeholder?: string
   model: string
   models?: readonly VisualAgentModel[]
-  /** The model pill shows only with `onModel` (a cloud session's model is set on claude.ai). */
+  /** The model picker shows only with `onModel` (a cloud session's model is set on claude.ai). */
   onModel?: (model: string) => void
-  /** Model effort (null: the account default). The effort pill shows only with `onEffort`. */
+  /** Model effort (null: the account default). The effort picker shows only with `onEffort`. */
   effort?: ClaudeEffort | null
   onEffort?: (effort: ClaudeEffort | null) => void
   onSend: (text: string, attachments: VisualAgentAttachment[]) => void
@@ -54,12 +56,14 @@ export interface ComposerProps {
   notice?: string | null
   /** Dictation mode: pasted text is sent straight away, as if Enter were pressed. */
   dictation?: boolean
-  /** Shows the dictation toggle beside the model pill. */
+  /** Shows the dictation toggle beside the model picker. */
   onDictation?: (enabled: boolean) => void
   /** Smart dictation: only a paste made by a dictation app sends; your own waits for Enter. */
   smartDictation?: boolean
   /** Asks whether the clipboard holds a dictation app's paste; the main process unless a test passes one. */
   isDictatedPaste?: () => Promise<boolean>
+  /** Spell the keys out in the composer: for someone who has not sent anything yet. */
+  showKeys?: boolean
 }
 
 export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer(
@@ -88,6 +92,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     onDictation,
     smartDictation = false,
     isDictatedPaste = askClipboard,
+    showKeys = false,
   },
   ref,
 ) {
@@ -107,12 +112,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     else if (ref) ref.current = element
   }
 
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`
-  }, [draft])
+  useAutoGrow(box, draft, MAX_HEIGHT)
 
   const menu = useCommandMenu({
     commands,
@@ -230,42 +230,57 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
 
   const canSend = !disabled && (draft.trim() !== '' || attaching)
 
+  const keys = `Shift+Enter for a new line${onFork ? `, ${MOD}Enter to ask aside` : ''}`
+
   return (
-    <div className="shrink-0 px-3! pb-2.5! pt-2!">
-      <div className="relative">
-        <CommandMenu menu={menu} />
-        <div
-          className={cn(
-            'flex items-end gap-2 rounded-xl border bg-bg-secondary px-3! py-2! transition-colors',
-            'focus-within:border-accent/70',
-            disabled ? 'border-border opacity-70' : 'border-border',
-            attaching && 'flex-wrap',
-          )}
-        >
-          {attaching ? (
-            <ul aria-label="Attachments" className="flex w-full flex-wrap gap-1.5 pb-1!">
-              {attachments.map((attachment, i) => (
-                <AttachmentChip
-                  key={`${i}-${attachment.name}`}
-                  attachment={attachment}
-                  onRemove={onRemoveAttachment ? () => onRemoveAttachment(i) : undefined}
-                />
-              ))}
-            </ul>
-          ) : null}
+    <div className="relative">
+      <CommandMenu menu={menu} />
+      <div className={cn(messageCard, 'flex flex-col gap-1 bg-bg-secondary p-2')}>
+        {attaching ? (
+          <ul aria-label="Attachments" className="flex flex-wrap gap-1.5 pb-1">
+            {attachments.map((attachment, i) => (
+              <AttachmentChip
+                key={`${i}-${attachment.name}`}
+                attachment={attachment}
+                onRemove={onRemoveAttachment ? () => onRemoveAttachment(i) : undefined}
+              />
+            ))}
+          </ul>
+        ) : null}
+        <TextArea
+          ref={setRefs}
+          rows={1}
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => {
+            setNotice(null)
+            if (pasted.current) {
+              pasted.current = false
+              submit(e.target.value)
+              return
+            }
+            onDraft(e.target.value)
+          }}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          placeholder={placeholder ?? (running ? 'Queue a follow-up…' : 'Message Claude, or type / for commands')}
+          aria-label="Message Claude"
+          {...menu.field}
+          className={cn(messageField, 'flex-none px-1 text-base')}
+        />
+        <div className="flex h-7 items-center gap-1 text-xs text-text-muted @container">
           {onAddFiles ? (
             <>
-              <button
-                type="button"
-                onClick={() => filePicker.current?.click()}
-                disabled={disabled}
+              <IconButton
+                label={imagesOnly ? 'Attach images, or drop them here' : 'Attach images or files, or drop them here'}
                 aria-label="Attach files"
-                title={imagesOnly ? 'Attach images (or drop them here)' : 'Attach images or files (or drop them here)'}
-                className="mb-[1px]! grid size-7 shrink-0 place-items-center rounded-lg border border-border text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
+                tooltipSide="top"
+                disabled={disabled}
+                onClick={() => filePicker.current?.click()}
               >
-                <Plus size={13} />
-              </button>
-              <input
+                <PlusIcon />
+              </IconButton>
+              <TextInput
                 ref={filePicker}
                 type="file"
                 multiple
@@ -280,116 +295,70 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
               />
             </>
           ) : null}
-          <textarea
-            ref={setRefs}
-            rows={1}
-            value={draft}
-            disabled={disabled}
-            onChange={(e) => {
-              setNotice(null)
-              if (pasted.current) {
-                pasted.current = false
-                submit(e.target.value)
-                return
-              }
-              onDraft(e.target.value)
-            }}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            placeholder={placeholder ?? (running ? 'Queue a follow-up…' : 'Message Claude — / for commands')}
-            aria-label="Message Claude"
-            {...menu.field}
-            className="max-h-[220px] min-h-[22px] flex-1 resize-none bg-transparent py-[2px]! text-[13px] leading-[1.5] text-text outline-none placeholder:text-text-muted"
-          />
-          {onFork ? (
-            <button
-              type="button"
-              onClick={askAside}
-              disabled={disabled || !draft.trim()}
-              title={`Ask aside in a fork (${MOD}Enter)`}
-              className="mb-[1px]! shrink-0 rounded-md border border-border px-2! py-1! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
-            >
-              ✦ Ask aside
-            </button>
+          {onModel ? (
+            <ModelPicker
+              ref={picker}
+              model={model}
+              models={models}
+              onChange={onModel}
+              disabled={running || disabled}
+              disabledReason={running ? 'The model can be changed between turns' : 'Session is not running'}
+            />
           ) : null}
-          <button
-            type="button"
-            onClick={() => submit()}
-            disabled={!canSend}
-            aria-label="Send"
-            title="Send (Enter)"
-            className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent text-bg transition-colors hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg disabled:opacity-40 disabled:hover:bg-accent"
-          >
-            <SendArrow size={13} />
-          </button>
-        </div>
-      </div>
-      <div className="mt-1.5! flex min-h-[20px] items-center gap-2 text-[10.5px] text-text-muted">
-        {onModel ? (
-          <ModelPicker
-            ref={picker}
-            model={model}
-            models={models}
-            onChange={onModel}
-            disabled={running || disabled}
-            disabledReason={running ? 'The model can be changed between turns' : 'Session is not running'}
-          />
-        ) : null}
-        {onEffort ? (
-          <EffortPicker
-            ref={effortPicker}
-            effort={effort}
-            onChange={onEffort}
-            disabled={running || disabled}
-            disabledReason={running ? 'The effort can be changed between turns' : 'Session is not running'}
-          />
-        ) : null}
-        {onDictation ? (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={dictation}
-            aria-label="Dictation mode"
-            title={
-              dictation
-                ? smartDictation
-                  ? 'Dictation mode on (smart): text your dictation app pastes sends straight away; your own pastes wait for Enter. Click to turn off'
-                  : 'Dictation mode on: pasted text sends straight away. Click to turn off'
-                : 'Dictation mode off: pasted text waits for Enter. Click to turn on'
-            }
-            onClick={() => onDictation(!dictation)}
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2! py-[2px]! text-[11px] transition-colors',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              dictation
-                ? 'border-accent/60 bg-accent/15 text-text'
-                : 'border-border text-text-muted hover:border-accent/50 hover:text-text',
-            )}
-          >
-            <Mic size={10} className={dictation ? 'text-accent' : undefined} />
-            <span className="font-medium">Dictation</span>
-          </button>
-        ) : null}
-        {notice ? (
-          <span role="status" className="text-warning">
-            {notice}
-          </span>
-        ) : running ? (
-          <span className="flex items-center gap-1">
-            <kbd className="rounded border border-border px-1! font-sans">Esc</kbd> to interrupt
-            <button
-              type="button"
-              onClick={onInterrupt}
-              className="ml-1! inline-flex items-center gap-1 rounded px-1! hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          {onEffort ? (
+            <EffortPicker
+              ref={effortPicker}
+              effort={effort}
+              onChange={onEffort}
+              disabled={running || disabled}
+              disabledReason={running ? 'The effort can be changed between turns' : 'Session is not running'}
+            />
+          ) : null}
+          {onDictation ? (
+            <IconButton
+              label={
+                dictation
+                  ? smartDictation
+                    ? 'Dictation on: what your dictation app pastes is sent straight away. Your own pastes wait for Enter'
+                    : 'Dictation on: pasted text is sent straight away'
+                  : 'Dictation off: pasted text waits for Enter'
+              }
+              aria-label="Dictation mode"
+              role="switch"
+              aria-checked={dictation}
+              active={dictation}
+              tooltipSide="top"
+              onClick={() => onDictation(!dictation)}
             >
-              <StopSquare size={9} /> Stop
-            </button>
+              <MicIcon />
+            </IconButton>
+          ) : null}
+          {notice ? (
+            <span role="status" className="min-w-0 truncate pl-1 text-warning" title={notice}>
+              {notice}
+            </span>
+          ) : showKeys && !running && !disabled ? (
+            <span className="hidden min-w-0 truncate pl-1 @xl:inline">Enter to send, {keys}</span>
+          ) : null}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {onFork ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={SparkleIcon}
+                aria-label="Ask aside"
+                onClick={askAside}
+                disabled={disabled || !draft.trim()}
+                title={`Ask this on the side, without adding it to the conversation (${MOD}Enter)`}
+              >
+                <span className="hidden @md:inline">Ask aside</span>
+              </Button>
+            ) : null}
+            <Tooltip side="top" content={`Send (Enter). ${keys}`}>
+              <Button className="w-7 px-0" icon={SendIcon} aria-label="Send" onClick={() => submit()} disabled={!canSend} />
+            </Tooltip>
           </span>
-        ) : (
-          <span className="truncate">
-            Enter to send · Shift+Enter for a new line · {onFork ? `${MOD}Enter to ask aside · ` : ''}/ for commands
-          </span>
-        )}
+        </div>
       </div>
     </div>
   )
@@ -406,30 +375,25 @@ const askClipboard = (): Promise<boolean> =>
 function AttachmentChip({ attachment, onRemove }: { attachment: VisualAgentAttachment; onRemove?: () => void }) {
   const image = isInlineImage(attachment)
   return (
-    <li className="flex max-w-[220px] items-center gap-1.5 rounded-lg border border-border bg-bg py-1! pl-1! pr-1.5! text-[11.5px] text-text">
+    <li className="flex max-w-56 items-center gap-1.5 rounded-md border border-border bg-bg p-1 text-sm text-text">
       {image ? (
         <img
           src={`data:${attachment.type};base64,${attachment.data}`}
           alt=""
-          className="size-7 shrink-0 rounded object-cover"
+          className="size-6 shrink-0 rounded-sm object-cover"
         />
       ) : (
-        <span className="grid size-7 shrink-0 place-items-center rounded bg-bg-secondary text-text-muted">
-          <FileIcon size={13} />
+        <span className="grid size-6 shrink-0 place-items-center text-text-muted">
+          <FileIcon />
         </span>
       )}
       <span className="min-w-0 truncate" title={attachment.name}>
         {attachment.name}
       </span>
       {onRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${attachment.name}`}
-          className="grid size-4 shrink-0 place-items-center rounded text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Close size={9} />
-        </button>
+        <IconButton label={`Remove ${attachment.name}`} className="size-5" onClick={onRemove}>
+          <CloseIcon size={12} />
+        </IconButton>
       ) : null}
     </li>
   )

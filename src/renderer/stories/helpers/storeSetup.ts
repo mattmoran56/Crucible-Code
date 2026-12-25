@@ -44,16 +44,15 @@ import {
   mockPRCommits,
   mockPRReviewThreads,
   mockPRComments,
-  mockSessionUsage,
+  mockSessionUsages,
   mockUsageStats,
-  mockSubscription,
+  mockPlanUsage,
   mockNotes,
   mockFileContent,
   mockButtons,
   mockButtonGroups,
   mockStartupPrompts,
   mockReviewLoopSettings,
-  mockReviewLoopRunning,
 } from '@mock/mockData'
 
 interface StorySetupOptions {
@@ -87,6 +86,8 @@ interface StorySetupOptions {
    * Agent tab shows the cloud panel attached to the mock cloud PTY.
    */
   cloudSession?: boolean
+  /** Make the active session an agent without a worktree, in the project's own checkout. */
+  repoAgent?: boolean
 }
 
 /** Fixed cloud link for story sessions (deterministic for visual baselines). */
@@ -121,13 +122,24 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
   // Session store
   const activeSessionForStore = options.activePRNumber ? null : sessionId
+  const activeOverride: Partial<Session> | null = options.cloudSession
+    ? { location: 'cloud', cloud: STORY_CLOUD_LINK }
+    : options.repoAgent
+      ? {
+          name: 'Planning chat',
+          branchName: '',
+          worktreePath: mockProjects.find((p) => p.id === projectId)?.repoPath ?? '',
+          repoRoot: true,
+          prNumber: undefined,
+        }
+      : null
   const sessions = ((mockSessions[projectId] ?? []) as Session[]).map((s) =>
-    options.cloudSession && s.id === sessionId ? { ...s, location: 'cloud' as const, cloud: STORY_CLOUD_LINK } : s
+    activeOverride && s.id === sessionId ? { ...s, ...activeOverride } : s
   )
   // App.tsx reloads sessions through the mock bridge on mount; pin the list
-  // there too so the cloud session survives the reload.
+  // there too so the changed session survives the reload.
   if (typeof window !== 'undefined') {
-    if (options.cloudSession) (window as any).__mockSessions = { [projectId]: sessions }
+    if (activeOverride) (window as any).__mockSessions = { [projectId]: sessions }
     else delete (window as any).__mockSessions
   }
   useSessionStore.setState({
@@ -135,25 +147,18 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
     currentProjectId: projectId,
     activeSessionId: activeSessionForStore,
     activePRNumber: options.activePRNumber ?? null,
-    activeWorkspaceTab: options.activeWorkspaceTab ?? 'agent',
     openedAsMainBranch: options.openedAsMainBranch ?? null,
     previousMainBranch: null,
     detachedWorktree: null,
     didStash: options.didStash ?? false,
   })
 
-  // Seed localStorage so sessionStore.loadSessions() restores the right context
-  // when App.tsx triggers it on mount
-  const savedContexts: Record<string, any> = {}
-  savedContexts[projectId] = {
-    sessionId: activeSessionForStore,
-    prNumber: options.activePRNumber ?? null,
-    openedAsMainBranch: options.openedAsMainBranch ?? null,
-    previousMainBranch: null,
-    detachedWorktree: null,
-    didStash: options.didStash ?? false,
+  // App.tsx reloads the sessions on mount, which goes back to what was open last.
+  if (typeof window !== 'undefined') {
+    if (options.activePRNumber) {
+      (window as any).__mockContexts = { [projectId]: { sessionId: null, prNumber: options.activePRNumber } }
+    } else delete (window as any).__mockContexts
   }
-  localStorage.setItem('codecrucible-last-active-context', JSON.stringify(savedContexts))
 
   // Git store
   useGitStore.setState({
@@ -213,7 +218,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
     pullRequests: mockPullRequests,
     seenPRs: [],
     loading: false,
-    hasLoaded: true,
     prCache: {},
     seenCache: {},
     collaboratorsCache: {
@@ -269,7 +273,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
           name: 'App.tsx',
           content: mockFileContent,
           savedContent: mockFileContent,
-          language: 'typescript-jsx',
         },
       ],
       activeFilePath: '/Users/dev/repos/CodeCrucible/src/renderer/App.tsx',
@@ -281,10 +284,10 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
   // Usage store
   useUsageStore.setState({
-    sessionUsages: { 'sess-1': mockSessionUsage },
+    sessionUsages: mockSessionUsages,
     stats: mockUsageStats,
-    subscription: mockSubscription,
-    statsLoading: false,
+    planUsage: mockPlanUsage,
+    planUsageLoading: false,
   })
 
   // Notes store
@@ -321,7 +324,6 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
   }
   useReviewLoopStore.setState({
     settings: mockReviewLoopSettings,
-    loaded: true,
     states: reviewLoopStates,
   })
 
@@ -375,14 +377,13 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
 export function resetStores() {
   useProjectStore.setState({ projects: [], activeProjectId: null, claudeAccounts: [] })
-  useSessionStore.setState({ sessions: [], currentProjectId: null, activeSessionId: null, activePRNumber: null, activeWorkspaceTab: 'agent' })
+  useSessionStore.setState({ sessions: [], currentProjectId: null, activeSessionId: null, activePRNumber: null })
   useGitStore.setState({ commits: [], changedFiles: [], workingFiles: [], selectedCommitHash: null, selectedFilePath: null, filePatch: null, loading: false })
   useNotificationStore.setState({ contextStatuses: new Map(), sessionProjectMap: new Map() })
   usePRStore.setState({
     pullRequests: [],
     seenPRs: [],
     loading: false,
-    hasLoaded: false,
     prCache: {},
     seenCache: {},
     collaboratorsCache: {},
@@ -395,14 +396,13 @@ export function resetStores() {
   usePRListDisplayStore.setState({ default: DEFAULT_PR_LIST_DISPLAY, byRepo: {} })
   usePRReviewStore.setState({ prNumber: null, files: [], selectedFilePath: null, fullDiff: null, comments: [], detail: null, conversationComments: [], checks: [], commits: [] })
   useEditorStore.setState({ editorMode: false, openFiles: [], activeFilePath: null })
-  useUsageStore.setState({ sessionUsages: {}, stats: null, subscription: null })
+  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false })
   useNotesStore.setState({ notes: [], selectedNoteId: null })
   useSettingsStore.setState({ isOpen: false })
   useButtonStore.setState({ buttons: [], groups: [], runningButtons: {} })
   useStartupPromptStore.setState({ byProject: {}, loadingProjects: new Set() })
   useReviewLoopStore.setState({
     settings: mockReviewLoopSettings,
-    loaded: false,
     states: {},
   })
   useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: {} })

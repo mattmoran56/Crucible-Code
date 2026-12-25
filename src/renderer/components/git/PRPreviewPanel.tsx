@@ -1,341 +1,213 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { usePRPreviewStore, WORKING_CHANGES_HASH } from '../../stores/prPreviewStore'
-import { PRDiffViewer } from './DiffViewer'
-import { ImageDiffViewer, isImageFile } from './ImageDiffViewer'
-import { FileTree } from '../pullrequests/FileTree'
-import { PRScrollableDiffView } from '../pullrequests/PRScrollableDiffView'
-import { ResizeHandle } from '../ui/ResizeHandle'
-import { ToggleGroup } from '../ui/ToggleGroup'
-import { useResizable } from '../../hooks/useResizable'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { PRFile } from '../../../shared/types'
+import { useResizable } from '../../hooks/useResizable'
 import { extractFileDiff } from '../../lib/extractFileDiff'
+import { isImageFile } from '../../lib/images'
+import { listedFiles, previewSteps, usePRPreviewStore, WORKING_CHANGES_HASH } from '../../stores/prPreviewStore'
+import { DiffStat, FileDiffList, FileTree, Stepper, toFileStatus } from '../files'
+import { filesInTreeOrder } from '../pullrequests/filesInTreeOrder'
+import { useReviewKeys } from '../pullrequests/useReviewKeys'
+import { EmptyState, IconButton, ResizeHandle, Select, Spinner, ToggleGroup } from '../ui'
+import { CompareIcon, ListIcon } from '../ui/icons'
+import { DiffModeToggle, PRDiffViewer } from './DiffViewer'
+import { DiffHeader } from './diff/DiffHeader'
+import { ImageDiffViewer } from './ImageDiffViewer'
+import { useExpandableBlob } from './useExpandableBlob'
 
-interface Props {
-  repoPath: string
-}
+const POLL_INTERVAL = 4_000
 
-export function PRPreviewPanel({ repoPath }: Props) {
+/** This branch, uncommitted changes included, against another: what its pull request would show. */
+export function PRPreviewPanel({ repoPath, visible }: { repoPath: string; visible: boolean }) {
+  const state = usePRPreviewStore()
   const {
-    baseBranch, files, fullDiff, commits, workingFiles,
-    selectedFilePath, selectedCommitHash, commitDiff,
-    viewMode, loading, refreshing,
-    selectFile, selectNextFile, selectPrevFile,
-    selectCommit, nextCommit, prevCommit, setViewMode, refresh,
-  } = usePRPreviewStore()
+    baseBranch, fullDiff, commits, workingFiles, selectedFilePath, selectedCommitHash, commitDiff,
+    viewMode, loading, refresh, selectFile, selectCommit, nextCommit, prevCommit,
+    setViewMode,
+  } = state
+  const listed = listedFiles(state)
+  const files = useMemo(() => filesInTreeOrder(listed), [listed])
+  const steps = previewSteps(state)
+  const selected = files.find((f) => f.path === selectedFilePath) ?? files[0]
+  const diff = selectedCommitHash ? commitDiff : fullDiff
 
-  // Auto-refresh while the preview is mounted so committed/working changes
-  // pick up quickly as the user works. Skip while the window is hidden — a 4s
-  // poll that re-walks the git tree and re-renders the diff is a non-trivial
-  // background drain.
+  const [treeOpen, setTreeOpen] = useState(true)
+  const treeCol = useResizable({ direction: 'horizontal', initialSize: 260, minSize: 160, maxSize: 400 })
+  const root = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
-    if (loading) return
+    if (loading || !visible) return
     const id = setInterval(() => {
-      if (document.hidden) return
-      if (!usePRPreviewStore.getState().refreshing) {
-        refresh(repoPath)
-      }
-    }, 4000)
+      if (!document.hidden && !usePRPreviewStore.getState().refreshing) void refresh(repoPath)
+    }, POLL_INTERVAL)
     return () => clearInterval(id)
-  }, [repoPath, refresh, loading])
+  }, [repoPath, refresh, loading, visible])
 
-  const hasWorkingChanges = workingFiles.length > 0
-
-  const filesCol = useResizable({ direction: 'horizontal', initialSize: 240, minSize: 160, maxSize: 400 })
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-
-  // Keyboard shortcuts: [ / ] for file nav, < / > for commit nav
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.key === '[') {
-        e.preventDefault()
-        selectPrevFile()
-      } else if (e.key === ']') {
-        e.preventDefault()
-        selectNextFile()
-      } else if (e.key === '<' || (e.key === ',' && e.shiftKey)) {
-        e.preventDefault()
-        prevCommit(repoPath)
-      } else if (e.key === '>' || (e.key === '.' && e.shiftKey)) {
-        e.preventDefault()
-        nextCommit(repoPath)
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [repoPath, selectPrevFile, selectNextFile, prevCommit, nextCommit])
-
-  // Use commit-specific diff when a commit is selected, otherwise full diff
-  const activeDiff = selectedCommitHash ? commitDiff : fullDiff
-
-  // Filter files when viewing a specific commit or working changes
-  const displayFiles = useMemo(() => {
-    if (!selectedCommitHash || !commitDiff) return files
-    if (selectedCommitHash === WORKING_CHANGES_HASH) return workingFiles
-    const fileSet = new Set<string>()
-    for (const line of commitDiff.split('\n')) {
-      if (line.startsWith('diff --git')) {
-        const match = line.match(/b\/(.+)$/)
-        if (match) fileSet.add(match[1])
-      }
-    }
-    return files.filter((f) => fileSet.has(f.path))
-  }, [selectedCommitHash, commitDiff, files, workingFiles])
-
-  // No-ops for FileTree props we don't need — must be before any early returns
-  const emptySet = useMemo(() => new Set<string>(), [])
-  const noop = useCallback(() => {}, [])
+  const stepFile = (by: 1 | -1) => {
+    const next = files[files.indexOf(selected) + by]
+    if (next) selectFile(next.path)
+  }
+  const stepCommit = (by: 1 | -1) => void (by === 1 ? nextCommit(repoPath) : prevCommit(repoPath))
+  useReviewKeys(root, { stepFile, stepCommit })
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-        Loading PR preview...
+      <div className="flex flex-1 items-center justify-center text-text-muted">
+        <Spinner size={16} label="Comparing branches" />
       </div>
     )
   }
+  if (state.files.length === 0 && commits.length === 0) {
+    return (
+      <EmptyState
+        icon={CompareIcon}
+        title={`Nothing differs from ${baseBranch}`}
+        description="New commits and uncommitted changes show up here as they are made."
+      />
+    )
+  }
 
-  const fileDiff = selectedFilePath && activeDiff
-    ? extractFileDiff(activeDiff, selectedFilePath)
-    : ''
-
-  // Build list of all selectable entries for index tracking
-  const totalEntries = commits.length + (hasWorkingChanges ? 1 : 0)
-  const commitIndex = selectedCommitHash === WORKING_CHANGES_HASH
-    ? commits.length // working changes is after all commits
-    : selectedCommitHash
-      ? commits.findIndex((c) => c.hash === selectedCommitHash)
-      : -1
-
-  const totalAdded = files.reduce((s, f) => s + f.additions, 0)
-  const totalDeleted = files.reduce((s, f) => s + f.deletions, 0)
+  const total = (key: 'additions' | 'deletions') => files.reduce((sum, f) => sum + f[key], 0)
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      {/* Summary bar */}
+    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
-        className="flex items-center justify-between bg-bg-tertiary border-b border-border"
-        style={{ padding: '4px 12px' }}
+        role="toolbar"
+        aria-label="Comparison"
+        className="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-bg-secondary px-2 text-xs text-text-muted"
       >
-        <span className="text-xs text-text-muted flex items-center gap-2">
-          {commits.length} commit{commits.length !== 1 ? 's' : ''} &middot;{' '}
-          {files.length} file{files.length !== 1 ? 's' : ''} &middot;{' '}
-          <span className="text-success">+{totalAdded}</span>{' '}
-          <span className="text-danger">-{totalDeleted}</span>
-          <button
-            onClick={() => refresh(repoPath)}
-            disabled={refreshing}
-            aria-label="Refresh comparison"
-            title="Refresh comparison"
-            className="ml-1 text-text-muted hover:text-text disabled:opacity-60 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
-            style={{ padding: '2px 4px' }}
-          >
-            <svg
-              width="12" height="12" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-              className={refreshing ? 'animate-spin' : ''}
-            >
-              <polyline points="23 4 23 10 17 10" />
-              <polyline points="1 20 1 14 7 14" />
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-            </svg>
-          </button>
+        <IconButton
+          label={treeOpen ? 'Hide the file list' : 'Show the file list'}
+          active={treeOpen}
+          aria-expanded={treeOpen}
+          onClick={() => setTreeOpen((v) => !v)}
+        >
+          <ListIcon />
+        </IconButton>
+        <Select
+          aria-label="Changes from"
+          className="w-56 shrink"
+          value={selectedCommitHash ?? ''}
+          onChange={(e) => void selectCommit(repoPath, e.target.value || null)}
+        >
+          <option value="">All changes</option>
+          {commits.map((c, i) => (
+            <option key={c.hash} value={c.hash}>
+              {i + 1}. {c.message.split('\n')[0]}
+            </option>
+          ))}
+          {workingFiles.length > 0 ? <option value={WORKING_CHANGES_HASH}>Uncommitted changes</option> : null}
+        </Select>
+        {selectedCommitHash ? (
+          <Stepper
+            label="commit"
+            position={steps.indexOf(selectedCommitHash) + 1}
+            total={steps.length}
+            onStep={stepCommit}
+          />
+        ) : (
+          <span className="truncate">
+            {commits.length} commit{commits.length === 1 ? '' : 's'}, {files.length} file{files.length === 1 ? '' : 's'}
+          </span>
+        )}
+        <DiffStat additions={total('additions')} deletions={total('deletions')} />
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {viewMode === 'scroll' ? (
+            <DiffModeToggle fallback="split" />
+          ) : selected ? (
+            <Stepper label="file" position={files.indexOf(selected) + 1} total={files.length} onStep={stepFile} />
+          ) : null}
+          <ToggleGroup
+            label="Show"
+            options={[
+              { value: 'single', label: 'File' },
+              { value: 'scroll', label: 'Scroll' },
+            ]}
+            value={viewMode}
+            onChange={setViewMode}
+          />
         </span>
-        <ToggleGroup
-          options={[
-            { value: 'single' as const, label: 'File' },
-            { value: 'scroll' as const, label: 'Scroll' },
-          ]}
-          value={viewMode}
-          onChange={setViewMode}
-        />
       </div>
 
-      {/* Commit selector */}
-      {(commits.length > 0 || hasWorkingChanges) && (
-        <div
-          className="flex items-center gap-2 bg-bg-secondary border-b border-border text-xs"
-          style={{ padding: '4px 12px' }}
-        >
-          <select
-            className="bg-bg text-text text-xs border border-border rounded focus:outline-none focus:border-accent cursor-pointer"
-            style={{ padding: '2px 6px', maxWidth: 300 }}
-            value={selectedCommitHash || ''}
-            onChange={(e) => selectCommit(repoPath, e.target.value || null)}
-          >
-            <option value="">All changes</option>
-            {commits.map((c, i) => (
-              <option key={c.hash} value={c.hash}>
-                {i + 1}. {c.hash.slice(0, 7)} — {c.message.length > 50 ? c.message.slice(0, 50) + '…' : c.message}
-              </option>
-            ))}
-            {hasWorkingChanges && (
-              <option value={WORKING_CHANGES_HASH}>
-                Uncommitted changes ({workingFiles.length} file{workingFiles.length !== 1 ? 's' : ''})
-              </option>
-            )}
-          </select>
-          {selectedCommitHash && (
-            <div className="flex items-center gap-1 text-text-muted">
-              <button
-                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                style={{ padding: '2px 4px' }}
-                onClick={() => prevCommit(repoPath)}
-                disabled={commitIndex === 0}
-                aria-label="Previous commit"
-              >
-                ←
-              </button>
-              <span>
-                {selectedCommitHash === WORKING_CHANGES_HASH
-                  ? 'Uncommitted changes'
-                  : `Commit ${commitIndex + 1} of ${totalEntries}`}
-              </span>
-              <button
-                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                style={{ padding: '2px 4px' }}
-                onClick={() => nextCommit(repoPath)}
-                disabled={commitIndex === totalEntries - 1}
-                aria-label="Next commit"
-              >
-                →
-              </button>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        {treeOpen ? (
+          <>
+            <div style={{ width: treeCol.size }} className="flex min-h-0 min-w-36 flex-col">
+              <FileTree files={files} selectedFilePath={selected?.path ?? null} onSelectFile={selectFile} />
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Empty state */}
-      {files.length === 0 && !loading && (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-          No changes between this branch and {baseBranch}
-        </div>
-      )}
-
-      {/* Main content area */}
-      {files.length > 0 && (
-        <div className="flex-1 flex min-h-0">
-          {/* File tree sidebar */}
-          {!sidebarCollapsed && (
-            <>
-              <div style={{ width: filesCol.size }} className="flex-shrink-0 flex flex-col min-h-0 border-r border-border">
-                <div
-                  className="flex items-center justify-between bg-bg-tertiary border-b border-border text-xs text-text-muted"
-                  style={{ padding: '6px 12px' }}
-                >
-                  <span>Files ({displayFiles.length})</span>
-                  <button
-                    className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                    onClick={() => setSidebarCollapsed(true)}
-                    aria-label="Collapse file list"
-                    title="Collapse file list"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                      <path d="M9.5 3L4.5 8l5 5V3z"/>
-                    </svg>
-                  </button>
-                </div>
-                <FileTree
-                  files={displayFiles}
-                  selectedFilePath={selectedFilePath}
-                  viewedFiles={emptySet}
-                  onSelectFile={selectFile}
-                  onToggleViewed={noop}
-                />
-              </div>
-              <ResizeHandle direction="horizontal" onMouseDown={filesCol.onMouseDown} />
-            </>
-          )}
-          {sidebarCollapsed && (
-            <div className="flex-shrink-0 flex flex-col items-center border-r border-border bg-bg-secondary" style={{ padding: '6px 4px' }}>
-              <button
-                className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                onClick={() => setSidebarCollapsed(false)}
-                aria-label="Expand file list"
-                title="Expand file list"
-              >
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                  <path d="M6.5 3L11.5 8l-5 5V3z"/>
-                </svg>
-              </button>
+            <ResizeHandle direction="horizontal" onMouseDown={treeCol.onMouseDown} />
+          </>
+        ) : null}
+        <div className="flex min-h-0 min-w-80 flex-1 flex-col">
+          {diff === null ? (
+            <div className="flex flex-1 items-center justify-center text-text-muted">
+              <Spinner size={16} label="Loading the commit" />
             </div>
-          )}
-
-          {/* Diff viewer */}
-          <div className="flex-1 flex flex-col min-h-0">
-            {viewMode === 'scroll' ? (
-              <PRScrollableDiffView
-                files={displayFiles}
-                fullDiff={activeDiff || ''}
-                comments={[]}
-                viewedFiles={emptySet}
-                onToggleViewed={noop}
-                onAddComment={async () => {}}
-                repoPath={repoPath}
-                beforeRef={baseBranch || 'HEAD'}
-                selectedCommitHash={selectedCommitHash}
-              />
-            ) : (
-              <>
-                {selectedFilePath && (
-                  <div
-                    className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
-                    style={{ padding: '4px 12px' }}
-                  >
-                    <button
-                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                      style={{ padding: '2px 4px' }}
-                      onClick={selectPrevFile}
-                      aria-label="Previous file"
-                    >
-                      ←
-                    </button>
-                    <span className="text-text-muted">
-                      {displayFiles.findIndex((f) => f.path === selectedFilePath) + 1} of {displayFiles.length}
-                    </span>
-                    <button
-                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                      style={{ padding: '2px 4px' }}
-                      onClick={selectNextFile}
-                      aria-label="Next file"
-                    >
-                      →
-                    </button>
-                    <span className="text-text truncate ml-1">{selectedFilePath}</span>
-                  </div>
-                )}
-                {selectedFilePath && isImageFile(selectedFilePath) ? (
-                  <ImageDiffViewer
-                    repoPath={repoPath}
-                    filePath={selectedFilePath}
-                    status={(() => {
-                      const f = displayFiles.find((f) => f.path === selectedFilePath)
-                      return (f?.status as 'added' | 'modified' | 'deleted' | 'renamed') || 'modified'
-                    })()}
-                    beforeRef={selectedCommitHash && selectedCommitHash !== WORKING_CHANGES_HASH
-                      ? `${selectedCommitHash}~1`
-                      : baseBranch || 'HEAD'}
-                    afterRef={selectedCommitHash === WORKING_CHANGES_HASH
-                      ? null
-                      : selectedCommitHash || undefined}
-                  />
-                ) : selectedFilePath && fileDiff ? (
-                  <PRDiffViewer
-                    patch={fileDiff}
-                    filePath={selectedFilePath}
-                    comments={[]}
-                    onAddComment={() => {}}
-                  />
-                ) : (
-                  <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-                    Select a file to view diff
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+          ) : files.length === 0 ? (
+            <EmptyState title="No files changed" />
+          ) : viewMode === 'scroll' ? (
+            <FileDiffList
+              key={selectedCommitHash}
+              files={files}
+              selectedFilePath={selectedFilePath}
+              renderDiff={(file) => <ComparedFile repoPath={repoPath} file={file} diff={diff} hideHeader />}
+            />
+          ) : selected ? (
+            <ComparedFile key={`${selectedCommitHash}:${selected.path}`} repoPath={repoPath} file={selected} diff={diff} />
+          ) : null}
         </div>
-      )}
+      </div>
     </div>
+  )
+}
+
+function ComparedFile({
+  repoPath,
+  file,
+  diff,
+  hideHeader = false,
+}: {
+  repoPath: string
+  file: PRFile
+  diff: string
+  hideHeader?: boolean
+}) {
+  const { baseBranch, selectedCommitHash, workingFiles } = usePRPreviewStore()
+  const patch = useMemo(() => extractFileDiff(diff, file.path), [diff, file.path])
+  const { blobLines, expandedNewLines, handleExpand } = useExpandableBlob({
+    repoPath,
+    filePath: file.path,
+    // Everything together ends at the working tree, just like the uncommitted part.
+    commitHash: selectedCommitHash ?? WORKING_CHANGES_HASH,
+    version: patch,
+  })
+  const working = selectedCommitHash === WORKING_CHANGES_HASH
+  // Committed and then edited: its two patches number their lines differently.
+  const twoPatches = selectedCommitHash === null && workingFiles.some((f) => f.path === file.path)
+
+  if (isImageFile(file.path)) {
+    return (
+      <>
+        {hideHeader ? null : <DiffHeader filePath={file.path} status={file.status} />}
+        <ImageDiffViewer
+          repoPath={repoPath}
+          filePath={file.path}
+          status={toFileStatus(file.status)}
+          beforeRef={working ? 'HEAD' : selectedCommitHash ? `${selectedCommitHash}~1` : (baseBranch ?? 'HEAD')}
+          afterRef={working ? null : selectedCommitHash}
+        />
+      </>
+    )
+  }
+  return (
+    <PRDiffViewer
+      patch={patch}
+      filePath={file.path}
+      status={file.status}
+      hideHeader={hideHeader}
+      blobLines={blobLines}
+      expandedNewLines={expandedNewLines}
+      onExpand={twoPatches ? undefined : handleExpand}
+      expandEnabled
+    />
   )
 }

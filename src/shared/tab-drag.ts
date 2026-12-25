@@ -36,8 +36,8 @@ export interface TabStripGeometry {
   slot: number
 }
 
-/** The strip as ProjectTabs lays it out: 78px for the traffic lights, `w-44` tabs, `gap-px`, `h-11`. */
-export const DEFAULT_TAB_STRIP: TabStripGeometry = { left: 78, top: 0, height: 44, tabWidth: 176, slot: 177 }
+/** The strip as ProjectTabs lays it out: 78px for the traffic lights, `w-44` tabs, `gap-px`, `h-10`. */
+export const DEFAULT_TAB_STRIP: TabStripGeometry = { left: 78, top: 0, height: 40, tabWidth: 176, slot: 177 }
 
 /** Pointer travel (px) before a press on a tab becomes a drag. */
 export const DRAG_START_DISTANCE = 4

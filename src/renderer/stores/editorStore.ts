@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isImageFile } from '../lib/images'
 import { useToastStore } from './toastStore'
 
 const LARGE_FILE_THRESHOLD = 1 * 1024 * 1024 // 1MB
@@ -8,7 +9,6 @@ export interface OpenFile {
   name: string
   content: string
   savedContent: string
-  language: string
 }
 
 interface EditorState {
@@ -28,34 +28,9 @@ interface EditorState {
   setActiveFile: (filePath: string) => void
   updateFileContent: (filePath: string, content: string) => void
   saveFile: (filePath: string, repoPath: string) => Promise<void>
-  saveActiveFile: (repoPath: string) => Promise<void>
   createNewFile: (filePath: string, repoPath: string) => Promise<void>
   loadBranch: (repoPath: string) => Promise<void>
   handleExternalChange: (filePath: string, repoPath: string) => Promise<void>
-}
-
-const IMAGE_EXTENSIONS = new Set([
-  'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'ico', 'avif',
-])
-
-function isImageFile(filePath: string): boolean {
-  const ext = filePath.split('.').pop()?.toLowerCase() ?? ''
-  return IMAGE_EXTENSIONS.has(ext)
-}
-
-function getLanguage(filePath: string): string {
-  const ext = filePath.split('.').pop()?.toLowerCase() ?? ''
-  const map: Record<string, string> = {
-    ts: 'typescript', tsx: 'typescript-jsx',
-    js: 'javascript', jsx: 'javascript-jsx',
-    css: 'css', json: 'json', md: 'markdown',
-    py: 'python', html: 'html', htm: 'html',
-    yml: 'yaml', yaml: 'yaml',
-    sh: 'shell', bash: 'shell', zsh: 'shell',
-    rs: 'rust', go: 'go', java: 'java',
-    toml: 'toml', xml: 'xml', svg: 'xml',
-  }
-  return map[ext] ?? 'text'
 }
 
 function getFileName(filePath: string): string {
@@ -119,7 +94,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         name: getFileName(filePath),
         content,
         savedContent: content,
-        language: getLanguage(filePath),
       }
       set((s) => ({
         openFiles: [...s.openFiles, file],
@@ -181,13 +155,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
-  saveActiveFile: async (repoPath) => {
-    const { activeFilePath } = get()
-    if (activeFilePath) {
-      await get().saveFile(activeFilePath, repoPath)
-    }
-  },
-
   createNewFile: async (filePath, repoPath) => {
     const { addToast } = useToastStore.getState()
     try {
@@ -209,7 +176,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   handleExternalChange: async (filePath, repoPath) => {
     const file = get().openFiles.find((f) => f.path === filePath)
-    if (!file) return
+    if (!file || isImageFile(filePath)) return
 
     // If file is dirty, don't auto-reload (user might lose changes)
     if (file.content !== file.savedContent) return
@@ -218,7 +185,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const content = await window.api.file.read(filePath, repoPath)
       set((s) => ({
         openFiles: s.openFiles.map((f) =>
-          f.path === filePath ? { ...f, content, savedContent: content } : f
+          // Someone may have started typing while it was being read.
+          f.path === filePath && f.content === f.savedContent ? { ...f, content, savedContent: content } : f
         ),
       }))
     } catch {

@@ -22,7 +22,7 @@ test.describe('PR list in the sidebar', () => {
     ).toBeVisible()
   })
 
-  test('shows PR numbers as prefixes', async ({ page }) => {
+  test('shows PR numbers under the titles', async ({ page }) => {
     await expect(page.getByText('#42').first()).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('#38').first()).toBeVisible()
   })
@@ -82,5 +82,33 @@ test.describe('PR review panel', () => {
     await page.getByRole('tab', { name: /^Files/ }).click()
     await page.getByRole('tab', { name: 'Conversation' }).click()
     await expect(page.getByText('Summary').first()).toBeVisible()
+  })
+
+  test('the header stays on every inner tab', async ({ page }) => {
+    const header = page.getByRole('region', { name: 'Pull request #42' })
+    for (const tab of ['Files (6)', 'Commits (4)', 'Conversation']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await expect(header.getByRole('heading', { name: /Add PR review panel/ })).toBeVisible()
+      await expect(header.getByText('CI running')).toBeVisible()
+    }
+  })
+
+  test('visiting Commits leaves the Files tab on all commits', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Commits (4)' }).click()
+    await expect(page.getByRole('tree', { name: 'Files in this commit' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Files (6)' }).click()
+    await expect(page.getByLabel('Changes from')).toHaveValue('')
+    await expect(page.getByRole('tree', { name: 'PR files' }).getByText('types.ts')).toBeVisible()
+  })
+
+  test('the diff stays clear of the right bar in a narrow window', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 })
+    await page.getByRole('tab', { name: 'Files (6)' }).click()
+    const line = page.locator('[data-line-type]').first()
+    await expect(line).toBeVisible()
+    const edge = await page.getByRole('toolbar', { name: 'Files' }).boundingBox()
+    const box = await line.boundingBox()
+    expect(edge!.x + edge!.width).toBeLessThanOrEqual(900 - 40)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width + 1)
   })
 })

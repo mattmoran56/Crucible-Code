@@ -12,16 +12,16 @@
 //
 // Mounted once in App, for the life of the window.
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AGENT_BROWSER_ENTRY_URL } from '../../../shared/agent-browser'
 import { CLAUDE_WEB_PARTITION } from '../../../shared/cloud-session'
 import { registerAgentBrowserControls, useAgentBrowserStore, type AgentBrowserPage } from '../../stores/agentBrowserStore'
 import { useSessionStore } from '../../stores/sessionStore'
-import { CLOUD_WEB_LAYER_Z, IDLE_SWEEP_MS, isRendered } from '../cloud/CloudWebPool'
+import { IDLE_SWEEP_MS } from '../cloud/CloudWebPool'
+import { EMPTY_SLOT, ERR_ABORTED, WebviewLayer, WebviewSlot, useWebviewSlots, type Slot } from '../cloud/webviewLayer'
+import { Button, EmptyState } from '../ui'
+import { ExternalLinkIcon } from '../ui/icons'
 import { openInDefaultBrowser } from './AgentBrowserSplit'
-
-/** Chromium's "aborted" — a navigation replaced by another; not a failure. */
-const ERR_ABORTED = -3
 
 /** The bits of Electron's <webview> element we use. */
 interface WebviewElement extends HTMLElement {
@@ -44,46 +44,6 @@ interface FailLoadEvent extends Event {
   isMainFrame?: boolean
 }
 
-interface Rect {
-  top: number
-  left: number
-  width: number
-  height: number
-}
-
-interface Slot {
-  rect: Rect | null
-  shown: boolean
-}
-
-const sameRect = (a: Rect | null, b: Rect | null) =>
-  a === b || (!!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height)
-
-/** Measure every claimed placeholder; null when nothing changed. */
-function measureSlots(prev: Record<string, Slot>): Record<string, Slot> | null {
-  const { pages, claims } = useAgentBrowserStore.getState()
-  const next: Record<string, Slot> = {}
-  const live = Object.keys(pages).filter((id) => pages[id].live)
-  let changed = Object.keys(prev).some((id) => !pages[id]?.live)
-  for (const id of live) {
-    const before = prev[id] ?? { rect: null, shown: false }
-    const claim = claims[id]
-    let rect = before.rect
-    let shown = false
-    if (claim?.visible && claim.el.isConnected) {
-      const r = claim.el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0 && isRendered(claim.el)) {
-        shown = true
-        rect = { top: r.top, left: r.left, width: r.width, height: r.height }
-      }
-    }
-    const slot = shown === before.shown && sameRect(rect, before.rect) ? before : { rect, shown }
-    if (slot !== before || !(id in prev)) changed = true
-    next[id] = slot
-  }
-  return changed ? next : null
-}
-
 /**
  * The session whose claude.ai page has guest `webContentsId`, or null. The
  * cloud pages live in CloudWebPool, one slot per session.
@@ -103,35 +63,11 @@ export function sessionOfCloudGuest(webContentsId: number, root: ParentNode = do
 export function AgentBrowserLayer() {
   const pages = useAgentBrowserStore((s) => s.pages)
   const claims = useAgentBrowserStore((s) => s.claims)
-  const [slots, setSlots] = useState<Record<string, Slot>>({})
-  const slotsRef = useRef(slots)
-
-  const measure = useCallback(() => {
-    const next = measureSlots(slotsRef.current)
-    if (!next) return
-    // Shown or just hidden: the idle clock starts when a page leaves the screen.
-    const { touch } = useAgentBrowserStore.getState()
-    for (const id of Object.keys(next)) if (next[id].shown !== !!slotsRef.current[id]?.shown) touch(id)
-    slotsRef.current = next
-    setSlots(next)
-  }, [])
-
-  useLayoutEffect(measure, [measure, pages, claims])
-
-  // While a page may be on screen, follow its placeholder every frame: the
-  // panel slides and the divider drags without resizing anything we observe.
-  useEffect(() => {
-    if (!Object.values(claims).some((c) => c.visible)) return
-    window.addEventListener('resize', measure)
-    let raf = requestAnimationFrame(function tick() {
-      measure()
-      raf = requestAnimationFrame(tick)
-    })
-    return () => {
-      window.removeEventListener('resize', measure)
-      cancelAnimationFrame(raf)
-    }
-  }, [claims, measure])
+  const slots = useWebviewSlots(
+    useMemo(() => Object.keys(pages).filter((id) => pages[id].live), [pages]),
+    claims,
+    useAgentBrowserStore.getState().touch
+  )
 
   // Unload pages hidden too long or beyond the cap, never a shown one.
   const shownKey = Object.keys(slots)
@@ -159,16 +95,13 @@ export function AgentBrowserLayer() {
   )
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: CLOUD_WEB_LAYER_Z, pointerEvents: 'none', overflow: 'hidden' }}
-      data-testid="agent-browser-layer"
-    >
+    <WebviewLayer testId="agent-browser-layer">
       {Object.values(pages)
         .filter((page) => page.live)
         .map((page) => (
-          <BrowserPage key={page.sessionId} page={page} slot={slots[page.sessionId] ?? { rect: null, shown: false }} />
+          <BrowserPage key={page.sessionId} page={page} slot={slots[page.sessionId] ?? EMPTY_SLOT} />
         ))}
-    </div>
+    </WebviewLayer>
   )
 }
 
@@ -283,25 +216,10 @@ function BrowserPage({ page, slot }: { page: AgentBrowserPage; slot: Slot }) {
     }
   }, [sessionId, load])
 
-  // Never shown yet: lay out at window size so the page has a sensible width.
-  const rect = slot.rect ?? { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
   const { error } = page.nav
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        top: rect.top,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-        visibility: slot.shown ? 'visible' : 'hidden',
-        pointerEvents: slot.shown ? 'auto' : 'none',
-      }}
-      data-testid="agent-browser-slot"
-      data-session-id={sessionId}
-      data-shown={slot.shown ? 'true' : 'false'}
-    >
+    <WebviewSlot slot={slot} sessionId={sessionId} testId="agent-browser-slot">
       <webview
         ref={ref as React.Ref<HTMLWebViewElement>}
         src={AGENT_BROWSER_ENTRY_URL}
@@ -312,18 +230,23 @@ function BrowserPage({ page, slot }: { page: AgentBrowserPage; slot: Slot }) {
         data-testid="agent-browser-webview"
       />
       {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6! text-center" role="alert">
-          <p className="text-[12.5px] text-text">Couldn't load this page ({error}).</p>
-          <code className="max-w-full break-all font-mono text-[10.5px] text-text-muted">{page.nav.url || url}</code>
-          <button
-            type="button"
-            onClick={() => openInDefaultBrowser(page.nav.url || url)}
-            className="rounded-md border border-border px-2! py-[3px]! text-[11.5px] text-text hover:border-accent"
-          >
-            Open in browser
-          </button>
+        <div className="absolute inset-0 flex bg-bg" role="alert">
+          <EmptyState
+            title="Couldn't load this page"
+            description={
+              <>
+                <p>{error}</p>
+                <code className="break-all font-mono">{page.nav.url || url}</code>
+              </>
+            }
+            action={
+              <Button variant="secondary" icon={ExternalLinkIcon} onClick={() => openInDefaultBrowser(page.nav.url || url)}>
+                Open in browser
+              </Button>
+            }
+          />
         </div>
       ) : null}
-    </div>
+    </WebviewSlot>
   )
 }

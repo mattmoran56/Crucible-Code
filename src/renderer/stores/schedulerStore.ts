@@ -4,7 +4,6 @@ import type { QueuedSession, QueuedMessage } from '../../shared/types'
 interface SchedulerState {
   queuedSessions: QueuedSession[]
   queuedMessages: QueuedMessage[]
-  loaded: boolean
 
   load: () => Promise<void>
   setQueuedSessions: (list: QueuedSession[]) => void
@@ -17,21 +16,18 @@ interface SchedulerState {
 
   addQueuedMessage: (item: QueuedMessage) => Promise<void>
   cancelQueuedMessage: (id: string) => Promise<void>
-
-  getQueuedMessageForSession: (sessionId: string) => QueuedMessage | undefined
 }
 
-export const useSchedulerStore = create<SchedulerState>((set, get) => ({
+export const useSchedulerStore = create<SchedulerState>((set) => ({
   queuedSessions: [],
   queuedMessages: [],
-  loaded: false,
 
   load: async () => {
     const [queuedSessions, queuedMessages] = await Promise.all([
       window.api.scheduler.listQueuedSessions(),
       window.api.scheduler.listQueuedMessages(),
     ])
-    set({ queuedSessions, queuedMessages, loaded: true })
+    set({ queuedSessions, queuedMessages })
   },
 
   setQueuedSessions: (list) => set({ queuedSessions: list }),
@@ -63,7 +59,4 @@ export const useSchedulerStore = create<SchedulerState>((set, get) => ({
     const list = await window.api.scheduler.cancelQueuedMessage(id)
     set({ queuedMessages: list })
   },
-
-  getQueuedMessageForSession: (sessionId) =>
-    get().queuedMessages.find((m) => m.sessionId === sessionId),
 }))

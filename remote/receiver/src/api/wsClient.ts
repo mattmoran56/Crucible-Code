@@ -9,6 +9,7 @@ import {
   setStoredTicket,
   type CloudConnection,
 } from './cloud'
+import { defaultDeviceLabel } from './pairPayload'
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -103,11 +104,10 @@ class WsClient {
     this.ws.onmessage = (ev) => this.onMessage(ev.data)
   }
 
-  private async connectCloud(code?: string): Promise<void> {
+  private async connectCloud(code?: string, label = defaultDeviceLabel()): Promise<void> {
     const handle = getStoredHandle()
     if (!handle) return
     if (this.cloud) return
-    const label = navigator.userAgent.split(/[()]/)[1] || 'browser'
     this.cloud = await openCloudConnection({
       handle,
       code,
@@ -128,7 +128,7 @@ class WsClient {
     this.cloud.onMessage((frame) => this.onMessage(frame))
   }
 
-  async pairCloud(handle: string, code: string): Promise<void> {
+  async pairCloud(handle: string, code: string, label?: string): Promise<void> {
     // Derive the relay-layer ticket from (handle, code) so the user only types
     // the pairing code once — no separate ticket field. Persist both before
     // opening the WS so reconnects find them.
@@ -136,7 +136,7 @@ class WsClient {
     const ticket = await deriveTicket(handle, code)
     localStorage.setItem('codecrucible-remote-handle', handle)
     setStoredTicket(ticket)
-    await this.connectCloud(code)
+    await this.connectCloud(code, label)
   }
 
   disconnect(): void {
@@ -233,6 +233,11 @@ class WsClient {
 
 export const wsClient = new WsClient()
 
+const PAIR_ERRORS: Record<number, string> = {
+  401: 'That code is wrong or has expired. Check the one on your desktop.',
+  408: "Your desktop didn't approve this device.",
+}
+
 export async function pair(code: string, label: string): Promise<void> {
   const res = await fetch('/pair', {
     method: 'POST',
@@ -240,16 +245,15 @@ export async function pair(code: string, label: string): Promise<void> {
     body: JSON.stringify({ code, label }),
   })
   if (!res.ok) {
-    const body = await res.text()
-    throw new Error(`Pairing failed: ${body}`)
+    throw new Error(PAIR_ERRORS[res.status] ?? `Pairing failed (${res.status}). Try again.`)
   }
   const { token } = (await res.json()) as { token: string }
   wsClient.setToken(token)
   wsClient.connect()
 }
 
-export async function pairCloud(handle: string, code: string): Promise<void> {
-  await wsClient.pairCloud(handle, code)
+export async function pairCloud(handle: string, code: string, label?: string): Promise<void> {
+  await wsClient.pairCloud(handle, code, label)
 }
 
 // Tiny window.api shim: api.projects.list() -> wsClient.invoke(IPC.PROJECT_LIST, [])
@@ -300,10 +304,8 @@ export const api = {
       wsClient.invoke(IPC.TERMINAL_RESIZE, [terminalId, cols, rows]),
     kill: (terminalId: string) => wsClient.invoke(IPC.TERMINAL_KILL, [terminalId]),
     onData: (cb: (terminalId: string, data: string) => void) =>
-      wsClient.on(IPC.TERMINAL_DATA, ((tid, data) =>
-        cb(tid as string, data as string)) as any),
+      wsClient.on(IPC.TERMINAL_DATA, (id, data) => cb(id as string, data as string)),
     onExit: (cb: (terminalId: string, code: number) => void) =>
-      wsClient.on(IPC.TERMINAL_EXIT, ((tid, code) =>
-        cb(tid as string, code as number)) as any),
+      wsClient.on(IPC.TERMINAL_EXIT, (id, code) => cb(id as string, code as number)),
   },
 }

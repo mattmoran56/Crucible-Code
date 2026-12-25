@@ -71,7 +71,8 @@ async function display(title: string, body: string, focus: FocusTarget | null): 
         // Renotify even if the tag matches an existing one — otherwise the
         // OS suppresses the second "needs attention" if it arrives soon.
         renotify: !!focus,
-      })
+        // Not in TypeScript's DOM types.
+      } as NotificationOptions)
       return
     } catch (err) {
       // eslint-disable-next-line no-console

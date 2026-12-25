@@ -1,11 +1,12 @@
-// A permission question, and its answers. The only row that is not a record of
-// something that happened: the turn is stopped on it, so it is drawn in the
-// warning colour, which this app reserves for "waiting on you".
+// A permission request or a question, and its answers. While the turn is
+// stopped on it, it is the most prominent thing in the log; once settled it
+// folds to one line.
 
 import React, { useState } from 'react'
 import type { VisualAgentAskDecision } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
-import { Sparkle } from './icons'
+import { Badge, Button, Pressable, TextInput } from '../ui'
+import { CheckIcon, CommentIcon, KeyIcon } from '../ui/icons'
 import { oneLine, toolDigest, type AskEvent, type AskResultEvent } from './transcript'
 
 export interface AskQuestion {
@@ -53,9 +54,6 @@ const DECIDED_WORD: Record<VisualAgentAskDecision, string> = {
   deny: 'Denied',
 }
 
-const BTN =
-  'rounded-md border text-[11.5px] font-medium px-2.5! py-1! transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
-
 export function AskCard({
   event,
   decided,
@@ -73,82 +71,62 @@ export function AskCard({
 }) {
   const questions = questionsOf(event)
   const digest = questions ? '' : oneLine(toolDigest(event.input), 200)
-  const settled = decided?.decision ?? null
+  const Icon = questions ? CommentIcon : KeyIcon
+
+  if (!pending) {
+    const decision = decided?.decision
+    return (
+      <div className="flex min-h-7 items-center gap-2 text-sm text-text-muted">
+        <Icon size={12} />
+        <span className="shrink-0 font-medium text-text">{questions ? 'Question' : `Permission for ${event.tool}`}</span>
+        <span className={cn('min-w-0 truncate', !questions && 'font-mono text-xs')}>
+          {questions ? questions.map((q) => q.question).join(' ') : digest || event.description}
+        </span>
+        <Badge className="ml-auto" tone={decision === 'deny' ? 'danger' : 'neutral'}>
+          {!decision ? 'Not answered' : questions && decision !== 'deny' ? 'Answered' : DECIDED_WORD[decision]}
+        </Badge>
+      </div>
+    )
+  }
 
   return (
     <div
-      role={pending ? 'group' : undefined}
-      aria-label={pending ? `Permission request for ${event.tool}` : undefined}
-      className={cn(
-        'w-full rounded-md border px-3.5! py-3! text-[12.5px] leading-relaxed',
-        pending ? 'border-warning/70 bg-warning/10' : 'border-border bg-bg-secondary',
-      )}
+      role="group"
+      aria-label={`Permission request for ${event.tool}`}
+      className="flex w-full flex-col gap-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-text"
     >
-      <p className={cn('flex flex-wrap items-center gap-1.5', pending ? 'text-text' : 'text-text-muted')}>
-        <Sparkle size={12} className={pending ? 'text-warning' : 'text-text-muted'} />
-        <span className="font-semibold">{pending ? 'Claude is waiting for you' : 'Claude asked to use'}</span>
-        <span aria-hidden="true">·</span>
-        <code className="font-mono text-[11.5px]">{event.tool}</code>
-        {settled ? (
-          <span
-            className={cn(
-              'ml-auto! rounded-full border px-2! text-[10.5px] font-medium',
-              settled === 'deny' ? 'border-danger/40 text-danger' : 'border-success/40 text-success',
-            )}
-          >
-            {DECIDED_WORD[settled]}
-          </span>
-        ) : !pending ? (
-          <span className="ml-auto! text-[10.5px] text-text-muted">never answered</span>
-        ) : null}
+      <p className="flex items-center gap-2 text-base font-semibold">
+        <Icon className="text-warning" />
+        {questions ? 'Claude has a question for you' : `Allow Claude to use ${event.tool}?`}
       </p>
-
-      {event.description ? <p className="mt-1.5! text-text-muted">{event.description}</p> : null}
+      {event.description && !questions ? <p>{event.description}</p> : null}
       {digest ? (
-        <pre className="mt-1.5! overflow-auto whitespace-pre-wrap break-words rounded bg-bg px-2.5! py-1.5! font-mono text-[11px] text-text">
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-bg px-3 py-2 font-mono text-xs">
           {digest}
         </pre>
       ) : null}
-      {event.reason ? <p className="mt-1.5! text-[11.5px] text-text-muted">{event.reason}</p> : null}
+      {event.reason ? <p className="text-text-muted">{event.reason}</p> : null}
 
       {questions ? (
         <QuestionForm
           questions={questions}
-          enabled={pending && !!onDecide && !busy}
+          enabled={!!onDecide && !busy}
           onSubmit={(answers) => onDecide?.(event.id, 'allow', answers)}
           onDeny={() => onDecide?.(event.id, 'deny')}
         />
-      ) : pending && onDecide ? (
-        <div className="mt-3! flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onDecide(event.id, 'allow')}
-            className={cn(BTN, 'border-warning/70 bg-warning/15 text-text hover:bg-warning/25')}
-          >
+      ) : onDecide ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <Button disabled={busy} onClick={() => onDecide(event.id, 'allow')}>
             Allow once
-          </button>
+          </Button>
           {event.canAlwaysAllow ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onDecide(event.id, 'always')}
-              className={cn(BTN, 'border-border text-text hover:bg-bg-tertiary')}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => onDecide(event.id, 'always')}>
               Always allow
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onDecide(event.id, 'deny')}
-            className={cn(BTN, 'border-danger/50 text-danger hover:bg-danger/10')}
-          >
+          <Button variant="ghost" disabled={busy} onClick={() => onDecide(event.id, 'deny')}>
             Deny
-          </button>
-          {!event.canAlwaysAllow ? (
-            <span className="text-[10.5px] text-text-muted">No standing rule covers this — it will ask again.</span>
-          ) : null}
+          </Button>
         </div>
       ) : null}
     </div>
@@ -172,74 +150,65 @@ function QuestionForm({
   const toggle = (q: AskQuestion, label: string): void =>
     setPicked((was) => {
       const held = was[q.question] ?? []
-      const next = q.multiSelect
-        ? held.includes(label)
-          ? held.filter((l) => l !== label)
-          : [...held, label]
-        : [label]
+      const next = !q.multiSelect ? [label] : held.includes(label) ? held.filter((l) => l !== label) : [...held, label]
       return { ...was, [q.question]: next }
     })
 
-  const answerOf = (q: AskQuestion): string =>
-    [...(picked[q.question] ?? []), ...(other[q.question]?.trim() ? [other[q.question].trim()] : [])].join(', ')
-  const complete = questions.every((q) => answerOf(q) !== '')
+  const answerOf = (q: AskQuestion): string => {
+    const own = other[q.question]?.trim()
+    return [...(picked[q.question] ?? []), ...(own ? [own] : [])].join(', ')
+  }
 
   return (
-    <div className="mt-2.5! flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {questions.map((q) => (
-        <fieldset key={q.question} disabled={!enabled} className="flex flex-col gap-1.5">
-          <legend className="text-[12.5px] font-medium text-text">
-            {q.header ? <span className="mr-1.5! rounded bg-bg-tertiary px-1.5! text-[10px] uppercase tracking-wide text-text-muted">{q.header}</span> : null}
+        <fieldset key={q.question} disabled={!enabled} className="flex flex-col gap-2">
+          <legend className="mb-2 font-medium">
             {q.question}
+            {q.header ? <Badge className="ml-2">{q.header}</Badge> : null}
           </legend>
-          <div className="mt-1! flex flex-wrap gap-1.5" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
+          <div className="flex flex-col gap-1" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
             {q.options.map((opt) => {
               const on = (picked[q.question] ?? []).includes(opt.label)
               return (
-                <button
+                <Pressable
                   key={opt.label}
-                  type="button"
                   role={q.multiSelect ? 'checkbox' : 'radio'}
                   aria-checked={on}
                   onClick={() => toggle(q, opt.label)}
-                  title={opt.description || undefined}
                   className={cn(
-                    BTN,
-                    'flex max-w-full flex-col items-start text-left',
-                    on ? 'border-accent bg-accent/15 text-text' : 'border-border text-text hover:bg-bg-tertiary',
+                    'flex w-full items-start gap-2 rounded-md border bg-bg px-3 py-1.5',
+                    on ? 'border-accent' : 'border-border-strong enabled:hover:bg-bg-secondary'
                   )}
                 >
-                  <span>{opt.label}</span>
-                  {opt.description ? <span className="text-[10.5px] font-normal text-text-muted">{opt.description}</span> : null}
-                </button>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{opt.label}</span>
+                    {opt.description ? <span className="block text-xs text-text-muted">{opt.description}</span> : null}
+                  </span>
+                  <CheckIcon className={cn('mt-0.5 text-accent', !on && 'invisible')} />
+                </Pressable>
               )
             })}
           </div>
-          <input
-            type="text"
-            placeholder="Other…"
+          <TextInput
+            placeholder="Something else…"
             aria-label={`Other answer to: ${q.question}`}
             value={other[q.question] ?? ''}
             onChange={(e) => setOther((was) => ({ ...was, [q.question]: e.target.value }))}
-            className="w-full max-w-sm rounded-md border border-border bg-bg px-2! py-1! text-[12px] text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
           />
         </fieldset>
       ))}
-      {enabled ? (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={!complete}
-            onClick={() => onSubmit(Object.fromEntries(questions.map((q) => [q.question, answerOf(q)])))}
-            className={cn(BTN, 'border-warning/70 bg-warning/15 text-text hover:bg-warning/25')}
-          >
-            Send answers
-          </button>
-          <button type="button" onClick={onDeny} className={cn(BTN, 'border-danger/50 text-danger hover:bg-danger/10')}>
-            Decline
-          </button>
-        </div>
-      ) : null}
+      <div className="flex items-center gap-2">
+        <Button
+          disabled={!enabled || questions.some((q) => answerOf(q) === '')}
+          onClick={() => onSubmit(Object.fromEntries(questions.map((q) => [q.question, answerOf(q)])))}
+        >
+          {questions.length === 1 ? 'Send answer' : 'Send answers'}
+        </Button>
+        <Button variant="ghost" disabled={!enabled} onClick={onDeny}>
+          Decline
+        </Button>
+      </div>
     </div>
   )
 }

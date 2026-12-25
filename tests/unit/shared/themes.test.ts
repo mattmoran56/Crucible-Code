@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { THEMES, type ThemeName } from '../../../src/shared/themes'
 
@@ -20,7 +22,7 @@ describe('THEMES', () => {
       'bg', 'bg-secondary', 'bg-tertiary', 'border',
       'text', 'text-muted',
       'accent', 'accent-hover',
-      'success', 'danger', 'warning',
+      'success', 'danger', 'warning', 'merged',
     ] as const) {
       expect(theme.colors[key]).toMatch(/^#[0-9a-f]{3,8}$/i)
     }
@@ -226,18 +228,29 @@ describe('contrastRatio helper', () => {
   })
 })
 
+const TEXT_TOKENS = [
+  'text', 'text-muted', 'accent', 'accent-hover', 'success', 'danger', 'warning', 'merged',
+] as const
+const backgrounds = (name: ThemeName) => {
+  const c = byName(name).colors
+  return [c.bg, c['bg-secondary'], c['bg-tertiary']]
+}
+
+describe('Base themes — WCAG 2.2 AA', () => {
+  it.each(EXPECTED_NAMES)('%s: every text-bearing UI token is >= 4.5:1 on every bg layer', (name) => {
+    const { colors } = byName(name)
+    for (const token of TEXT_TOKENS) {
+      for (const bg of backgrounds(name)) {
+        expect(contrastRatio(colors[token], bg), `${token} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+})
+
 describe('High-contrast themes — WCAG 2.2 AAA', () => {
   // 1.4.6 Contrast (Enhanced): 7:1 for text. 1.4.11 Non-text Contrast: 3:1 for borders.
   const AAA_TEXT = 7
   const NON_TEXT = 3
-  const TEXT_TOKENS = [
-    'text', 'text-muted', 'accent', 'accent-hover', 'success', 'danger', 'warning',
-  ] as const
-  const backgrounds = (name: ThemeName) => {
-    const c = byName(name).colors
-    return [c.bg, c['bg-secondary'], c['bg-tertiary']]
-  }
-
   it.each(HIGH_CONTRAST_NAMES)('%s: every text-bearing UI token is >= 7:1 on every bg layer', (name) => {
     const t = byName(name)
     for (const token of TEXT_TOKENS) {
@@ -285,5 +298,65 @@ describe('High-contrast themes — WCAG 2.2 AAA', () => {
     expect(contrastRatio(hc.colors.text, hc.colors.bg)).toBeGreaterThan(contrastRatio(base.colors.text, base.colors.bg))
     expect(contrastRatio(hc.colors['text-muted'], hc.colors.bg))
       .toBeGreaterThan(contrastRatio(base.colors['text-muted'], base.colors.bg))
+  })
+})
+
+function mix(over: string, under: string, share: number): string {
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((i) => {
+        const value = parseInt(over.slice(i, i + 2), 16) * share + parseInt(under.slice(i, i + 2), 16) * (1 - share)
+        return Math.round(value).toString(16).padStart(2, '0')
+      })
+      .join('')
+  )
+}
+
+describe('globals.css', () => {
+  const css = readFileSync(join(__dirname, '../../../src/renderer/styles/globals.css'), 'utf-8')
+  const block = (start: string) => {
+    const at = css.indexOf(start)
+    expect(at, start).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('\n}', at))
+  }
+  const colours = (text: string) =>
+    Object.fromEntries([...text.matchAll(/--color-([\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]))
+
+  it.each(EXPECTED_NAMES)('%s: the stylesheet block and themes.ts agree', (name) => {
+    const theme = byName(name)
+    const text = block(`[data-theme="${name}"]`)
+    expect(colours(text)).toEqual(theme.colors)
+    expect(text).toContain(`color-scheme: ${theme.isDark ? 'dark' : 'light'};`)
+  })
+
+  // Badges, banners and selected rows put the tone and muted text on its -subtle fill.
+  it.each(EXPECTED_NAMES)('%s: text stays readable on the subtle fills', (name) => {
+    const { colors } = byName(name)
+    const highContrast = HIGH_CONTRAST_NAMES.includes(name)
+    const text = block(highContrast ? '[data-theme$="-hc"]' : '@theme {')
+    const surfaces = highContrast ? [colors.bg] : [colors.bg, colors['bg-secondary']]
+    for (const tone of ['accent', 'success', 'warning', 'danger', 'merged'] as const) {
+      const share = new RegExp(`--color-${tone}-subtle: color-mix\\(in srgb, var\\(--color-${tone}\\) (\\d+)%`).exec(text)
+      expect(share, tone).not.toBeNull()
+      for (const surface of surfaces) {
+        const fill = mix(colors[tone], surface, Number(share![1]) / 100)
+        for (const token of [tone, 'text-muted', 'text'] as const) {
+          expect(contrastRatio(colors[token], fill), `${token} on ${tone}-subtle`).toBeGreaterThanOrEqual(
+            highContrast ? 7 : 4.5
+          )
+        }
+      }
+    }
+  })
+
+  it('has no theme that themes.ts lacks', () => {
+    const names = [...css.matchAll(/\[data-theme="([\w-]+)"\]/g)].map((m) => m[1])
+    expect(names.sort()).toEqual([...EXPECTED_NAMES].sort())
+  })
+
+  it('falls back to the default theme', () => {
+    const { black: _black, white: _white, ...rest } = colours(block('@theme {'))
+    expect(rest).toEqual(THEMES[0].colors)
   })
 })

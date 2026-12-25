@@ -18,17 +18,17 @@ Mobile layout:
 ## Enabling it
 
 1. In the desktop top bar, click **Remote**.
-2. Toggle the popover **On**. The dot turns green when the relay is bound.
-3. The popover shows one or more LAN URLs (e.g. `http://192.168.0.13:7878/`) and a 6-character pairing code.
+2. Open **Remote connection** (the phone icon, top right) and switch on **On this network**. The icon gets a green dot while remote access is on.
+3. The popover shows one or more LAN URLs (e.g. `http://192.168.0.13:7878/`) with a QR code to scan, or a 6-character code under **Short code**.
 4. On the other device, open the URL in a browser, enter the code, give the device a label, and submit. A long-lived token is stored in `localStorage` so subsequent visits skip the pairing screen.
-5. To revoke devices, hit **Revoke all** in the desktop popover.
+5. To revoke devices, use **Unpair all** in the desktop popover.
 
 ## What's in scope (v1)
 
 - **Projects** — list, switch active project.
 - **Sessions** — list per project, open a session, see its currently running terminals (Agent, Review, additional shells), attach to them with backfill of the recent output, stream new output, and type input.
 - **Settings** — functional settings that drive automation. Today this is the per-project Notion ticket-pickup toggle and the receiver's own theme. Settings UI for UI-only desktop preferences (e.g. window layout) is deliberately not exposed remotely.
-- **Web theme** — independent from the desktop. Picked in **Settings → Appearance**, persisted in `localStorage` under `codecrucible-remote-theme`. Same four themes the desktop ships.
+- **Web theme** — independent from the desktop. Picked in **Settings**, persisted in `localStorage` under `codecrucible-remote-theme`. The same themes the desktop ships.
 
 ## Out of scope (v1)
 
@@ -74,7 +74,7 @@ Mobile layout:
 | `remote/server/bridge.ts` | One per WS client. Inbound `req` frames dispatch through `src/main/ipc/handle.ts#invokeHandler`. Outbound: subscribes to every `IPC.*` channel on the event bus and forwards as `evt` frames. |
 | `src/main/ipc/handle.ts` | `handle(channel, fn)` registers a handler with both `ipcMain.handle` and a shared `handlerMap`. Used everywhere `ipcMain.handle` used to be called. |
 | `src/main/services/event-bus.ts` | Tiny `EventEmitter` for IPC channels. Fed automatically by a monkey-patch on `mainWindow.webContents.send` in `src/main/index.ts`, so existing call sites (terminal output, notifications, settings writes, etc.) reach the relay with zero edits. |
-| `remote/receiver/` | Vite + React app. Same color tokens and `globals.css` as the desktop renderer; reuses `Sidebar` / `SidebarSection` / `Button` / `Input`. |
+| `remote/receiver/` | Vite + React app. Same color tokens and `globals.css` as the desktop renderer; built from the same design system (`src/renderer/components/ui`, see [DESIGN.md](../DESIGN.md)), whose controls grow on touch screens. |
 
 ### Protocol
 
@@ -110,7 +110,7 @@ Functional settings flow through the same `handlerMap` whether written from the 
 
 ## Testing
 
-- Unit: `tests/unit/remote/` — covers pairing generation/consume/expiry and the receiver components (`ProjectTabs`, `SessionSidebar`, `ThemeRadioList`, `MobileNav`). Run via `npm run test:unit`.
+- Unit: `tests/unit/remote/` — covers pairing generation/consume/expiry and the receiver components (`ProjectTabs`, `SessionSidebar`, `ThemePicker`, `MobileNav`, `PairingPage`). Run via `npm run test:unit`.
 - Manual: enable the relay, open the LAN URL on a second device, type in the terminal on each, and verify both echo the same characters.
 
 ## Known v2 work

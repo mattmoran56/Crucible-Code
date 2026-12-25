@@ -38,10 +38,7 @@ export function TerminalView({ terminalId, sessionId, sessionName, visible }: Pr
         zIndex: visible ? 1 : 0,
       }}
     >
-      <div
-        ref={containerRef}
-        style={{ width: '100%', height: '100%', padding: '4px', overflow: 'hidden' }}
-      />
+      <div ref={containerRef} className="size-full overflow-hidden p-1" />
     </div>
   )
 }

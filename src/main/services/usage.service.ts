@@ -1,10 +1,9 @@
 import { readFileSync, existsSync, unlinkSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir, tmpdir, platform } from 'node:os'
-import { execSync } from 'node:child_process'
+import { homedir, tmpdir } from 'node:os'
 import type { BrowserWindow } from 'electron'
 import { IPC } from '../../shared/constants'
-import type { SessionUsage, UsageStats, SubscriptionInfo, DailyActivity } from '../../shared/types'
+import type { SessionUsage, UsageStats, DailyActivity } from '../../shared/types'
 
 // Map of sessionId → temp file path for statusLine JSON output
 const sessionFiles = new Map<string, string>()
@@ -109,6 +108,7 @@ function parseStatusLineFile(sessionId: string, filePath: string): SessionUsage 
     // left by an earlier terminal can't overwrite fresher agent-tab data.
     usage.updatedAt = statSync(filePath).mtimeMs
     usage.source = 'statusLine'
+    for (const window of Object.values(usage.rateLimits ?? {})) window.observedAt = usage.updatedAt
     return usage
   } catch {
     return null
@@ -124,8 +124,9 @@ function refreshFromFile(sessionId: string, filePath: string): SessionUsage | nu
   if (!usage) return null
   const cached = sessionUsages.get(sessionId)
   if (cached && cached.updatedAt >= usage.updatedAt) return null
-  // Plan limits are account-wide: keep the last known ones if this file has none.
-  if (!usage.rateLimits && cached?.rateLimits) usage.rateLimits = cached.rateLimits
+  // Plan limits are account-wide: keep the last known ones this file lacks,
+  // and the per-model windows, which statusLine never reports.
+  if (cached?.rateLimits) usage.rateLimits = { ...cached.rateLimits, ...usage.rateLimits }
   sessionUsages.set(sessionId, usage)
   return usage
 }
@@ -191,10 +192,14 @@ export function reportAgentSpend(sessionId: string, agentId: string, spend: Agen
 /** Record plan limits an agent tab's `rate_limit_event` reported. */
 export function reportRateLimits(sessionId: string, limits: NonNullable<SessionUsage['rateLimits']>): void {
   const prev = sessionUsages.get(sessionId) ?? { ...emptyUsage(sessionId), source: 'stream' as const }
+  const now = Date.now()
+  const observed = Object.fromEntries(
+    Object.entries(limits).map(([key, window]) => [key, { ...window, observedAt: now }])
+  )
   const usage: SessionUsage = {
     ...prev,
-    rateLimits: { ...prev.rateLimits, ...limits },
-    updatedAt: Date.now(),
+    rateLimits: { ...prev.rateLimits, ...observed },
+    updatedAt: now,
   }
   sessionUsages.set(sessionId, usage)
   publish(usage)
@@ -290,46 +295,5 @@ export function getUsageStats(configDir?: string): UsageStats | null {
     }
   } catch {
     return null
-  }
-}
-
-/**
- * Read subscription info from the config directory's settings.json
- * or fall back to macOS keychain for the default account.
- */
-export function getSubscriptionInfo(configDir?: string): SubscriptionInfo {
-  // If a custom config dir is specified, read from its settings.json
-  if (configDir) {
-    try {
-      const resolved = resolveConfigDir(configDir)
-      const settingsPath = join(resolved, 'settings.json')
-      if (existsSync(settingsPath)) {
-        const data = JSON.parse(readFileSync(settingsPath, 'utf-8'))
-        return {
-          subscriptionType: data.subscriptionType ?? null,
-          rateLimitTier: data.rateLimitTier ?? null,
-        }
-      }
-    } catch { /* fall through */ }
-    return { subscriptionType: null, rateLimitTier: null }
-  }
-
-  // Default account: try macOS keychain
-  if (platform() !== 'darwin') {
-    return { subscriptionType: null, rateLimitTier: null }
-  }
-
-  try {
-    const raw = execSync(
-      'security find-generic-password -s "Claude Code-credentials" -w',
-      { encoding: 'utf-8', timeout: 5000 }
-    ).trim()
-    const data = JSON.parse(raw)
-    return {
-      subscriptionType: data.claudeAiOauth?.subscriptionType ?? null,
-      rateLimitTier: data.claudeAiOauth?.rateLimitTier ?? null,
-    }
-  } catch {
-    return { subscriptionType: null, rateLimitTier: null }
   }
 }

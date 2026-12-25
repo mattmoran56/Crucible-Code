@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ToastContainer } from '../../../../src/renderer/components/ui/ToastContainer'
 import { useToastStore } from '../../../../src/renderer/stores/toastStore'
 
@@ -11,7 +10,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  useToastStore.setState({ toasts: [] })
+  act(() => useToastStore.setState({ toasts: [] }))
 })
 
 describe('ToastContainer', () => {
@@ -30,20 +29,30 @@ describe('ToastContainer', () => {
 
   it('clicking the dismiss button removes the toast', () => {
     useToastStore.getState().addToast('info', 'hello')
-    const { rerender } = render(<ToastContainer />)
-    const id = useToastStore.getState().toasts[0].id
-    useToastStore.getState().removeToast(id)
-    rerender(<ToastContainer />)
+    render(<ToastContainer />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByText('hello')).not.toBeInTheDocument()
   })
 
-  it('uses different colour classes per toast type', () => {
+  it('marks each toast with its type, and announces errors assertively', () => {
     useToastStore.getState().addToast('error', 'bad')
     useToastStore.getState().addToast('success', 'good')
     useToastStore.getState().addToast('info', 'fyi')
     render(<ToastContainer />)
-    expect(screen.getByText('bad').parentElement!.className).toMatch(/bg-danger/)
-    expect(screen.getByText('good').parentElement!.className).toMatch(/bg-success/)
-    expect(screen.getByText('fyi').parentElement!.className).toMatch(/bg-accent/)
+    expect(screen.getByRole('alert')).toHaveAttribute('data-type', 'error')
+    expect(screen.getAllByRole('status').map((t) => t.dataset.type)).toEqual(['success', 'info'])
+  })
+
+  it('clears passing messages after a while but keeps errors until dismissed', () => {
+    render(<ToastContainer />)
+    act(() => {
+      useToastStore.getState().addToast('error', 'Push failed')
+      useToastStore.getState().addToast('success', 'Saved')
+    })
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+    expect(screen.getByText('Push failed')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('Push failed')).not.toBeInTheDocument()
   })
 })

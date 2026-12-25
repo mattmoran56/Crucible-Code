@@ -25,7 +25,6 @@ describe('prDeskStore', () => {
     expect(data.prs).toHaveLength(2)
     expect(data.tickets.abc).toEqual({ title: 'T' })
     expect(data.projects.p1).toEqual({ title: 'Proj' })
-    expect(data.notionConfigured).toBe(true)
     expect(data.hasLoaded).toBe(true)
   })
 

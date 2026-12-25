@@ -1,22 +1,24 @@
 // The pieces one row of a conversation can be. A row draws what happened and
-// never what it means for the run — connection state, model and which sheet
-// is open are the panel's business. Ported from Jef's `parts.tsx`.
+// never what it means for the run: connection state, model and which sheet
+// is open are the panel's business.
 
 import React, { useState } from 'react'
-import { cn } from '../../lib/cn'
-import { AskCard, type AskDecide } from './AskCard'
 import { splitAttachmentLines } from '../../../shared/visual-agent'
-import { ChevronRight, FileIcon, Fold, ImageIcon, Sparkle, Spinner } from './icons'
+import { cn } from '../../lib/cn'
+import { Badge, Banner, Pressable, Spinner } from '../ui'
+import { ChevronRightIcon, CommentIcon, FileIcon, FoldIcon, ImageIcon, SparkleIcon, type IconComponent } from '../ui/icons'
+import { AskCard, type AskDecide } from './AskCard'
 import { Markdown } from './Markdown'
-import { ToolCard, ToolGroup } from './ToolCard'
+import { THREAD_STATUS, ThreadStatusLabel } from './status'
+import { ToolCard, ToolGroup, quietRow } from './ToolCard'
 import {
   costOf,
   effortName,
   modelName,
   oneLine,
-  subagentModel,
   piecesOf,
   spanOf,
+  subagentModel,
   tokensOf,
   visibleRows,
   withAsides,
@@ -25,29 +27,7 @@ import {
   type Piece,
   type Row,
   type Thread,
-  type ThreadStatus,
 } from './transcript'
-
-export const THREAD_STATUS: Record<ThreadStatus, { dot: string; text: string; word: string }> = {
-  running: { dot: 'bg-accent', text: 'text-accent', word: 'working' },
-  done: { dot: 'bg-success', text: 'text-success', word: 'finished' },
-  failed: { dot: 'bg-danger', text: 'text-danger', word: 'failed' },
-  stopped: { dot: 'bg-text-muted', text: 'text-text-muted', word: 'stopped' },
-}
-
-export function StatusDot({ status, className }: { status: ThreadStatus; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'inline-block size-1.5 shrink-0 rounded-full',
-        THREAD_STATUS[status].dot,
-        status === 'running' && 'animate-pulse motion-reduce:animate-none',
-        className,
-      )}
-    />
-  )
-}
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|svg|heic|tiff?)$/i
 
@@ -59,34 +39,33 @@ const attachmentName = (path: string): string => {
 }
 
 /** Prose from either side. Only the assistant's is markdown; the person's is what they typed. */
-export function TextBubble({ event }: { event: EventOf<'text'> }) {
-  if (event.role === 'user') {
-    const { text, files } = splitAttachmentLines(event.text)
-    return (
-      <div className="flex flex-col items-end gap-1">
-        {files.length > 0 ? (
-          <ul aria-label="Attached files" className="flex max-w-[85%] flex-wrap justify-end gap-1">
-            {files.map((file, i) => (
+function TextBubble({ event }: { event: EventOf<'text'> }) {
+  if (event.role !== 'user') return <Markdown text={event.text} />
+  const { text, files } = splitAttachmentLines(event.text)
+  return (
+    <div className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1">
+      {files.length > 0 ? (
+        <ul aria-label="Attached files" className="flex flex-wrap justify-end gap-1">
+          {files.map((file, i) => {
+            const Icon = IMAGE_FILE.test(file) ? ImageIcon : FileIcon
+            return (
               <li
                 key={`${i}-${file}`}
                 title={file}
-                className="flex max-w-[240px] items-center gap-1.5 rounded-md border border-accent/25 bg-accent/8 px-2! py-1! text-[11.5px] text-text"
+                className="flex max-w-60 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-sm text-text"
               >
-                {IMAGE_FILE.test(file) ? <ImageIcon size={12} className="shrink-0 text-accent" /> : <FileIcon size={12} className="shrink-0 text-accent" />}
+                <Icon size={12} className="text-text-muted" />
                 <span className="min-w-0 truncate">{attachmentName(file)}</span>
               </li>
-            ))}
-          </ul>
-        ) : null}
-        {text.trim() ? (
-          <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-[12px] rounded-br-[4px] border border-accent/25 bg-accent/12 px-3! py-2! text-[13px] leading-relaxed text-text">
-            {text}
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-  return <Markdown text={event.text} />
+            )
+          })}
+        </ul>
+      ) : null}
+      {text.trim() ? (
+        <div className="border border-border whitespace-pre-wrap break-words rounded-lg bg-bg-tertiary px-3 py-2 text-base text-text">{text}</div>
+      ) : null}
+    </div>
+  )
 }
 
 /** The assistant's message as it streams. The caret rides at the end of the last block. */
@@ -98,186 +77,150 @@ export function StreamingText({ text }: { text: string }) {
   )
 }
 
-export function Thinking({ event, live = false }: { event: EventOf<'thinking'>; live?: boolean }) {
+/** A line that opens to show the text behind it. Without any text it is just the line. */
+function FoldedNote({ icon: Icon, label, text, code = false }: { icon: IconComponent; label: React.ReactNode; text: string; code?: boolean }) {
   const [open, setOpen] = useState(false)
-  const has = event.text.trim() !== ''
-  if (!has) {
-    return (
-      <p className="flex items-center gap-1.5 text-[12px] italic text-text-muted">
-        <Sparkle size={11} />
-        {live ? 'thinking…' : 'thought about it'}
-      </p>
-    )
-  }
+  const has = text.trim() !== ''
   return (
-    <div className="text-[12px] italic text-text-muted">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-        className="inline-flex items-center gap-1.5 rounded px-1! py-0.5! hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        <ChevronRight size={11} className={cn('transition-transform', open && 'rotate-90')} />
-        <Sparkle size={11} />
-        {live ? 'thinking…' : 'thinking'}
-      </button>
+    <div className="text-sm text-text-muted">
+      <Pressable aria-expanded={has ? open : undefined} disabled={!has} onClick={() => setOpen((was) => !was)} className={cn(quietRow, 'disabled:opacity-100')}>
+        <Icon size={12} />
+        <span className="min-w-0 truncate">{label}</span>
+        {has ? <ChevronRightIcon size={12} className={cn('ml-auto transition-transform', open && 'rotate-90')} /> : null}
+      </Pressable>
       {open ? (
-        <p className="mt-1! whitespace-pre-wrap break-words border-l border-border pl-3! leading-relaxed">{event.text}</p>
+        <div className={cn('mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words border-l border-border pl-3', code && 'font-mono text-xs')}>
+          {text}
+        </div>
       ) : null}
     </div>
   )
+}
+
+/** What added a note, where its label doesn't already say. */
+const NOTE_SOURCE: Partial<Record<EventOf<'note'>['source'], string>> = {
+  skill: 'Skill',
+  command: 'Command',
+  'command-output': 'Command output',
+  hook: 'Hook',
+  reminder: 'Reminder',
 }
 
 /** Something Claude Code added under the person's role, folded to one line. */
-export function NoteMark({ event }: { event: EventOf<'note'> }) {
-  const [open, setOpen] = useState(false)
-  const has = event.text.trim() !== ''
+function NoteMark({ event }: { event: EventOf<'note'> }) {
   return (
-    <div className="text-[12px] text-text-muted">
-      <button
-        type="button"
-        aria-expanded={has ? open : undefined}
-        disabled={!has}
-        onClick={() => setOpen((was) => !was)}
-        className="inline-flex max-w-full items-center gap-1.5 rounded px-1! py-0.5! enabled:hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        {has ? <ChevronRight size={11} className={cn('shrink-0 transition-transform', open && 'rotate-90')} /> : null}
-        <Fold size={11} className="shrink-0" />
-        <span className="shrink-0 text-[10px] uppercase tracking-wide opacity-80">{event.source}</span>
-        <span className="truncate">{event.label}</span>
-      </button>
-      {open ? (
-        <pre className="mt-1! max-h-80 overflow-auto whitespace-pre-wrap break-words border-l border-border pl-3! font-mono text-[11px] leading-relaxed">
-          {event.text}
-        </pre>
-      ) : null}
-    </div>
+    <FoldedNote
+      icon={FoldIcon}
+      code
+      text={event.text}
+      label={
+        <>
+          <span className="font-medium text-text">{NOTE_SOURCE[event.source]}</span> {event.label}
+        </>
+      }
+    />
   )
 }
 
-/** Where a sub-agent was started. Clicking moves focus to its pill in the tray. */
 /** A sub-agent's model and effort, when the call set them or the CLI reported them. */
-function SubagentTag({ thread }: { thread: Thread }) {
+const subagentTag = (thread: Thread): string => {
   const model = subagentModel(thread.info)
-  const tag = [model ? modelName(model) : null, thread.info.effort ? effortName(thread.info.effort) : null]
-    .filter(Boolean)
-    .join(' · ')
-  return tag ? (
-    <span className="shrink-0 rounded bg-bg-secondary px-1! font-mono text-[10px] text-text-muted">{tag}</span>
-  ) : null
+  return [model ? modelName(model) : null, thread.info.effort ? effortName(thread.info.effort) : null].filter(Boolean).join(' · ')
 }
 
-export function SubagentRef({ thread, onFocusChip }: { thread: Thread; onFocusChip: () => void }) {
+/** Where a sub-agent was started. Clicking moves focus to its button in the tray. */
+function SubagentRef({ thread, onFocusChip }: { thread: Thread; onFocusChip: () => void }) {
+  const tag = subagentTag(thread)
   return (
-    <button
-      type="button"
-      onClick={onFocusChip}
-      title="Show this sub-agent in the tray below"
-      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-accent/50 bg-accent/8 px-2.5! py-1! text-left text-[11.5px] text-text-muted hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <Sparkle size={11} className="shrink-0 text-accent" />
-      <span className="shrink-0 font-mono text-[11px] text-text">{thread.tool || 'subagent'}</span>
-      {thread.brief ? <span className="min-w-0 truncate">{thread.brief}</span> : null}
-      <SubagentTag thread={thread} />
-      <StatusDot status={thread.status} />
-      <span className="shrink-0">{THREAD_STATUS[thread.status].word}</span>
-    </button>
+    <Pressable onClick={onFocusChip} title="Show this sub-agent in the tray below" className={quietRow}>
+      <SparkleIcon size={12} className="text-accent" />
+      <span className="shrink-0 font-medium text-text">{thread.tool || 'Sub-agent'}</span>
+      <span className="min-w-0 truncate">{thread.brief}</span>
+      {tag ? <span className="hidden shrink-0 text-xs @md:inline">{tag}</span> : null}
+      <span className="ml-auto" />
+      <ThreadStatusLabel status={thread.status} />
+    </Pressable>
   )
 }
 
 /** Where a /btw aside was asked. Clicking reopens it in the aside panel. */
-export function AsideRef({ aside, onOpen }: { aside: Aside; onOpen: () => void }) {
-  const status = THREAD_STATUS[aside.status]
+function AsideRef({ aside, onOpen }: { aside: Aside; onOpen: () => void }) {
   return (
-    <button
-      type="button"
+    <Pressable
       onClick={onOpen}
-      aria-label={`Side question asked here: ${aside.question} (${status.word})`}
-      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-border bg-bg-secondary px-2.5! py-1! text-left text-[11.5px] text-text-muted hover:border-accent/60 hover:bg-accent/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      aria-label={`Side question asked here: ${aside.question} (${THREAD_STATUS[aside.status].word})`}
+      className={quietRow}
     >
-      <span className="shrink-0 text-accent">✦</span>
-      <span className="shrink-0 font-mono text-[11px] text-text">btw</span>
-      <span className="min-w-0 truncate">{oneLine(aside.question, 60)}</span>
-      <StatusDot status={aside.status} />
-      <span className="shrink-0">{aside.status === 'running' ? 'asking…' : 'open the aside'}</span>
-    </button>
+      <CommentIcon size={12} className="text-accent" />
+      <span className="shrink-0 font-medium text-text">Aside</span>
+      <span className="min-w-0 truncate">{oneLine(aside.question, 120)}</span>
+      <span className="ml-auto" />
+      {aside.status === 'done' ? null : <ThreadStatusLabel status={aside.status} />}
+      <ChevronRightIcon size={12} />
+    </Pressable>
   )
 }
 
 function LooseResult({ event }: { event: EventOf<'tool-result'> }) {
   return (
-    <div className="w-full rounded-md border border-border bg-bg-secondary px-3! py-2!">
-      <p className="text-[11px] text-text-muted">A result for a tool call this panel did not see</p>
-      <pre className={cn('mt-1.5! max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px]', event.ok ? 'text-text-muted' : 'text-danger')}>
-        {event.text}
-      </pre>
-    </div>
+    <FoldedNote
+      icon={FoldIcon}
+      code
+      text={event.text}
+      label={
+        <>
+          Result of an earlier tool call {event.ok ? null : <Badge tone="danger">Failed</Badge>}
+        </>
+      }
+    />
   )
 }
 
 function SessionNote({ event }: { event: EventOf<'session'> }) {
   if (!event.mcpFailed.length) return null
+  const one = event.mcpFailed.length === 1
   return (
-    <p className="w-full rounded-md border border-danger/40 bg-danger/10 px-3! py-2! text-[12px] text-danger">
-      {event.mcpFailed.join(', ')} — {event.mcpFailed.length === 1 ? 'this MCP server' : 'these MCP servers'} failed to
-      start, so none of {event.mcpFailed.length === 1 ? 'its' : 'their'} tools are available in this session.
-    </p>
+    <Banner tone="warning">
+      {one ? 'An MCP server' : 'Some MCP servers'} failed to start, so {one ? 'its' : 'their'} tools are missing from this session:{' '}
+      <span className="font-medium">{event.mcpFailed.join(', ')}</span>
+    </Banner>
   )
 }
 
 function ResultFoot({ event }: { event: EventOf<'result'> }) {
   if (event.ok) return null
-  const parts = [costOf(event.costUsd), spanOf(event.durationMs)].filter(Boolean)
+  const facts = [spanOf(event.durationMs), costOf(event.costUsd)].filter(Boolean).join(' · ')
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-danger/40 bg-danger/8 px-3! py-2! text-[12px] text-danger">
-      <p className="flex flex-wrap gap-x-3">
-        <span className="font-medium">The turn did not finish</span>
-        {parts.map((part) => (
-          <span key={part} className="text-danger/80">
-            {part}
-          </span>
-        ))}
-      </p>
-      {event.text ? <p className="whitespace-pre-wrap text-danger/90">{event.text}</p> : null}
-    </div>
+    <Banner tone="danger">
+      <span className="font-medium">The turn did not finish</span>
+      {facts ? <span className="ml-2 text-xs text-text-muted">{facts}</span> : null}
+      {event.text ? <p className="mt-0.5 whitespace-pre-wrap break-words">{event.text}</p> : null}
+    </Banner>
   )
 }
 
 function CompactionMark({ event }: { event: EventOf<'compacted'> }) {
-  const before = typeof event.tokensBefore === 'number' ? tokensOf(event.tokensBefore) : null
-  const why = event.trigger === 'manual' ? 'You asked for it' : event.trigger === 'auto' ? 'The context had filled up' : null
+  const why = event.trigger === 'manual' ? 'You asked for it. ' : event.trigger === 'auto' ? 'The context had filled up. ' : ''
   return (
-    <div className="flex flex-col items-center gap-1 py-1! text-text-muted">
-      <div className="flex w-full items-center gap-3">
-        <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border bg-bg-secondary px-2.5! py-1! text-[11px]"
-          {...(why ? { title: why } : {})}
-        >
-          <Fold size={11} />
-          Earlier history was summarised
-          {before ? <span className="tabular-nums">· from {before} tokens</span> : null}
-        </span>
-        <span aria-hidden="true" className="h-px flex-1 bg-border" />
-      </div>
-      <p className="text-center text-[11px]">Claude keeps a summary of everything above this line, not the words themselves.</p>
+    <div
+      className="flex items-center gap-3 py-1 text-xs text-text-muted"
+      title={`${why}Claude keeps a summary of everything above this line, not the words themselves.`}
+    >
+      <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      <span>
+        Earlier messages were summarised
+        {typeof event.tokensBefore === 'number' ? ` (${tokensOf(event.tokensBefore)} tokens)` : ''}
+      </span>
+      <span aria-hidden="true" className="h-px flex-1 bg-border" />
     </div>
-  )
-}
-
-function ErrorNote({ event }: { event: EventOf<'error'> }) {
-  return (
-    <p role="alert" className="w-full rounded-md border border-danger/40 bg-danger/10 px-3! py-2! text-[12.5px] text-danger">
-      {event.message}
-    </p>
   )
 }
 
 function RetryNote({ event }: { event: EventOf<'retry'> }) {
   return (
-    <p className="flex items-center gap-2 text-[11.5px] text-text-muted">
+    <p className="flex min-h-7 items-center gap-2 text-sm text-text-muted">
       <Spinner />
-      Retrying ({event.attempt}/{event.max}) in {spanOf(event.delayMs) || 'a moment'} — {event.reason}
+      Trying again in {spanOf(event.delayMs) || 'a moment'} ({event.attempt} of {event.max}): {event.reason}
     </p>
   )
 }
@@ -305,13 +248,13 @@ function RowView({ row, live, ctx }: { row: Row; live: boolean; ctx: RowsContext
     case 'note':
       return <NoteMark event={event} />
     case 'thinking':
-      return <Thinking event={event} live={live} />
+      return <FoldedNote icon={SparkleIcon} label={live ? 'Thinking…' : 'Thought about it'} text={event.text} />
     case 'tool': {
       const spawned = row.spawned ? ctx.threads.get(row.spawned) : undefined
       return spawned ? (
         <SubagentRef thread={spawned} onFocusChip={() => ctx.onFocusChip(spawned.id)} />
       ) : (
-        <ToolCard call={event} result={row.result} />
+        <ToolCard call={event} result={row.result} live={!!ctx.running} />
       )
     }
     case 'tool-result':
@@ -328,9 +271,7 @@ function RowView({ row, live, ctx }: { row: Row; live: boolean; ctx: RowsContext
       )
     case 'ask-result':
       return (
-        <p className="text-[11.5px] text-text-muted">
-          A permission request was {event.decision === 'deny' ? 'denied' : 'allowed'} before this panel opened
-        </p>
+        <p className="text-sm text-text-muted">A permission request was {event.decision === 'deny' ? 'denied' : 'allowed'} earlier</p>
       )
     case 'session':
       return <SessionNote event={event} />
@@ -339,20 +280,26 @@ function RowView({ row, live, ctx }: { row: Row; live: boolean; ctx: RowsContext
     case 'compacted':
       return <CompactionMark event={event} />
     case 'error':
-      return <ErrorNote event={event} />
+      return (
+        <Banner tone="danger" role="alert">
+          <span className="whitespace-pre-wrap break-words">{event.message}</span>
+        </Banner>
+      )
     case 'retry':
       return <RetryNote event={event} />
   }
 }
 
-const quiet = (piece: Piece): boolean =>
+/** One-line records of what happened, which sit close together. */
+const isQuiet = (piece: Piece, pendingAsks: ReadonlySet<string>): boolean =>
   piece.kind === 'tools' ||
   piece.kind === 'aside' ||
   piece.row.event.kind === 'tool' ||
   piece.row.event.kind === 'tool-result' ||
   piece.row.event.kind === 'retry' ||
   piece.row.event.kind === 'note' ||
-  piece.row.event.kind === 'thinking'
+  piece.row.event.kind === 'thinking' ||
+  (piece.row.event.kind === 'ask' && !pendingAsks.has(piece.row.event.id))
 
 const keyOf = (piece: Piece, index: number): string => {
   if (piece.kind === 'aside') return `a${piece.aside.id}`
@@ -363,30 +310,28 @@ const keyOf = (piece: Piece, index: number): string => {
 /** One conversation's rows, folded and spaced: air around prose, the machinery closes up. */
 export function Rows({ rows, ctx, tail }: { rows: Row[]; ctx: RowsContext; tail?: React.ReactNode }) {
   const pieces = withAsides(piecesOf(visibleRows(rows)), ctx.asides ?? [])
+  const quiet = (piece: Piece): boolean => isQuiet(piece, ctx.pendingAsks ?? EMPTY_SET)
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col @container">
       {pieces.map((piece, index) => {
         const previous = pieces[index - 1]
-        const close = index > 0 && quiet(piece) && previous !== undefined && quiet(previous)
+        const close = previous !== undefined && quiet(piece) && quiet(previous)
         return (
           <div
             key={keyOf(piece, index)}
-            className={cn(
-              'min-w-0',
-              index > 0 && (close ? 'mt-1.5!' : 'mt-3.5!'),
-            )}
+            className={cn('min-w-0', index > 0 && (close ? 'mt-0.5' : 'mt-4'))}
           >
             {piece.kind === 'aside' ? (
               <AsideRef aside={piece.aside} onOpen={() => ctx.onOpenAside?.(piece.aside.id)} />
             ) : piece.kind === 'tools' ? (
-              <ToolGroup rows={piece.rows} />
+              <ToolGroup rows={piece.rows} live={!!ctx.running} />
             ) : (
               <RowView row={piece.row} live={!!ctx.running && index === pieces.length - 1} ctx={ctx} />
             )}
           </div>
         )
       })}
-      {tail ? <div className={cn(pieces.length > 0 && 'mt-3.5!')}>{tail}</div> : null}
+      {tail ? <div className={cn(pieces.length > 0 && 'mt-4')}>{tail}</div> : null}
     </div>
   )
 }

@@ -13,7 +13,7 @@ import type {
   PRReviewThread,
   SessionUsage,
   UsageStats,
-  SubscriptionInfo,
+  PlanUsage,
   Note,
   FileEntry,
   ClaudeAccount,
@@ -290,6 +290,14 @@ export const mockPRDetail: PRDetail = {
   ],
 }
 
+/** The PR review panel's data for any mock PR: #42 is the detailed one, the rest follow the list. */
+export const mockPRDetailFor = (number: number): PRDetail => {
+  const pr = mockPullRequests.find((p) => p.number === number)
+  if (!pr || number === 42) return mockPRDetail
+  const { title, author, createdAt, baseRefName, headRefName, requestedReviewers, reviews } = pr
+  return { ...mockPRDetail, title, author, createdAt, baseRefName, headRefName, requestedReviewers, reviews }
+}
+
 export const mockPRFiles: PRFile[] = [
   { path: 'src/renderer/components/pullrequests/PRReviewPanel.tsx', additions: 142, deletions: 0, status: 'added' },
   { path: 'src/renderer/components/pullrequests/PRConversationTab.tsx', additions: 89, deletions: 0, status: 'added' },
@@ -305,14 +313,12 @@ export const mockPRConversationComments: PRConversationComment[] = [
     body: 'This looks great! The tab structure is clean and the file tree is a nice touch. One question: should we add keyboard navigation to the file tree?',
     author: 'bob',
     createdAt: hoursAgo(2),
-    authorAssociation: 'COLLABORATOR',
   },
   {
     id: 2,
     body: 'Good call — I\'ll add arrow key navigation using the existing `useRovingIndex` hook. Should be straightforward since `ListBox` already supports it.',
     author: 'alice',
     createdAt: hoursAgo(1),
-    authorAssociation: 'OWNER',
   },
 ]
 
@@ -322,6 +328,22 @@ export const mockPRChecks: PRCheck[] = [
   { name: 'typecheck', status: 'completed', conclusion: 'success', startedAt: hoursAgo(2), completedAt: hoursAgo(1.85), detailsUrl: null },
   { name: 'e2e-tests', status: 'in_progress', conclusion: null, startedAt: hoursAgo(0.5), completedAt: null, detailsUrl: null },
 ]
+
+const checkUrl = (name: string) => `https://github.com/example/codecrucible/actions/${name}`
+
+export const mockPRChecksFor = (number: number): PRCheck[] => {
+  const passed = mockPRChecks.filter((c) => c.conclusion === 'success').map((c) => ({ ...c, detailsUrl: checkUrl(c.name) }))
+  if (number === 42) return mockPRChecks
+  if (number !== 35) return passed
+  const ended = { status: 'completed' as const, startedAt: hoursAgo(2), completedAt: hoursAgo(1.8) }
+  return [
+    ...passed,
+    { ...ended, name: 'unit-tests', conclusion: 'failure', detailsUrl: checkUrl('unit-tests') },
+    { ...ended, name: 'e2e-tests', conclusion: 'timed_out', completedAt: hoursAgo(1), detailsUrl: checkUrl('e2e-tests') },
+    { ...ended, name: 'deploy-preview', conclusion: 'cancelled', detailsUrl: null },
+    { ...ended, name: 'docs', conclusion: 'skipped', detailsUrl: null },
+  ]
+}
 
 export const mockPRReviewThreads: PRReviewThread[] = [
   {
@@ -413,6 +435,19 @@ export const mockSessionUsage: SessionUsage = {
   updatedAt: Date.now(),
 }
 
+const otherSessionUsage = (sessionId: string, totalCostUsd: number, minutes: number): SessionUsage => ({
+  ...mockSessionUsage,
+  sessionId,
+  rateLimits: undefined,
+  cost: { ...mockSessionUsage.cost, totalCostUsd, totalDurationMs: minutes * 60_000 },
+})
+
+export const mockSessionUsages: Record<string, SessionUsage> = {
+  'sess-1': mockSessionUsage,
+  'sess-2': otherSessionUsage('sess-2', 6.13, 74),
+  'sess-3': otherSessionUsage('sess-3', 0.82, 9),
+}
+
 export const mockUsageStats: UsageStats = {
   dailyActivity: [
     { date: daysAgo(6).split('T')[0], messageCount: 45, sessionCount: 3, toolCallCount: 120 },
@@ -427,9 +462,17 @@ export const mockUsageStats: UsageStats = {
   totalMessages: 1250,
 }
 
-export const mockSubscription: SubscriptionInfo = {
-  subscriptionType: 'max_5x',
-  rateLimitTier: 'tier_4',
+export const mockPlanUsage: PlanUsage = {
+  subscriptionType: 'max',
+  available: true,
+  limits: [
+    { id: 'session', label: 'Session (5h)', scope: 'session', usedPercentage: 34, resetsAt: Math.floor(Date.now() / 1000) + 12000 },
+    { id: 'week', label: 'Week (all models)', scope: 'week', usedPercentage: 12, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+    { id: 'model:fable', label: 'Fable', scope: 'model', usedPercentage: 71, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+    { id: 'model:opus', label: 'Opus', scope: 'model', usedPercentage: 38, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+  ],
+  extraUsage: { enabled: true, usedAmount: 12.4, limitAmount: 50, currency: 'USD', usedPercentage: 24.8 },
+  fetchedAt: Date.now(),
 }
 
 // --- Notes ---
@@ -695,7 +738,8 @@ export const mockReviewLoopSettings: ReviewLoopSettings = {
   },
 }
 
-const baseTime = Date.parse('2026-04-30T13:00:00Z')
+// Relative, so a running loop shows a believable elapsed time (4m).
+const baseTime = Date.now() - 250_000
 
 /**
  * A representative "running" review loop snapshot — round 1 has finished

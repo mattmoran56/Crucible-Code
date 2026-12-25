@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CloudWebPool } from '../../../../src/renderer/components/cloud/CloudWebPool'
 import { CloudWebView } from '../../../../src/renderer/components/cloud/CloudWebView'
-import { MAX_CLOUD_WEB_ENTRIES, removeCloudWeb, useCloudWebPoolStore } from '../../../../src/renderer/stores/cloudWebPoolStore'
+import { MAX_CLOUD_WEB_ENTRIES, useCloudWebPoolStore } from '../../../../src/renderer/stores/cloudWebPoolStore'
 import { useCloudSessionStore } from '../../../../src/renderer/stores/cloudSessionStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 
@@ -215,9 +215,9 @@ describe('CloudWebPool', () => {
     expect(webviewOf('s3')).toBeNull()
   })
 
-  it('removeCloudWeb drops a page explicitly', () => {
+  it('remove drops a page explicitly', () => {
     renderPool({ s1: true })
-    act(() => removeCloudWeb('s1'))
+    act(() => useCloudWebPoolStore.getState().remove('s1'))
     expect(webviewOf('s1')).toBeNull()
   })
 

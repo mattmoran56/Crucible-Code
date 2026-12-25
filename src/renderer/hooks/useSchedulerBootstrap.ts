@@ -4,14 +4,12 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useToastStore } from '../stores/toastStore'
 import type { QueuedSession, QueuedMessage, Session } from '../../shared/types'
-import { formatClockTime } from '../lib/scheduleTime'
 import { startSessionVisualAgent } from '../lib/startVisualAgent'
 import { projectConfigDir } from '../lib/visualAgents'
 
 function sortByCreatedAtDesc(sessions: Session[]): Session[] {
   return [...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
-
 
 /**
  * Fire a queued session. Exported for integration tests.
@@ -63,7 +61,7 @@ export async function fireQueuedSession(item: QueuedSession): Promise<void> {
     // Update the sidebar's session list ONLY for the project the user is
     // currently viewing — otherwise the next loadSessions call for that
     // project will pick up the new entry from disk. We deliberately do NOT
-    // touch activeSessionId / activeWorkspaceTab / activeProjectId — the
+    // touch activeSessionId / activeProjectId — the
     // user shouldn't have their workspace yanked over to the new session.
     const sessionState = useSessionStore.getState()
     if (sessionState.currentProjectId === project.id) {
@@ -234,12 +232,4 @@ export function useSchedulerBootstrap(): void {
       offFireMessage()
     }
   }, [setQueuedSessions, setQueuedMessages])
-}
-
-/**
- * Helper used by both the Settings UI and the inline auto-continue toast.
- * Returns the chosen scheduledFor as a wall-clock label (e.g. "5:32 PM").
- */
-export function describeScheduledFor(epochMs: number): string {
-  return formatClockTime(epochMs)
 }

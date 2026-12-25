@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SessionSortMenu } from '../../../../src/renderer/components/sessions/SessionSortMenu'
 import { useSessionViewStore } from '../../../../src/renderer/stores/sessionViewStore'
 
 const TRIGGER = { name: 'Sort & group sessions' }
+
+const option = (name: string) => screen.getByRole('menuitemradio', { name })
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', TRIGGER))
@@ -39,35 +41,37 @@ describe('SessionSortMenu', () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    // current selections carry a ✓ prefix in their accessible name
-    expect(screen.getByRole('button', { name: /Created/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Name' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /None/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'PR Status' })).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitemradio').map((o) => o.textContent)).toEqual([
+      'Last active',
+      'Created',
+      'Name',
+      'None',
+      'PR status',
+    ])
   })
 
   it('checkmarks the current sort option', async () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    expect(screen.getByRole('button', { name: '✓ Created' })).toBeInTheDocument()
+    expect(option('Created')).toBeChecked()
     // Name option has no checkmark
-    expect(screen.getByRole('button', { name: 'Name' })).not.toHaveTextContent('✓')
+    expect(option('Name')).not.toBeChecked()
   })
 
   it('checkmarks the current group option', async () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    expect(screen.getByRole('button', { name: '✓ None' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'PR Status' })).not.toHaveTextContent('✓')
+    expect(option('None')).toBeChecked()
+    expect(option('PR status')).not.toBeChecked()
   })
 
   it('clicking Name sets sortBy in the store', async () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    await user.click(screen.getByRole('button', { name: 'Name' }))
+    await user.click(option('Name'))
     expect(useSessionViewStore.getState().sortBy).toBe('name')
   })
 
@@ -75,7 +79,7 @@ describe('SessionSortMenu', () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    await user.click(screen.getByRole('button', { name: 'PR Status' }))
+    await user.click(option('PR status'))
     expect(useSessionViewStore.getState().groupBy).toBe('prStatus')
   })
 
@@ -83,7 +87,7 @@ describe('SessionSortMenu', () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    await user.click(screen.getByRole('button', { name: 'Name' }))
+    await user.click(option('Name'))
     expect(screen.getByText('Sort by')).toBeInTheDocument()
   })
 
@@ -91,16 +95,16 @@ describe('SessionSortMenu', () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    await user.click(screen.getByRole('button', { name: 'Name' }))
-    expect(screen.getByRole('button', { name: '✓ Name' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Created' })).not.toHaveTextContent('✓')
+    await user.click(option('Name'))
+    expect(option('Name')).toBeChecked()
+    expect(option('Created')).not.toBeChecked()
   })
 
   it('persists the selection to localStorage', async () => {
     const user = userEvent.setup()
     render(<SessionSortMenu />)
     await openMenu(user)
-    await user.click(screen.getByRole('button', { name: 'Name' }))
+    await user.click(option('Name'))
     const persisted = JSON.parse(localStorage.getItem('codecrucible-session-view')!)
     expect(persisted.sortBy).toBe('name')
   })
@@ -130,26 +134,14 @@ describe('SessionSortMenu', () => {
     expect(screen.queryByText('Sort by')).not.toBeInTheDocument()
   })
 
-  it('uses the muted style when sort and group are the defaults', () => {
+  it('shows as switched on only when the list is not in its default order', () => {
     render(<SessionSortMenu />)
     const trigger = screen.getByRole('button', TRIGGER)
-    // IconButton forwards its className to the tooltip wrapper element
-    expect(trigger.parentElement!.className).toContain('text-text-muted')
-    expect(trigger.parentElement!.className).not.toContain('text-accent')
-  })
-
-  it('uses the accent style when a non-default sort is active', () => {
-    useSessionViewStore.setState({ sortBy: 'name' })
-    render(<SessionSortMenu />)
-    const trigger = screen.getByRole('button', TRIGGER)
-    expect(trigger.parentElement!.className).toContain('text-accent')
-  })
-
-  it('uses the accent style when a non-default grouping is active', () => {
-    useSessionViewStore.setState({ groupBy: 'prStatus' })
-    render(<SessionSortMenu />)
-    const trigger = screen.getByRole('button', TRIGGER)
-    expect(trigger.parentElement!.className).toContain('text-accent')
+    expect(trigger).not.toHaveAttribute('data-active')
+    act(() => useSessionViewStore.setState({ sortBy: 'name' }))
+    expect(trigger).toHaveAttribute('data-active', 'true')
+    act(() => useSessionViewStore.setState({ sortBy: 'created', groupBy: 'prStatus' }))
+    expect(trigger).toHaveAttribute('data-active', 'true')
   })
 
   it('reflects store state set before opening the menu', async () => {
@@ -157,7 +149,7 @@ describe('SessionSortMenu', () => {
     useSessionViewStore.setState({ sortBy: 'name', groupBy: 'prStatus' })
     render(<SessionSortMenu />)
     await openMenu(user)
-    expect(screen.getByRole('button', { name: '✓ Name' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '✓ PR Status' })).toBeInTheDocument()
+    expect(option('Name')).toBeChecked()
+    expect(option('PR status')).toBeChecked()
   })
 })

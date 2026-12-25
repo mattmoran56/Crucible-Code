@@ -1,4 +1,4 @@
-import { type BrowserWindow } from 'electron'
+import { shell, type BrowserWindow } from 'electron'
 import { handle } from './handle'
 import { IPC } from '../../shared/constants'
 import {
@@ -9,6 +9,7 @@ import {
   createFile,
   getFileStat,
   moveFile,
+  trashFile,
   watchDirectory,
   unwatchDirectory,
 } from '../services/file.service'
@@ -50,6 +51,10 @@ export function registerFileHandlers(window: BrowserWindow) {
 
   handle(IPC.FILE_MOVE, async (_e, oldPath: string, newPath: string, rootPath: string) => {
     return moveFile(oldPath, newPath, rootPath)
+  })
+
+  handle(IPC.FILE_TRASH, async (_e, filePath: string, rootPath: string) => {
+    return trashFile(filePath, rootPath, (path) => shell.trashItem(path))
   })
 
   handle(IPC.FILE_READ_BASE64, async (_e, filePath: string, rootPath: string) => {

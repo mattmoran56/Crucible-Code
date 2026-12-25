@@ -19,8 +19,6 @@ import { projectConfigDir } from '../lib/visualAgents'
 import { recoverAbandonedTeleports } from '../lib/teleportRecovery'
 import { warnAboutSandboxTeardown } from '../lib/sandboxTeardown'
 
-type WorkspaceTab = 'agent' | 'git' | 'pr'
-
 interface DetachedWorktreeInfo {
   worktreePath: string
   branch: string
@@ -50,7 +48,6 @@ interface SessionState {
   currentProjectId: string | null
   activeSessionId: string | null
   activePRNumber: number | null
-  activeWorkspaceTab: WorkspaceTab
   didStash: boolean
   detachedWorktree: DetachedWorktreeInfo | null
   openedAsMainBranch: string | null
@@ -104,6 +101,13 @@ interface SessionState {
   openWhenReady: (pendingId: string) => void
   /** Drop a failed loading card. */
   dismissCreatingSession: (pendingId: string) => void
+  /**
+   * Its agent did something (a prompt, a question, a finished turn): move
+   * `lastActiveAt` on. Cheap to call for every event: the list changes at most
+   * every ACTIVITY_STEP_MS per session and is saved once things go quiet.
+   * `projectId` finds a session of a project that isn't on screen.
+   */
+  recordActivity: (sessionId: string, projectId?: string) => void
   /** Merge `patch` into one session and persist it (location, cloud link, …). */
   patchSession: (projectId: string, sessionId: string, patch: Partial<Omit<Session, 'id' | 'projectId'>>) => Promise<void>
   /**
@@ -148,9 +152,7 @@ interface SessionState {
     entry: { claudeSessionId: string; model: string; effort?: ClaudeEffort | null } | null
   ) => Promise<void>
   setActiveSession: (id: string, repoPath?: string) => Promise<void>
-  setActiveWorkspaceTab: (tab: WorkspaceTab) => void
   openPR: (repoPath: string, pr: PullRequest) => Promise<void>
-  closePR: () => Promise<void>
   /**
    * Legacy cleanup: PRs used to open in their own `pr-<n>` worktree. They no
    * longer do, but any left on disk are torn down by the PR poll loop once
@@ -164,7 +166,6 @@ interface SessionState {
   importWorktree: (projectId: string, worktree: WorktreeInfo) => Promise<void>
   consumePendingStartup: (sessionId: string) => string | null
   consumePendingFocus: (sessionId: string) => boolean
-  queuePendingStartup: (sessionId: string, command: string) => void
 }
 
 /** A session startSession is still setting up (or failed to). */
@@ -261,6 +262,34 @@ function sortByCreatedAtDesc(sessions: Session[]): Session[] {
   return [...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
+/** Rows show minutes, so finer steps would only cost renders. */
+export const ACTIVITY_STEP_MS = 30_000
+const ACTIVITY_SAVE_DELAY_MS = 5_000
+
+/** Activity not saved yet: project id → session id → ISO time. */
+const unsavedActivity = new Map<string, Map<string, string>>()
+let activityTimer: ReturnType<typeof setTimeout> | null = null
+
+function withActivity(sessions: Session[], times: Map<string, string> | undefined): Session[] {
+  if (!times?.size) return sessions
+  return sessions.map((s) => {
+    const at = times.get(s.id)
+    return at && at > (s.lastActiveAt ?? '') ? { ...s, lastActiveAt: at } : s
+  })
+}
+
+async function saveActivity(): Promise<void> {
+  const pending = [...unsavedActivity]
+  unsavedActivity.clear()
+  for (const [projectId, times] of pending) {
+    try {
+      await window.api.session.touch(projectId, Object.fromEntries(times))
+    } catch {
+      // Only a timestamp: the next event writes it again.
+    }
+  }
+}
+
 let loadSessionsRequestId = 0
 /** Sessions whose name is being suggested right now, so a second message doesn't ask twice. */
 const naming = new Set<string>()
@@ -317,7 +346,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   currentProjectId: null,
   activeSessionId: null,
   activePRNumber: null,
-  activeWorkspaceTab: 'agent' as WorkspaceTab,
   didStash: false,
   detachedWorktree: null,
   openedAsMainBranch: null,
@@ -353,7 +381,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     })
     if (thisRequestId !== loadSessionsRequestId) return
     if (recovered !== listed) await window.api.session.save(projectId, recovered)
-    const sessions = sortByCreatedAtDesc(recovered)
+    const sessions = sortByCreatedAtDesc(withActivity(recovered, unsavedActivity.get(projectId)))
     const currentId = get().activeSessionId
     const stillExists = currentId && sessions.some((s) => s.id === currentId)
 
@@ -364,18 +392,15 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
     let activeSessionId: string | null
     let activePRNumber: number | null = null
-    let activeWorkspaceTab: WorkspaceTab = 'agent'
 
     if (stillExists) {
       // Same project reload — keep current selection
       activeSessionId = currentId
       activePRNumber = get().activePRNumber
-      activeWorkspaceTab = get().activeWorkspaceTab
     } else if (savedSessionExists || savedPRExists) {
       // Returning to a project — restore last active context
       activeSessionId = savedSessionExists ? saved!.sessionId : null
       activePRNumber = saved!.prNumber
-      activeWorkspaceTab = saved!.prNumber ? 'pr' : 'agent'
     } else {
       // Fallback to first session
       activeSessionId = sessions.length > 0 ? sessions[0].id : null
@@ -406,7 +431,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       currentProjectId: projectId,
       activeSessionId,
       activePRNumber,
-      activeWorkspaceTab,
       openedAsMainBranch,
       previousMainBranch,
       detachedWorktree,
@@ -526,7 +550,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       sessions: pendingId ? get().sessions : sessions,
       activeSessionId: session.id,
       activePRNumber: null,
-      activeWorkspaceTab: 'agent',
       detachedWorktree: null,
       // A cloud session already has its task; only a local agent consumes the prompt.
       // (A background create's prompt is already in backgroundStartups.)
@@ -562,7 +585,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       sessions,
       activeSessionId: session.id,
       activePRNumber: null,
-      activeWorkspaceTab: 'agent',
       detachedWorktree: null,
     })
     saveLastActiveContext(projectId, { sessionId: session.id, prNumber: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
@@ -618,6 +640,21 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({ creatingSessions: get().creatingSessions.filter((c) => c.id !== pendingId) })
   },
 
+  recordActivity: (sessionId, projectId) => {
+    const now = Date.now()
+    const shown = get().sessions.find((s) => s.id === sessionId)
+    const owner = shown?.projectId ?? projectId
+    if (!owner) return
+    const last = shown?.lastActiveAt ?? unsavedActivity.get(owner)?.get(sessionId)
+    if (last && now - Date.parse(last) < ACTIVITY_STEP_MS) return
+    const at = new Date(now).toISOString()
+    const times = unsavedActivity.get(owner) ?? new Map<string, string>()
+    unsavedActivity.set(owner, times.set(sessionId, at))
+    if (shown) set({ sessions: get().sessions.map((s) => (s.id === sessionId ? { ...s, lastActiveAt: at } : s)) })
+    if (activityTimer) clearTimeout(activityTimer)
+    activityTimer = setTimeout(() => void saveActivity(), ACTIVITY_SAVE_DELAY_MS)
+  },
+
   patchSession: async (projectId, sessionId, patch) => {
     if (!get().sessions.some((s) => s.id === sessionId)) return
     const sessions = get().sessions.map((s) => (s.id === sessionId ? { ...s, ...patch } : s))
@@ -642,10 +679,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     if (get().pendingFocusSessionId !== sessionId) return false
     set({ pendingFocusSessionId: null })
     return true
-  },
-
-  queuePendingStartup: (sessionId: string, command: string) => {
-    set({ pendingStartup: { sessionId, command } })
   },
 
   removeSession: async (projectId, repoPath, sessionId, opts) => {
@@ -928,7 +961,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     await window.api.session.save(projectId, sessions)
     if (get().currentProjectId !== projectId) return
     await restoreDetachedWorktree(get().detachedWorktree)
-    set({ sessions, activeSessionId: session.id, activePRNumber: null, activeWorkspaceTab: 'agent', detachedWorktree: null })
+    set({ sessions, activeSessionId: session.id, activePRNumber: null, detachedWorktree: null })
     saveLastActiveContext(projectId, { sessionId: session.id, prNumber: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
   },
 
@@ -951,7 +984,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     await window.api.session.save(projectId, sessions)
     if (get().currentProjectId !== projectId) return
     await restoreDetachedWorktree(get().detachedWorktree)
-    set({ sessions, activeSessionId: session.id, activePRNumber: null, activeWorkspaceTab: 'agent', detachedWorktree: null })
+    set({ sessions, activeSessionId: session.id, activePRNumber: null, detachedWorktree: null })
     saveLastActiveContext(projectId, { sessionId: session.id, prNumber: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
   },
 
@@ -961,11 +994,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     // don't restore the worktree or undo the checkout until the user
     // explicitly clicks "Return to worktree".
     if (openedAsMainBranch) {
-      set({ activeSessionId: id, activePRNumber: null, activeWorkspaceTab: 'agent' })
+      set({ activeSessionId: id, activePRNumber: null })
     } else {
       const { detachedWorktree } = get()
       await restoreDetachedWorktree(detachedWorktree)
-      set({ activeSessionId: id, activePRNumber: null, activeWorkspaceTab: 'agent', didStash: false, detachedWorktree: null })
+      set({ activeSessionId: id, activePRNumber: null, didStash: false, detachedWorktree: null })
     }
     const projectId = get().currentProjectId
     if (projectId) saveLastActiveContext(projectId, {
@@ -978,17 +1011,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     })
   },
 
-  setActiveWorkspaceTab: (tab: WorkspaceTab) => {
-    set({ activeWorkspaceTab: tab })
-  },
-
   openPR: async (_repoPath, pr) => {
     // PRs are view-only: clicking one just switches the UI to it. Nothing is
     // checked out — no worktree, and the main repo's branch is left alone.
     set({
       activeSessionId: null,
       activePRNumber: pr.number,
-      activeWorkspaceTab: 'pr',
       didStash: false,
       detachedWorktree: null,
     })
@@ -1002,12 +1030,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       detachedWorktree: get().detachedWorktree,
       didStash: get().didStash,
     })
-  },
-
-  closePR: async () => {
-    set({ activePRNumber: null })
-    const projectId = get().currentProjectId
-    if (projectId) saveLastActiveContext(projectId, { sessionId: get().activeSessionId, prNumber: null, openedAsMainBranch: get().openedAsMainBranch, previousMainBranch: get().previousMainBranch, detachedWorktree: get().detachedWorktree, didStash: get().didStash })
   },
 
   reconcilePRWorktrees: async (repoPath, openPRNumbers) => {
@@ -1034,7 +1056,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     // stale view.
     const activePR = get().activePRNumber
     if (activePR != null && stale.some((w) => w.prNumber === activePR)) {
-      set({ activePRNumber: null, activeWorkspaceTab: 'agent' })
+      set({ activePRNumber: null })
       const projectId = get().currentProjectId
       if (projectId) saveLastActiveContext(projectId, { sessionId: get().activeSessionId, prNumber: null, openedAsMainBranch: get().openedAsMainBranch, previousMainBranch: get().previousMainBranch, detachedWorktree: get().detachedWorktree, didStash: get().didStash })
     }
@@ -1100,7 +1122,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   clearActiveContext: async () => {
     await restoreDetachedWorktree(get().detachedWorktree)
-    set({ activeSessionId: null, activePRNumber: null, activeWorkspaceTab: 'agent', didStash: false, detachedWorktree: null, openedAsMainBranch: null, previousMainBranch: null })
+    set({ activeSessionId: null, activePRNumber: null, didStash: false, detachedWorktree: null, openedAsMainBranch: null, previousMainBranch: null })
     const projectId = get().currentProjectId
     if (projectId) saveLastActiveContext(projectId, { sessionId: null, prNumber: null, openedAsMainBranch: null, previousMainBranch: null, detachedWorktree: null, didStash: false })
   },

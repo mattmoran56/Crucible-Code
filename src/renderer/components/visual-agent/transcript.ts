@@ -1,8 +1,6 @@
 // The pure half of the Visual Agent panel: a flat event list resolved into the
 // threads, rows and folded pieces the screen draws.
-//
-// Ported from meet-jef's `components/agent/transcript.ts`. The rules that were
-// bugs first there still hold here:
+// The rules that were bugs first:
 //
 // - **Arrival order is the order.** `seq` is not comparable across a replay
 //   and a live stream, so nothing here sorts by it.
@@ -24,6 +22,9 @@ import type {
   VisualAgentTaskStatus,
   VisualAgentUsage,
 } from '../../../shared/visual-agent'
+import { EFFORT_LABELS, isClaudeEffort } from '../../../shared/types'
+import { formatMoney } from '../../lib/money'
+import { formatDuration } from '../../lib/time'
 
 export const MAIN_THREAD = 'main'
 
@@ -33,7 +34,6 @@ export type ToolResultEvent = EventOf<'tool-result'>
 export type AskEvent = EventOf<'ask'>
 export type AskResultEvent = EventOf<'ask-result'>
 export type TaskEvent = EventOf<'task'>
-export type AgentInfoEvent = EventOf<'agent-info'>
 
 export type ThreadStatus = 'running' | 'done' | 'failed' | 'stopped'
 
@@ -383,15 +383,8 @@ export const modelName = (id: string, labels?: ReadonlyMap<string, string>): str
 /** The model to show for a sub-agent: what it runs on, else what was asked for. */
 export const subagentModel = (info: SubagentInfo): string | null => info.model ?? info.requestedModel
 
-const EFFORT_NAMES: Record<string, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-  max: 'Max',
-}
-
-export const effortName = (effort: string): string => EFFORT_NAMES[effort] ?? effort
+/** An effort level as shown. The CLI may report one this app doesn't know. */
+export const effortName = (effort: string): string => (isClaudeEffort(effort) ? EFFORT_LABELS[effort] : effort)
 
 /** How long it has run: the reported total, else start to end (or to `now` while running). */
 export const subagentSpan = (thread: Pick<Thread, 'info' | 'status'>, now = Date.now()): number | null => {
@@ -492,13 +485,9 @@ export const visibleRows = (rows: readonly Row[]): Row[] => {
 
 /* --- small writing helpers --------------------------------------------- */
 
-export const spanOf = (ms: number | null): string => {
-  if (ms === null || !Number.isFinite(ms) || ms < 0) return ''
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
-  const minutes = Math.floor(ms / 60_000)
-  return `${minutes}m ${Math.round((ms % 60_000) / 1000)}s`
-}
+/** A length of time that may not be known. */
+export const spanOf = (ms: number | null): string =>
+  ms === null || !Number.isFinite(ms) || ms < 0 ? '' : formatDuration(ms)
 
 /** Whole-second elapsed clock: 0:07, 3:12, 1:02:09. */
 export const clockOf = (ms: number): string => {
@@ -511,7 +500,7 @@ export const clockOf = (ms: number): string => {
 }
 
 export const costOf = (usd: number | null): string =>
-  usd === null || !Number.isFinite(usd) ? '' : `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`
+  usd === null || !Number.isFinite(usd) ? '' : usd < 0.01 ? `$${usd.toFixed(4)}` : formatMoney(usd)
 
 export const tokensOf = (n: number): string => {
   if (!Number.isFinite(n)) return ''

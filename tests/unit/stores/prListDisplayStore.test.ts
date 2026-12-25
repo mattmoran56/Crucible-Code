@@ -25,44 +25,22 @@ describe('prListDisplayStore (defaults)', () => {
   })
 })
 
-describe('prListDisplayStore.getEffective', () => {
-  it('returns default when no override', async () => {
+describe('prListDisplayStore.setDefault / setForRepo', () => {
+  const labelled = { fields: { ...DEFAULT_PR_LIST_DISPLAY.fields, labels: true }, labelFilter: { mode: 'all' as const } }
+
+  it('setDefault replaces the default and persists it', async () => {
     const store = await freshStore()
-    expect(store.getState().getEffective('/repo/a')).toEqual(store.getState().default)
+    store.getState().setDefault(labelled)
+    expect(store.getState().default).toEqual(labelled)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).default).toEqual(labelled)
   })
 
-  it('returns repo override when present', async () => {
+  it('setForRepo changes and persists that repo only', async () => {
     const store = await freshStore()
-    const next = {
-      fields: { ...DEFAULT_PR_LIST_DISPLAY.fields, labels: true },
-      labelFilter: { mode: 'all' as const },
-    }
-    store.getState().setForRepo('/repo/a', next)
-    expect(store.getState().getEffective('/repo/a')).toEqual(next)
-    expect(store.getState().getEffective('/repo/other')).toEqual(store.getState().default)
-  })
-})
-
-describe('prListDisplayStore.patchDefault / patchForRepo', () => {
-  it('patchDefault merges and persists', async () => {
-    const store = await freshStore()
-    store.getState().patchDefault({
-      fields: { ...DEFAULT_PR_LIST_DISPLAY.fields, labels: true },
-    })
-    expect(store.getState().default.fields.labels).toBe(true)
-    const persisted = JSON.parse(localStorage.getItem(STORAGE_KEY)!)
-    expect(persisted.default.fields.labels).toBe(true)
-  })
-
-  it('patchForRepo seeds from default if no override exists', async () => {
-    const store = await freshStore()
-    store.getState().patchForRepo('/repo/a', {
-      labelFilter: { mode: 'only', names: ['bug'] },
-    })
-    const eff = store.getState().getEffective('/repo/a')
-    expect(eff.labelFilter).toEqual({ mode: 'only', names: ['bug'] })
-    // Field flags should be inherited from default
-    expect(eff.fields).toEqual(store.getState().default.fields)
+    store.getState().setForRepo('/repo/a', labelled)
+    expect(store.getState().byRepo).toEqual({ '/repo/a': labelled })
+    expect(store.getState().default).toEqual(DEFAULT_PR_LIST_DISPLAY)
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).byRepo).toEqual({ '/repo/a': labelled })
   })
 })
 

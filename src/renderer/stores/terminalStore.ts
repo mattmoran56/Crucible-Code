@@ -29,7 +29,6 @@ interface TerminalState {
     contextId?: string,
     tabId?: string
   ) => Promise<string>
-  killTerminal: (sessionId: string, mode?: TerminalMode) => Promise<void>
   getTerminal: (sessionId: string, mode?: TerminalMode) => TerminalInstance | undefined
 
   /**
@@ -50,9 +49,6 @@ interface TerminalState {
     mode: TerminalMode,
     contextId?: string
   ) => Promise<string>
-
-  /** Kill a dynamic terminal by tab ID + session ID */
-  killDynamicTerminal: (tabId: string, sessionId: string) => Promise<void>
 
   /** Get a dynamic terminal instance */
   getDynamicTerminal: (tabId: string, sessionId: string) => TerminalInstance | undefined
@@ -149,19 +145,6 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     return promise
   },
 
-  killTerminal: async (sessionId: string, mode: TerminalMode = 'shell') => {
-    const key = terminalKey(sessionId, mode)
-    const instance = get().terminals[key]
-    if (instance) {
-      destroyTerminal(instance.terminalId)
-      await window.api.terminal.kill(instance.terminalId)
-      set((state) => {
-        const { [key]: _, ...rest } = state.terminals
-        return { terminals: rest }
-      })
-    }
-  },
-
   getTerminal: (sessionId: string, mode: TerminalMode = 'shell') => {
     const key = terminalKey(sessionId, mode)
     return get().terminals[key]
@@ -231,19 +214,6 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     })()
     spawningTerminals.set(key, promise)
     return promise
-  },
-
-  killDynamicTerminal: async (tabId, sessionId) => {
-    const key = dynamicKey(tabId, sessionId)
-    const instance = get().terminals[key]
-    if (instance) {
-      destroyTerminal(instance.terminalId)
-      await window.api.terminal.kill(instance.terminalId)
-      set((state) => {
-        const { [key]: _, ...rest } = state.terminals
-        return { terminals: rest }
-      })
-    }
   },
 
   getDynamicTerminal: (tabId, sessionId) => {

@@ -206,6 +206,17 @@ export function registerProjectHandlers(window: BrowserWindow) {
     notifyOtherWindows(e?.sender, IPC.WINDOW_SESSIONS_CHANGED, projectId)
   })
 
+  // Last-active times only, merged into what is on disk: saving the renderer's
+  // whole list for these could undo a change it hasn't seen or finished.
+  handle(IPC.SESSION_TOUCH, async (_e, projectId: string, times: Record<string, string>) => {
+    const list = store.get('sessions', {})[projectId]
+    if (!list) return
+    store.set(
+      `sessions.${projectId}`,
+      list.map((s) => (times[s.id] > (s.lastActiveAt ?? '') ? { ...s, lastActiveAt: times[s.id] } : s))
+    )
+  })
+
   // Session context persistence (crash-safe alternative to localStorage)
   handle(IPC.SESSION_CONTEXT_SAVE, async (_e, projectId: string, context: Record<string, unknown>) => {
     store.set(`sessionContexts.${projectId}`, context)

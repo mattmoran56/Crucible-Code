@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Banner, Card, PageHeader, SectionLabel, SettingRow, Switch } from '@renderer/components/ui'
 import { api, wsClient } from '../api/wsClient'
-import { ThemeRadioList } from './ThemePicker'
+import { ThemePicker } from './ThemePicker'
 
 interface NotionConfig {
   enabled?: boolean
-  [k: string]: unknown
+  [key: string]: unknown
 }
 
 export function SettingsPanel({ projectId }: { projectId: string }) {
@@ -13,139 +14,71 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
   const [safetyNumber, setSafetyNumber] = useState<string | null>(null)
 
   useEffect(() => {
+    setNotion(null)
     api.notion
       .loadConfig(projectId)
-      .then((c) => setNotion((c as NotionConfig | null) ?? { enabled: false }))
-      .catch((e) => setError(String(e)))
+      .then((config) => setNotion((config as NotionConfig | null) ?? { enabled: false }))
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [projectId])
 
   useEffect(() => wsClient.onSafetyNumber(setSafetyNumber), [])
 
-  const handleNotionToggle = async () => {
-    if (!notion) return
-    const next = { ...notion, enabled: !notion.enabled }
+  const setNotionEnabled = async (enabled: boolean) => {
+    const before = notion
+    const next = { ...notion, enabled }
     setNotion(next)
+    setError(null)
     try {
       await api.notion.saveConfig(projectId, next)
     } catch (e) {
-      setError(String(e))
-      setNotion(notion)
+      setError(e instanceof Error ? e.message : String(e))
+      setNotion(before)
     }
   }
 
   return (
-    <div className="h-full overflow-auto">
-      <div
-        className="max-w-2xl mx-auto"
-        style={{ padding: '24px 24px 48px' }}
-      >
-        <div style={{ marginBottom: 24 }}>
-          <h1 className="text-xl font-semibold text-text">Settings</h1>
-          <p className="text-sm text-text-muted mt-1">
-            Web settings are stored on this device. Project settings apply to the connected desktop
-            instance.
-          </p>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-2xl p-4 md:p-6">
+        {/* On a phone the app's header already says it. */}
+        <div className="hidden md:block">
+          <PageHeader title="Settings" />
         </div>
-
-        {error && (
-          <div
-            className="text-xs text-danger rounded border border-danger/30 bg-danger/10 mb-6"
-            style={{ padding: '8px 12px' }}
-          >
+        {error ? (
+          <Banner tone="danger" role="alert" className="mb-4">
             {error}
-          </div>
-        )}
+          </Banner>
+        ) : null}
 
-        {/* Appearance — web-only */}
-        <section
-          className="bg-bg-secondary border border-border rounded-md"
-          style={{ marginBottom: 24 }}
-        >
-          <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-            <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-              Appearance
-            </h2>
-          </div>
-          <div style={{ padding: '4px 0' }}>
-            <div style={{ padding: '14px 20px 10px' }}>
-              <div className="text-base md:text-sm text-text">Theme</div>
-              <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
-                Applies to this browser only. Independent from your desktop theme.
-              </div>
-            </div>
-            <ThemeRadioList />
-          </div>
-        </section>
+        <SectionLabel className="mb-2">This browser</SectionLabel>
+        <Card className="mb-6">
+          <SettingRow label="Theme" description="Your desktop keeps its own">
+            <ThemePicker />
+          </SettingRow>
+          {safetyNumber ? (
+            <SettingRow
+              stacked
+              label="Safety number"
+              description="Your desktop must show the same one. If it doesn't, someone is in between: unpair."
+            >
+              <code className="font-mono text-lg tracking-wider text-text">{safetyNumber}</code>
+            </SettingRow>
+          ) : null}
+        </Card>
 
-        {/* Security — cloud sessions only */}
-        {safetyNumber && (
-          <section
-            className="bg-bg-secondary border border-border rounded-md"
-            style={{ marginBottom: 24 }}
+        <SectionLabel className="mb-2">This project, on your desktop</SectionLabel>
+        <Card>
+          <SettingRow
+            label="Pick up Notion tickets"
+            description="Your desktop starts a session for each ticket that matches its Notion settings"
           >
-            <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-              <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-                Security
-              </h2>
-            </div>
-            <div style={{ padding: '20px' }}>
-              <div className="text-base md:text-sm text-text">Safety number</div>
-              <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
-                Compare this with the number on your desktop. They must match — if they don't, the
-                connection was tampered with.
-              </div>
-              <code
-                className="text-text"
-                style={{
-                  display: 'inline-block',
-                  marginTop: 10,
-                  fontSize: 20,
-                  letterSpacing: 3,
-                  padding: '8px 14px',
-                  background: 'var(--color-bg)',
-                  borderRadius: 6,
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                {safetyNumber}
-              </code>
-            </div>
-          </section>
-        )}
-
-        {/* Automation — project-scoped */}
-        <section
-          className="bg-bg-secondary border border-border rounded-md"
-          style={{ marginBottom: 24 }}
-        >
-          <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-            <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
-              Automation
-            </h2>
-          </div>
-          <div style={{ padding: '20px' }}>
-            {notion ? (
-              <label className="flex items-start gap-4 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={!!notion.enabled}
-                  onChange={handleNotionToggle}
-                  className="w-5 h-5 mt-0.5 shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="text-base md:text-sm text-text">Notion ticket pickup</div>
-                  <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
-                    Automatically spawn sessions when matching Notion tickets are flagged on the
-                    desktop. The picker continues running on the desktop — this toggle just
-                    enables/disables it.
-                  </div>
-                </div>
-              </label>
-            ) : (
-              <div className="text-xs text-text-muted">Loading…</div>
-            )}
-          </div>
-        </section>
+            <Switch
+              label="Pick up Notion tickets"
+              checked={!!notion?.enabled}
+              disabled={!notion}
+              onChange={setNotionEnabled}
+            />
+          </SettingRow>
+        </Card>
       </div>
     </div>
   )

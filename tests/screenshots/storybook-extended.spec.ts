@@ -49,7 +49,7 @@ function prConversationTargets(): Target[] {
 function remotePopoverTargets(): Target[] {
   const v = { width: 460, height: 700 }
   const openToggle = async (page: Page) => {
-    const toggle = page.getByTitle('Remote connection')
+    const toggle = page.getByRole('button', { name: 'Remote connection' })
     await toggle.waitFor({ state: 'visible', timeout: 15_000 })
     await toggle.click()
     await page.waitForTimeout(400)
@@ -127,11 +127,8 @@ function receiverTargets(): Target[] {
     { name: 'receiver-sidebar-loading', storyId: 'remote-sessionsidebar--loading', viewport: { width: 340, height: 640 }, delay: 400 },
     { name: 'receiver-sidebar-empty', storyId: 'remote-sessionsidebar--empty', viewport: { width: 340, height: 640 }, delay: 400 },
     { name: 'receiver-sidebar-settings-active', storyId: 'remote-sessionsidebar--settings-active', viewport: { width: 340, height: 640 }, delay: 400 },
-    { name: 'receiver-theme-radio-list', storyId: 'remote-theme--radio-list', viewport: { width: 420, height: 480 }, delay: 300 },
-    { name: 'receiver-theme-dropdown', storyId: 'remote-theme--dropdown', viewport: { width: 420, height: 320 }, delay: 300 },
-    // remote-handlepage--default is omitted: the story fails to render in the
-    // Storybook iframe (empty root + error display), so there is nothing
-    // stable to snapshot.
+    { name: 'receiver-theme', storyId: 'remote-theme--default', viewport: { width: 420, height: 120 }, delay: 300 },
+    { name: 'receiver-pairing-relay', storyId: 'remote-pairingpage--relay', viewport: { width: 390, height: 700 }, delay: 300 },
   ]
 }
 

@@ -52,14 +52,13 @@ beforeEach(() => {
   }
   useReviewLoopStore.setState({
     settings: { workspace: { ...DEFAULT_REVIEW_LOOP_CONFIG }, projectOverrides: {} },
-    loaded: false,
     states: {},
   })
   useToastStore.setState({ toasts: [] })
 })
 
 describe('reviewLoopStore.loadSettings', () => {
-  it('stores settings from the IPC and marks the store loaded', async () => {
+  it('stores settings from the IPC', async () => {
     const settings = {
       workspace: ws({ maxIterations: 9 }),
       projectOverrides: { p1: { enabled: false } },
@@ -67,14 +66,12 @@ describe('reviewLoopStore.loadSettings', () => {
     getSettings.mockResolvedValue(settings)
     await useReviewLoopStore.getState().loadSettings()
     expect(useReviewLoopStore.getState().settings).toEqual(settings)
-    expect(useReviewLoopStore.getState().loaded).toBe(true)
     expect(toasts()).toHaveLength(0)
   })
 
-  it('shows an error toast with the failure message and still marks loaded', async () => {
+  it('shows an error toast with the failure message', async () => {
     getSettings.mockRejectedValue(new Error('settings file corrupt'))
     await useReviewLoopStore.getState().loadSettings()
-    expect(useReviewLoopStore.getState().loaded).toBe(true)
     expect(toasts()).toHaveLength(1)
     expect(toasts()[0]).toMatchObject({ type: 'error', message: 'settings file corrupt' })
   })
@@ -271,44 +268,6 @@ describe('reviewLoopStore.effectiveConfig', () => {
     }
     useReviewLoopStore.setState({ settings: { workspace, projectOverrides: { p1: full } } })
     expect(useReviewLoopStore.getState().effectiveConfig('p1')).toEqual(full)
-  })
-})
-
-describe('reviewLoopStore.setProjectEnabled', () => {
-  it('creates a fresh override carrying just the enabled flag', async () => {
-    setSettings.mockResolvedValue(undefined)
-    await useReviewLoopStore.getState().setProjectEnabled('p1', false)
-    expect(useReviewLoopStore.getState().settings.projectOverrides).toEqual({
-      p1: { enabled: false },
-    })
-  })
-
-  it('merges into an existing override without dropping other fields', async () => {
-    setSettings.mockResolvedValue(undefined)
-    useReviewLoopStore.setState({
-      settings: { workspace: ws(), projectOverrides: { p1: { variant: 'pro', maxIterations: 3 } } },
-    })
-    await useReviewLoopStore.getState().setProjectEnabled('p1', true)
-    expect(useReviewLoopStore.getState().settings.projectOverrides.p1).toEqual({
-      variant: 'pro',
-      maxIterations: 3,
-      enabled: true,
-    })
-  })
-
-  it('persists the toggled settings via the IPC', async () => {
-    setSettings.mockResolvedValue(undefined)
-    await useReviewLoopStore.getState().setProjectEnabled('p1', true)
-    expect(setSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ projectOverrides: { p1: { enabled: true } } })
-    )
-  })
-
-  it('keeps the toggle locally and toasts when persistence fails', async () => {
-    setSettings.mockRejectedValue(new Error('readonly fs'))
-    await useReviewLoopStore.getState().setProjectEnabled('p1', false)
-    expect(useReviewLoopStore.getState().settings.projectOverrides.p1).toEqual({ enabled: false })
-    expect(toasts()[0]).toMatchObject({ type: 'error', message: 'readonly fs' })
   })
 })
 

@@ -111,13 +111,15 @@ describe('PR_LIST_FIELDS invariants', () => {
     expect(Object.keys(DEFAULT_PR_LIST_DISPLAY.fields).sort()).toEqual(declared)
   })
 
-  it('default shows exactly the core seven fields', () => {
+  it('default shows what decides what to do next, and not people or labels', () => {
     const visible = Object.entries(DEFAULT_PR_LIST_DISPLAY.fields)
       .filter(([, on]) => on)
       .map(([k]) => k)
       .sort()
     expect(visible).toEqual(
-      ['attention', 'author', 'branches', 'ci', 'number', 'state', 'unseen'].sort(),
+      [
+        'attention', 'author', 'branches', 'ci', 'commentsCount', 'number', 'reviewerStates', 'state', 'unseen', 'updatedAt',
+      ].sort(),
     )
   })
 

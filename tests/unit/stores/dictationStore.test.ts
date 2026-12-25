@@ -20,7 +20,7 @@ describe('dictationStore', () => {
 
   it('persists turning it off and back on', async () => {
     let store = await freshStore()
-    store.getState().toggle()
+    store.getState().setEnabled(false)
     expect(store.getState().enabled).toBe(false)
     expect(localStorage.getItem(STORAGE_KEY)).toBe('false')
     store = await freshStore()

@@ -8,7 +8,7 @@ const meta: Meta<typeof ProjectTabs> = {
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <div className="h-11 bg-bg-tertiary border-b border-border">
+      <div className="border-b border-border bg-bg-secondary">
         <Story />
       </div>
     ),
