@@ -3,8 +3,6 @@ import {
   nextResetEpochMs,
   toLocalDateTimeInputValue,
   fromLocalDateTimeInputValue,
-  formatRelativeUntil,
-  formatClockTime,
 } from '../../../src/renderer/lib/scheduleTime'
 import type { SessionUsage } from '../../../src/shared/types'
 
@@ -49,39 +47,6 @@ describe('datetime-local round-trip', () => {
 
   it('returns null for an empty input', () => {
     expect(fromLocalDateTimeInputValue('')).toBeNull()
-  })
-})
-
-describe('formatRelativeUntil', () => {
-  it('returns "now" within ±60s', () => {
-    expect(formatRelativeUntil(1_000_000, 1_000_000)).toBe('now')
-    expect(formatRelativeUntil(1_000_000 + 30_000, 1_000_000)).toBe('now')
-    expect(formatRelativeUntil(1_000_000 - 30_000, 1_000_000)).toBe('now')
-  })
-
-  it('formats sub-hour future as "in Nm"', () => {
-    expect(formatRelativeUntil(1_000_000 + 5 * 60_000, 1_000_000)).toBe('in 5m')
-  })
-
-  it('formats sub-hour past as "Nm ago"', () => {
-    expect(formatRelativeUntil(1_000_000 - 5 * 60_000, 1_000_000)).toBe('5m ago')
-  })
-
-  it('formats 4h 12m future correctly', () => {
-    expect(formatRelativeUntil(1_000_000 + (4 * 60 + 12) * 60_000, 1_000_000)).toBe('in 4h 12m')
-  })
-
-  it('drops zero minutes from the hour formatting', () => {
-    expect(formatRelativeUntil(1_000_000 + 4 * 60 * 60_000, 1_000_000)).toBe('in 4h')
-  })
-})
-
-describe('formatClockTime', () => {
-  it('formats a date as a short clock time', () => {
-    const result = formatClockTime(new Date(2026, 4, 5, 17, 30).getTime())
-    // Locale-dependent, but must contain digits and AM/PM or 24h notation.
-    expect(typeof result).toBe('string')
-    expect(result.length).toBeGreaterThan(2)
   })
 })
 
@@ -194,80 +159,5 @@ describe('fromLocalDateTimeInputValue — invalid inputs', () => {
     expect(fromLocalDateTimeInputValue('2026-01-02T03:04:05')).toBe(
       new Date(2026, 0, 2, 3, 4, 5).getTime(),
     )
-  })
-})
-
-describe('formatRelativeUntil — boundary math', () => {
-  const T = 10_000_000_000
-
-  it('59.999s ahead is still "now"', () => {
-    expect(formatRelativeUntil(T + 59_999, T)).toBe('now')
-  })
-
-  it('59.999s behind is still "now"', () => {
-    expect(formatRelativeUntil(T - 59_999, T)).toBe('now')
-  })
-
-  it('exactly 60s ahead becomes "in 1m"', () => {
-    expect(formatRelativeUntil(T + 60_000, T)).toBe('in 1m')
-  })
-
-  it('exactly 60s behind becomes "1m ago"', () => {
-    expect(formatRelativeUntil(T - 60_000, T)).toBe('1m ago')
-  })
-
-  it('90s rounds up to 2m', () => {
-    expect(formatRelativeUntil(T + 90_000, T)).toBe('in 2m')
-  })
-
-  it('59m stays in minutes', () => {
-    expect(formatRelativeUntil(T + 59 * 60_000, T)).toBe('in 59m')
-  })
-
-  it('59.5m rounds to 60 and flips to "in 1h"', () => {
-    expect(formatRelativeUntil(T + 3_570_000, T)).toBe('in 1h')
-  })
-
-  it('89.5m rounds to "in 1h 30m"', () => {
-    expect(formatRelativeUntil(T + 5_370_000, T)).toBe('in 1h 30m')
-  })
-
-  it('exact hours drop the minute tail in the past too', () => {
-    expect(formatRelativeUntil(T - 2 * 3_600_000, T)).toBe('2h ago')
-  })
-
-  it('past hours keep a minute remainder', () => {
-    expect(formatRelativeUntil(T - (3 * 60 + 7) * 60_000, T)).toBe('3h 7m ago')
-  })
-
-  it('does not roll hours into days — 24h+ stays in hours', () => {
-    expect(formatRelativeUntil(T + 24 * 3_600_000, T)).toBe('in 24h')
-    expect(formatRelativeUntil(T + 24 * 3_600_000 + 5 * 60_000, T)).toBe('in 24h 5m')
-  })
-
-  it('a week out renders as 168h', () => {
-    expect(formatRelativeUntil(T + 7 * 24 * 3_600_000, T)).toBe('in 168h')
-  })
-
-  it('defaults `now` to the system clock', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(T)
-    expect(formatRelativeUntil(T + 5 * 60_000)).toBe('in 5m')
-  })
-})
-
-describe('formatClockTime — fixed local times', () => {
-  it('always includes the two-digit minute', () => {
-    expect(formatClockTime(new Date(2026, 4, 5, 17, 5).getTime())).toContain('05')
-  })
-
-  it('formats midnight minutes', () => {
-    expect(formatClockTime(new Date(2026, 4, 5, 0, 7).getTime())).toContain('07')
-  })
-
-  it('distinct minutes produce distinct strings', () => {
-    const a = formatClockTime(new Date(2026, 4, 5, 9, 14).getTime())
-    const b = formatClockTime(new Date(2026, 4, 5, 9, 15).getTime())
-    expect(a).not.toBe(b)
   })
 })

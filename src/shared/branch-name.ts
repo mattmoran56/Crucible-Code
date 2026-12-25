@@ -23,10 +23,6 @@ export const sessionNameSlug = (name: string): string => name.trim().toLowerCase
 export const defaultSessionBranch = (name: string, location: SessionLocation = 'local'): string =>
   `${SESSION_BRANCH_PREFIX[location]}${sessionNameSlug(name)}`
 
-/** The branch a local session named `name` gets when it was not customised. */
-export const isDefaultSessionBranch = (branch: string, name: string): boolean =>
-  (Object.values(SESSION_BRANCH_PREFIX) as string[]).some((p) => branch === `${p}${sessionNameSlug(name)}`)
-
 /**
  * Roughly `git check-ref-format --branch`. Returns a human-readable error, or
  * null when the name is acceptable.

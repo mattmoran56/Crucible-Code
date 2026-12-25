@@ -1,138 +1,137 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTerminalStore } from '../../stores/terminalStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useProjectStore } from '../../stores/projectStore'
 import { usePRStore } from '../../stores/prStore'
-import { TerminalView } from './TerminalView'
 import { sessionPullRequest } from '../../../shared/session-pr'
+import { Button, EmptyState, Spinner } from '../ui'
+import { ReviewIcon } from '../ui/icons'
+import { TerminalView } from './TerminalView'
 
-interface Props {
-  visible?: boolean
-}
+/** `<session key>:<PR number>` of every review started. Outlives the panel, so none runs twice. */
+const launched = new Set<string>()
 
-// Module-level set — survives across all renders and never resets
-const reviewsLaunched = new Set<string>()
-
-// Cap on simultaneously-live review terminals. Each is a full xterm instance
-// held for the app's lifetime; without a cap they accumulate one-per-PR and
-// leak memory. The oldest are disposed once this many are open.
+/** Each review is a whole xterm kept until the app quits; past this many the oldest go. */
 const MAX_REVIEW_TERMINALS = 5
 
-export function ReviewTerminalPanel({ visible = true }: Props) {
+/** How long to wait for a prompt before typing anyway. */
+const PROMPT_TIMEOUT_MS = 10_000
+
+interface Review {
+  /** The session, or a stand-in for a PR opened on its own. */
+  key: string
+  name: string
+  cwd: string
+  /** Where its status is reported. */
+  contextId: string
+  prNumber: number
+}
+
+/** Opens a terminal for the review and types `/review` once Claude is listening. */
+async function launchReview({ key, name, cwd, contextId, prNumber }: Review): Promise<void> {
+  const { spawnTerminal, enforceReviewCap } = useTerminalStore.getState()
+  const terminalId = await spawnTerminal(key, name, cwd, 'review', false, contextId, 'review')
+
+  // An evicted review may be opened again, and then has to start over.
+  void enforceReviewCap(MAX_REVIEW_TERMINALS, key).then((evicted) => {
+    for (const run of [...launched]) {
+      if (evicted.some((gone) => run.startsWith(`${gone}:`))) launched.delete(run)
+    }
+  })
+
+  // Not tied to the panel: leaving the tab before the prompt must not lose the command.
+  const send = () => {
+    unsubscribe()
+    clearTimeout(timeout)
+    window.api.terminal.write(terminalId, `/review ${prNumber}\r`)
+  }
+  const timeout = setTimeout(send, PROMPT_TIMEOUT_MS)
+  const unsubscribe = window.api.terminal.onData((id, data) => {
+    if (id !== terminalId || !/[>$]/.test(data)) return
+    unsubscribe()
+    clearTimeout(timeout)
+    setTimeout(send, 100)
+  })
+}
+
+/**
+ * A `/review` of the open pull request. Opening the tab starts it: reviews
+ * cost money, so nothing may run while `visible` is false.
+ */
+export function ReviewTerminalPanel({ visible }: { visible: boolean }) {
   const { activeSessionId, activePRNumber, sessions } = useSessionStore()
   const { projects, activeProjectId } = useProjectStore()
-  const { spawnTerminal, getTerminal, terminals, enforceReviewCap } = useTerminalStore()
+  const { terminals, getTerminal } = useTerminalStore()
   const { pullRequests } = usePRStore()
 
-  // Derive cwd and a stable key for the terminal. PR-only mode (a PR opened
-  // from the list) has no checkout of its own — PRs are view-only — so the
-  // review runs from the main repo and reads the PR through gh.
-  const activeSession = sessions.find((s) => s.id === activeSessionId)
-  const activeProject = projects.find((p) => p.id === activeProjectId)
-  const cwd = activeSession?.worktreePath ?? activeProject?.repoPath
+  const session = sessions.find((s) => s.id === activeSessionId)
+  const prNumber = activePRNumber ?? sessionPullRequest(session, pullRequests)?.number ?? null
+  // A PR opened on its own has no checkout: it is reviewed from the main repo, through gh.
+  const cwd = session?.worktreePath ?? projects.find((p) => p.id === activeProjectId)?.repoPath
+  const key = activeSessionId ?? (prNumber != null ? `pr-review-${prNumber}` : null)
 
-  // Match session branch to a PR in the list
-  const sessionPR = sessionPullRequest(activeSession, pullRequests) ?? null
-  const effectivePRNumber = activePRNumber ?? sessionPR?.number ?? null
+  const run = key && prNumber != null ? `${key}:${prNumber}` : null
+  const [failed, setFailed] = useState<string | null>(null)
 
-  // Use session ID if available, otherwise a synthetic key for PR-only mode
-  const terminalSessionId = activeSessionId ?? (effectivePRNumber != null ? `pr-review-${effectivePRNumber}` : null)
-  const terminalName = activeSession?.name ?? `PR #${effectivePRNumber}`
-  const commandKey = terminalSessionId && effectivePRNumber != null
-    ? `${terminalSessionId}:${effectivePRNumber}`
-    : null
-
-  // Spawn a review terminal and send /review command — only once per session+PR
   useEffect(() => {
-    if (!cwd || !terminalSessionId || effectivePRNumber == null || !commandKey) return
-    if (reviewsLaunched.has(commandKey)) return
+    if (!visible || !cwd || !key || prNumber == null || !run) return
+    if (launched.has(run) || failed === run) return
+    launched.add(run)
+    if (getTerminal(key, 'review')) return
+    void launchReview({
+      key,
+      name: session?.name ?? `PR #${prNumber}`,
+      cwd,
+      contextId: activeSessionId ?? `__pr__:${prNumber}`,
+      prNumber,
+    }).catch(() => {
+      launched.delete(run)
+      setFailed(run)
+    })
+  }, [visible, cwd, key, prNumber, run, failed, session?.name, activeSessionId, getTerminal])
 
-    const existing = getTerminal(terminalSessionId, 'review')
-    if (existing) {
-      // Terminal already exists (e.g. from a previous render cycle), mark as launched
-      reviewsLaunched.add(commandKey)
-      return
-    }
-
-    reviewsLaunched.add(commandKey)
-
-    let unsub: (() => void) | null = null
-    let timeoutId: ReturnType<typeof setTimeout> | null = null
-    let sent = false
-
-    // For session-attached reviews, contextId is the session id; for PR-only mode
-    // it's the synthetic __pr__:<n> context that the sidebar registered.
-    const contextId = activeSessionId ?? `__pr__:${effectivePRNumber}`
-    spawnTerminal(terminalSessionId, terminalName, cwd, 'review', false, contextId, 'review').then(
-      (terminalId) => {
-        // Evict the oldest review terminals beyond the cap so they don't pile
-        // up for the app's lifetime. Clear their launch flags so revisiting the
-        // PR re-spawns a fresh review terminal.
-        void enforceReviewCap(MAX_REVIEW_TERMINALS, terminalSessionId).then((evicted) => {
-          for (const sid of evicted) {
-            for (const k of [...reviewsLaunched]) {
-              if (k.startsWith(`${sid}:`)) reviewsLaunched.delete(k)
-            }
-          }
-        })
-
-        unsub = window.api.terminal.onData((tid, data) => {
-          if (tid !== terminalId || sent) return
-          if (data.includes('>') || data.includes('$')) {
-            sent = true
-            unsub?.()
-            unsub = null
-            setTimeout(() => {
-              window.api.terminal.write(terminalId, `/review ${effectivePRNumber}\r`)
-            }, 100)
-          }
-        })
-        timeoutId = setTimeout(() => {
-          if (!sent) {
-            sent = true
-            unsub?.()
-            unsub = null
-            window.api.terminal.write(terminalId, `/review ${effectivePRNumber}\r`)
-          }
-        }, 10000)
-      }
-    )
-
-    return () => {
-      unsub?.()
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-  }, [terminalSessionId, effectivePRNumber, cwd, terminalName, commandKey, getTerminal, spawnTerminal, enforceReviewCap])
-
-  if (effectivePRNumber == null) {
+  if (prNumber == null) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-        Open a PR to start a review
-      </div>
+      <EmptyState
+        icon={ReviewIcon}
+        title="No pull request to review"
+        description="Once this branch has a pull request, opening this tab has Claude review it."
+      />
     )
   }
 
-  if (!terminalSessionId) return null
+  if (failed === run) {
+    return (
+      <EmptyState
+        icon={ReviewIcon}
+        title="The review didn't start"
+        description="Its terminal couldn't be opened."
+        action={
+          <Button variant="secondary" onClick={() => setFailed(null)}>
+            Try again
+          </Button>
+        }
+      />
+    )
+  }
 
-  // Render all review terminals, toggle visibility (same pattern as TerminalPanel)
-  const allReviewInstances = Object.values(terminals).filter((t) => t.mode === 'review')
-
-  if (allReviewInstances.length === 0) return null
-
+  const reviews = Object.values(terminals).filter((t) => t.mode === 'review')
   return (
-    <div className="flex-1 relative min-h-0">
-      {allReviewInstances.map((instance) => {
-        const isActive = instance.sessionId === terminalSessionId && visible
-        return (
-          <TerminalView
-            key={instance.terminalId}
-            terminalId={instance.terminalId}
-            sessionId={instance.sessionId}
-            sessionName={instance.sessionName}
-            visible={isActive}
-          />
-        )
-      })}
+    <div className="relative min-h-0 flex-1">
+      {reviews.some((t) => t.sessionId === key) ? null : (
+        <div className="flex h-full items-center justify-center gap-2 text-sm text-text-muted">
+          <Spinner /> Starting the review
+        </div>
+      )}
+      {reviews.map((t) => (
+        <TerminalView
+          key={t.terminalId}
+          terminalId={t.terminalId}
+          sessionId={t.sessionId}
+          sessionName={t.sessionName}
+          visible={visible && t.sessionId === key}
+        />
+      ))}
     </div>
   )
 }

@@ -1,181 +1,128 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { usePRReviewStore } from '../../stores/prReviewStore'
-import { useProjectStore } from '../../stores/projectStore'
-import { useSessionStore } from '../../stores/sessionStore'
-import { usePRStore } from '../../stores/prStore'
-import { PRDiffViewer } from '../git/DiffViewer'
-import { FileTree } from './FileTree'
-import { ListBox, ListItem } from '../ui/ListBox'
-import { ResizeHandle } from '../ui/ResizeHandle'
 import { useResizable } from '../../hooks/useResizable'
-import { extractFileDiff } from '../../lib/extractFileDiff'
-import { sessionPullRequest } from '../../../shared/session-pr'
+import { parseDiffFiles } from '../../lib/parseDiffFiles'
+import { absoluteTime, relativeTime } from '../../lib/time'
+import { FileTree } from '../files'
+import { Button, EmptyState, ListBox, ListItem, ResizeHandle, Spinner } from '../ui'
+import { CommitIcon, ErrorIcon } from '../ui/icons'
+import { filesInTreeOrder } from './filesInTreeOrder'
+import { PRFileDiff } from './PRFileDiff'
+import { useActivePR, useUnresolvedFiles } from './useActivePR'
+import { useReviewKeys } from './useReviewKeys'
 
+/** The pull request one commit at a time. What is picked here leaves the Files tab alone. */
 export function PRCommitsTab() {
-  const { projects, activeProjectId } = useProjectStore()
-  const { activePRNumber, activeSessionId, sessions } = useSessionStore()
-  const { pullRequests } = usePRStore()
+  const repoPath = useActivePR().project?.repoPath
+  const { commits, commitsTabHash, setCommitsTabHash } = usePRReviewStore()
+  const unresolvedFiles = useUnresolvedFiles()
+  const [filePath, setFilePath] = useState<string | null>(null)
+  const side = useResizable({ direction: 'horizontal', initialSize: 240, minSize: 160, maxSize: 450 })
+  const list = useResizable({ direction: 'vertical', initialSize: 220, minSize: 80, maxSize: 600 })
+  const root = useRef<HTMLDivElement>(null)
 
-  const activeProject = projects.find((p) => p.id === activeProjectId)
-  const activeSession = sessions.find((s) => s.id === activeSessionId)
-  const sessionPR = sessionPullRequest(activeSession, pullRequests)
-  const prNumber = activePRNumber ?? sessionPR?.number ?? null
+  const hash = commits.some((c) => c.hash === commitsTabHash) ? commitsTabHash : (commits[0]?.hash ?? null)
+  const { diff, error, retry } = useCommitDiff(repoPath, hash)
+  const files = useMemo(() => filesInTreeOrder(parseDiffFiles(diff ?? '')), [diff])
+  const file = files.find((f) => f.path === filePath) ?? files[0]
 
-  const {
-    commits, selectedCommitHash, commitDiff, files,
-    selectedFilePath, comments, viewedFiles, reviewThreads,
-    selectCommit, selectFile, addComment, toggleFileViewed,
-  } = usePRReviewStore()
+  useReviewKeys(root, {
+    stepFile: (by) => {
+      const next = files[files.indexOf(file) + by]
+      if (next) setFilePath(next.path)
+    },
+    stepCommit: (by) => {
+      const next = commits[commits.findIndex((c) => c.hash === hash) + by]
+      if (next) setCommitsTabHash(next.hash)
+    },
+  })
 
-  const commitsCol = useResizable({ direction: 'horizontal', initialSize: 260, minSize: 180, maxSize: 450 })
-  const filesCol = useResizable({ direction: 'horizontal', initialSize: 240, minSize: 160, maxSize: 400 })
-
-  // Auto-select first commit when entering the tab with nothing selected
-  useEffect(() => {
-    if (!selectedCommitHash && commits.length > 0 && activeProject) {
-      selectCommit(activeProject.repoPath, commits[0].hash)
-    }
-  }, [commits, selectedCommitHash, activeProject?.repoPath])
-
-  // Files changed in the selected commit, parsed from commitDiff
-  const displayFiles = useMemo(() => {
-    if (!commitDiff) return []
-    const fileSet = new Set<string>()
-    for (const line of commitDiff.split('\n')) {
-      if (line.startsWith('diff --git')) {
-        const match = line.match(/b\/(.+)$/)
-        if (match) fileSet.add(match[1])
-      }
-    }
-    // Use the PR file metadata where we have it; fall back to a synthetic entry
-    const byPath = new Map(files.map((f) => [f.path, f]))
-    return [...fileSet].map((path) =>
-      byPath.get(path) ?? { path, additions: 0, deletions: 0, status: 'modified' as const }
-    )
-  }, [commitDiff, files])
-
-  // When the selected commit changes, ensure a file in that commit is selected
-  useEffect(() => {
-    if (displayFiles.length === 0) return
-    if (!selectedFilePath || !displayFiles.find((f) => f.path === selectedFilePath)) {
-      selectFile(displayFiles[0].path)
-    }
-  }, [displayFiles])
-
-  const unresolvedFiles = useMemo(() => {
-    const set = new Set<string>()
-    for (const t of reviewThreads) if (!t.isResolved) set.add(t.path)
-    return set
-  }, [reviewThreads])
-
-  const fileDiff =
-    selectedFilePath && commitDiff ? extractFileDiff(commitDiff, selectedFilePath) : ''
-
-  const fileComments = selectedFilePath
-    ? comments.filter((c) => c.path === selectedFilePath)
-    : []
-
-  const handleAddComment = async (
-    startLine: number,
-    endLine: number,
-    side: 'LEFT' | 'RIGHT',
-    body: string,
-  ) => {
-    if (!selectedFilePath || !activeProject || !prNumber) return
-    await addComment(activeProject.repoPath, prNumber, body, selectedFilePath, startLine, endLine, side)
-  }
-
-  if (commits.length === 0) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-        No commits in this PR
-      </div>
-    )
-  }
+  if (commits.length === 0) return <EmptyState icon={CommitIcon} title="No commits in this pull request" />
 
   return (
-    <div className="flex-1 flex min-h-0">
-      {/* Commits sidebar */}
-      <div
-        style={{ width: commitsCol.size }}
-        className="flex-shrink-0 flex flex-col min-h-0 border-r border-border"
-      >
-        <div
-          className="flex items-center bg-bg-tertiary border-b border-border text-xs text-text-muted"
-          style={{ padding: '6px 12px' }}
-        >
-          <span>Commits ({commits.length})</span>
+    <div ref={root} className="flex min-h-0 min-w-0 flex-1">
+      <div style={{ width: side.size }} className="flex min-h-0 shrink-0 flex-col">
+        <div style={{ height: list.size }} className="min-h-0 overflow-y-auto">
+          <ListBox label="PR commits" onSelect={(index) => setCommitsTabHash(commits[index].hash)}>
+            {commits.map((commit) => (
+              <ListItem
+                key={commit.hash}
+                selected={commit.hash === hash}
+                onClick={() => setCommitsTabHash(commit.hash)}
+                title={commit.message}
+                className="px-3 py-1.5 text-sm"
+              >
+                <div className="truncate">{commit.message.split('\n')[0]}</div>
+                <div className="mt-0.5 flex gap-2 text-xs text-text-muted">
+                  <span className="font-mono">{commit.hash.slice(0, 7)}</span>
+                  <span className="min-w-0 flex-1 truncate">{commit.author}</span>
+                  <span title={absoluteTime(commit.date)}>{relativeTime(commit.date)}</span>
+                </div>
+              </ListItem>
+            ))}
+          </ListBox>
         </div>
-        <ListBox
-          label="PR commits"
-          className="flex-1 overflow-y-auto"
-          onSelect={(index) => {
-            if (activeProject) selectCommit(activeProject.repoPath, commits[index].hash)
-          }}
-        >
-          {commits.map((commit, i) => (
-            <ListItem
-              key={commit.hash}
-              selected={commit.hash === selectedCommitHash}
-              onClick={() => activeProject && selectCommit(activeProject.repoPath, commit.hash)}
-              className="border-b border-border text-xs"
-              style={{ padding: '8px 12px' }}
-            >
-              <div className="font-medium truncate">
-                {i + 1}. {commit.message}
-              </div>
-              <div className="flex gap-2 mt-1 text-text-muted text-[10px]">
-                <span className="font-mono">{commit.hash.slice(0, 7)}</span>
-                <span className="truncate">{commit.author}</span>
-                <span>{new Date(commit.date).toLocaleDateString()}</span>
-              </div>
-            </ListItem>
-          ))}
-        </ListBox>
-      </div>
-      <ResizeHandle direction="horizontal" onMouseDown={commitsCol.onMouseDown} />
-
-      {/* File tree for selected commit */}
-      <div
-        style={{ width: filesCol.size }}
-        className="flex-shrink-0 flex flex-col min-h-0 border-r border-border"
-      >
-        <div
-          className="flex items-center bg-bg-tertiary border-b border-border text-xs text-text-muted"
-          style={{ padding: '6px 12px' }}
-        >
-          <span>Files ({displayFiles.length})</span>
-        </div>
+        <ResizeHandle direction="vertical" onMouseDown={list.onMouseDown} />
         <FileTree
-          files={displayFiles}
-          selectedFilePath={selectedFilePath}
-          viewedFiles={viewedFiles}
+          files={files}
+          selectedFilePath={file?.path ?? null}
           unresolvedFiles={unresolvedFiles}
-          onSelectFile={selectFile}
-          onToggleViewed={(path) => {
-            if (activeProject && prNumber) {
-              toggleFileViewed(activeProject.id, prNumber, path)
-            }
-          }}
+          onSelectFile={setFilePath}
+          label="Files in this commit"
         />
       </div>
-      <ResizeHandle direction="horizontal" onMouseDown={filesCol.onMouseDown} />
-
-      {/* Diff viewer */}
-      <div className="flex-1 flex flex-col min-h-0">
-        {selectedFilePath && fileDiff ? (
-          <PRDiffViewer
-            patch={fileDiff}
-            filePath={selectedFilePath}
-            comments={fileComments}
-            onAddComment={handleAddComment}
+      <ResizeHandle direction="horizontal" onMouseDown={side.onMouseDown} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {error ? (
+          <EmptyState
+            icon={ErrorIcon}
+            title="Couldn’t load this commit"
+            description={error}
+            action={
+              <Button variant="secondary" onClick={retry}>
+                Try again
+              </Button>
+            }
           />
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-            {commitDiff ? 'Select a file' : 'Loading commit diff...'}
+        ) : diff === null ? (
+          <div className="flex flex-1 items-center justify-center text-text-muted">
+            <Spinner label="Loading the commit" />
           </div>
+        ) : file ? (
+          <PRFileDiff key={`${hash}:${file.path}`} file={file} diff={diff} commitHash={hash} />
+        ) : (
+          <EmptyState title="This commit changes no files" />
         )}
       </div>
     </div>
   )
+}
+
+function useCommitDiff(repoPath: string | undefined, hash: string | null) {
+  const [state, setState] = useState<{ hash: string | null; diff: string | null; error: string | null }>({
+    hash: null,
+    diff: null,
+    error: null,
+  })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (!repoPath || !hash) return
+    let current = true
+    setState({ hash, diff: null, error: null })
+    window.api.github.getCommitDiff(repoPath, hash).then(
+      (diff) => current && setState({ hash, diff, error: null }),
+      (err) => current && setState({ hash, diff: null, error: err instanceof Error ? err.message : String(err) })
+    )
+    return () => {
+      current = false
+    }
+  }, [repoPath, hash, attempt])
+
+  const loaded = state.hash === hash
+  return {
+    diff: loaded ? state.diff : null,
+    error: loaded ? state.error : null,
+    retry: () => setAttempt((n) => n + 1),
+  }
 }

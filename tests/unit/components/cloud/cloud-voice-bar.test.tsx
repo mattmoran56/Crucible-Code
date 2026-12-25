@@ -1,7 +1,7 @@
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { VoiceBar } from '../../../../src/renderer/components/cloud/CloudAgentPanel'
+import { CloudVoiceBar as VoiceBar } from '../../../../src/renderer/components/cloud/CloudVoiceBar'
 import type { VoiceCallState } from '../../../../src/renderer/stores/cloudVoiceStore'
 
 const call = (extra: Partial<VoiceCallState> = {}): VoiceCallState => ({
@@ -16,7 +16,7 @@ const call = (extra: Partial<VoiceCallState> = {}): VoiceCallState => ({
 })
 const handlers = () => ({ onStart: vi.fn(), onEnd: vi.fn(), onToggleMic: vi.fn() })
 
-describe('<VoiceBar>', () => {
+describe('<CloudVoiceBar>', () => {
   it('in a call: shows the status line and offers Mute and End call', () => {
     const h = handlers()
     render(<VoiceBar call={call()} {...h} />)

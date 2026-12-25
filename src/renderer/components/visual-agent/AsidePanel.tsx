@@ -12,9 +12,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { VisualAgentEvent, VisualAgentFork } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
 import { EMPTY_VISUAL_AGENT_UI, useVisualAgentStore } from '../../stores/visualAgentStore'
-import { CLOUD_WEB_LAYER_Z } from '../cloud/CloudWebPool'
-import { Close, SendArrow, Spinner, StopSquare } from './icons'
-import { Rows, StatusDot, THREAD_STATUS } from './parts'
+import { DragShield } from '../cloud/webviewLayer'
+import { Button, IconButton, PanelHeader, Spinner, SplitDivider } from '../ui'
+import { CloseIcon, StopIcon } from '../ui/icons'
+import { MessageBox } from './MessageBox'
+import { Rows } from './parts'
+import { ThreadStatusLabel } from './status'
 import { useLatched } from './SubagentTray'
 import { asideOf, buildTranscript } from './transcript'
 
@@ -25,7 +28,6 @@ export const MIN_ASIDE_WIDTH = 300
 /** The aside never takes more than this share of the tab. */
 const MAX_ASIDE_SHARE = 0.6
 const WIDTH_STEP = 24
-const MAX_INPUT_HEIGHT = 160
 
 const noop = (): void => undefined
 
@@ -98,11 +100,24 @@ export function AsideSplit({ agentId, visible, children, onLinkClickCapture }: A
 
       {shownFork ? (
         <>
-          {open ? <AsideDivider width={asideWidth} container={container} onWidth={setWidth} onDragging={setDragging} /> : null}
+          {open ? (
+            <SplitDivider
+              label="Resize the aside"
+              title="Drag to resize, double-click to reset"
+              testId="aside-divider"
+              value={asideWidth}
+              min={MIN_ASIDE_WIDTH}
+              container={container}
+              onResize={(next, of) => setWidth(clampAsideWidth(next, of))}
+              onStep={(direction) => setWidth(clampAsideWidth(asideWidth + direction * WIDTH_STEP, total))}
+              onReset={() => setWidth(DEFAULT_ASIDE_WIDTH)}
+              onDragging={setDragging}
+            />
+          ) : null}
           <div
             className={cn(
               'relative flex min-h-0 shrink-0 flex-col overflow-hidden',
-              !dragging && 'transition-[width] ease-out motion-reduce:transition-none',
+              !dragging && 'transition-[width] ease-out',
             )}
             style={{ width: asideWidth, transitionDuration: `${ASIDE_SLIDE_MS}ms` }}
             onClickCapture={onLinkClickCapture}
@@ -118,82 +133,10 @@ export function AsideSplit({ agentId, visible, children, onLinkClickCapture }: A
         </>
       ) : null}
 
-      {dragging ? (
-        // Webviews swallow pointer events: cover everything while dragging.
-        <div className="fixed inset-0 cursor-col-resize" style={{ zIndex: CLOUD_WEB_LAYER_Z + 3 }} aria-hidden="true" />
-      ) : null}
+      {dragging ? <DragShield /> : null}
     </div>
   )
 }
-
-/* --- divider ---------------------------------------------------------------- */
-
-function AsideDivider({
-  width,
-  container,
-  onWidth,
-  onDragging,
-}: {
-  width: number
-  container: React.RefObject<HTMLDivElement | null>
-  onWidth: (width: number) => void
-  onDragging: (dragging: boolean) => void
-}) {
-  const onPointerDown = (e: React.PointerEvent): void => {
-    if (e.button !== 0) return
-    const box = container.current?.getBoundingClientRect()
-    if (!box || box.width <= 0) return
-    e.preventDefault()
-    onDragging(true)
-    const move = (ev: PointerEvent): void => onWidth(clampAsideWidth(box.right - ev.clientX, box.width))
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      onDragging(false)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-  }
-
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    const total = container.current?.getBoundingClientRect().width ?? 0
-    // The aside is on the right: moving the divider left widens it.
-    if (e.key === 'ArrowLeft') onWidth(clampAsideWidth(width + WIDTH_STEP, total))
-    else if (e.key === 'ArrowRight') onWidth(clampAsideWidth(width - WIDTH_STEP, total))
-    else if (e.key === 'Home' || e.key === 'Enter') onWidth(DEFAULT_ASIDE_WIDTH)
-    else return
-    e.preventDefault()
-  }
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the aside"
-      aria-valuenow={Math.round(width)}
-      aria-valuemin={MIN_ASIDE_WIDTH}
-      tabIndex={0}
-      title="Drag to resize · double-click to reset"
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => onWidth(DEFAULT_ASIDE_WIDTH)}
-      onKeyDown={onKeyDown}
-      className="group relative z-10 -mr-[3px]! w-[6px] shrink-0 cursor-col-resize focus:outline-none"
-      data-testid="aside-divider"
-    >
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-transparent transition-colors group-hover:bg-accent/60 group-focus-visible:bg-accent"
-      />
-    </div>
-  )
-}
-
-/* --- the panel -------------------------------------------------------------- */
-
-const HEAD_BTN =
-  'inline-flex items-center gap-1 rounded-md border border-border px-2! py-0.5! text-[11px] text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function AsidePanel({
   agentId,
@@ -234,13 +177,6 @@ export function AsidePanel({
     if (el) el.scrollTop = el.scrollHeight
   }, [events.length, fork.id])
 
-  useLayoutEffect(() => {
-    const el = input.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_HEIGHT)}px`
-  }, [draft])
-
   const send = (): void => {
     const text = draft.trim()
     if (!text || running) return
@@ -259,80 +195,47 @@ export function AsidePanel({
         event.stopPropagation()
         onClose()
       }}
-      className="flex h-full min-h-0 flex-col border-l-2 border-accent/50 bg-bg-secondary shadow-[-12px_0_32px_rgba(0,0,0,0.22)]"
+      className="flex h-full min-h-0 flex-col border-l border-border bg-bg-secondary"
       style={{ width }}
       data-testid="aside-panel"
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3! text-[11px]">
-        <span className="text-accent" aria-hidden="true">
-          ✦
-        </span>
-        <span className="font-medium text-text">Aside</span>
-        <span className={cn('flex items-center gap-1', THREAD_STATUS[aside.status].text)}>
-          <StatusDot status={aside.status} />
-          {THREAD_STATUS[aside.status].word}
-        </span>
-        <span className="flex-1" />
+      <PanelHeader
+        title="Aside"
+        meta={<ThreadStatusLabel status={aside.status} />}
+        actions={
+          <>
+            {running ? (
+              <Button variant="ghost" size="sm" icon={StopIcon} onClick={() => void actions.forkStop(agentId, fork.id)}>
+                Stop
+              </Button>
+            ) : null}
+            <IconButton label="Close the aside" onClick={onClose}>
+              <CloseIcon />
+            </IconButton>
+          </>
+        }
+      />
+
+      <div ref={log} role="log" aria-label={`Aside: ${aside.question}`} aria-busy={running} className="min-h-0 flex-1 overflow-y-auto p-3">
+        <p className="mb-3 text-xs text-text-muted">Forked from the conversation as it stood. Nothing said here goes back into it.</p>
+        <Rows rows={transcript.main.rows} ctx={{ threads: transcript.threads, onFocusChip: noop, running }} />
         {running ? (
-          <button type="button" onClick={() => void actions.forkStop(agentId, fork.id)} className={HEAD_BTN}>
-            <StopSquare size={10} /> Stop
-          </button>
+          <p className="mt-3 flex items-center gap-2 text-sm text-text-muted">
+            <Spinner className="text-accent" /> Answering…
+          </p>
         ) : null}
-        <button
-          type="button"
-          onClick={onClose}
-          className="grid size-6 place-items-center rounded-md text-text-muted hover:bg-bg-tertiary hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          title="Close the aside and go back to the main chat (Esc)"
-          aria-label="Close the aside"
-        >
-          <Close size={10} />
-        </button>
-      </header>
-
-      <p className="shrink-0 border-b border-border px-3.5! py-1.5! text-[11px] leading-relaxed text-text-muted">
-        Forked from the conversation as it stood. Nothing said here goes back into it, and the aside has no tools.
-      </p>
-
-      <div ref={log} role="log" aria-label={`Aside: ${aside.question}`} aria-busy={running} className="min-h-0 flex-1 overflow-y-auto px-3.5! py-3!">
-        <div className="flex flex-col">
-          <Rows rows={transcript.main.rows} ctx={{ threads: transcript.threads, onFocusChip: noop, running }} />
-          {running ? (
-            <p className="mt-2! flex items-center gap-2 text-[12px] text-text-muted">
-              <Spinner /> Answering from the conversation so far…
-            </p>
-          ) : null}
-        </div>
       </div>
 
-      <div className="shrink-0 border-t border-border p-2!">
-        <div className="flex items-end gap-2 rounded-lg border border-border bg-bg px-2.5! py-1.5! focus-within:border-accent/60">
-          <textarea
-            ref={input}
-            rows={1}
-            value={draft}
-            aria-label="Follow up in the aside"
-            placeholder={running ? 'Waiting for the answer…' : 'Follow up in the aside…'}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                send()
-              }
-            }}
-            className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[12.5px] leading-relaxed text-text outline-none placeholder:text-text-muted"
-          />
-          <button
-            type="button"
-            onClick={send}
-            disabled={running || !draft.trim()}
-            aria-label="Send in the aside"
-            className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-bg transition-colors hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <SendArrow size={11} />
-          </button>
-        </div>
-        <p className="mt-1! px-1! text-[10.5px] text-text-muted">Enter to send · Shift+Enter for a new line · Esc to go back to the main chat</p>
-      </div>
+      <MessageBox
+        ref={input}
+        label="Follow up in the aside"
+        sendLabel="Send in the aside"
+        placeholder={running ? 'Waiting for the answer…' : 'Follow up in the aside…'}
+        value={draft}
+        onChange={setDraft}
+        onSend={send}
+        blocked={running}
+      />
     </section>
   )
 }

@@ -19,15 +19,12 @@ async function bootApp(page: Page) {
  * the tail-expander available as a target for the expand tests.
  */
 async function openFirstPR(page: Page) {
-  // PRCard root is a role="button" — click that, not the inner text span,
-  // so we don't get intercepted by the wrapping clickable region.
   const card = page
     .getByRole('button')
-    .filter({ hasText: /^#42 / })
+    .filter({ hasText: '#42 · alice' })
     .first()
   await card.click()
-  // The PR toolbar shows "PR #42" once the panel mounts.
-  await expect(page.getByText(/^PR #\d+/)).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('region', { name: 'Pull request #42' })).toBeVisible({ timeout: 10_000 })
 }
 
 async function gotoFilesTab(page: Page) {
@@ -87,14 +84,8 @@ test.describe('Diff expand button', () => {
       .locator('[data-line-type=context], [data-line-type=add], [data-line-type=delete]')
       .count()
 
-    // The row root has role="button" so the entire strip is one click target.
-    // Hit the label span — well clear of the 80px arrow column — to prove the
-    // row-level click handler works, not just the discrete arrow buttons.
-    const labelSpan = page
-      .locator('[data-expander-row="true"]')
-      .first()
-      .locator('span.flex-1.flex.items-center')
-    await labelSpan.click()
+    // The strip beside the arrows is one button, so its whole width is a target.
+    await page.getByRole('button', { name: /Show more lines below|Show \d+ unchanged/ }).first().click()
 
     await expect(async () => {
       const after = await page
@@ -129,29 +120,14 @@ test.describe('Diff expand button', () => {
 test.describe('Worktree diff expand', () => {
   test.beforeEach(async ({ page }) => bootApp(page))
 
-  test('clicking a worktree file and expanding adds context lines', async ({ page }) => {
-    // Click into the active session, then switch to the Worktree tab.
+  test('expanding a worktree file adds context lines', async ({ page }) => {
     await page.getByText('add-pr-review').first().click()
-    const worktreeTab = page.getByRole('tab', { name: 'Worktree' }).first()
-    await worktreeTab.click()
+    await page.getByRole('tab', { name: /^Worktree/ }).first().click()
+    await page.getByRole('option', { name: /Add PR review panel with conversation tab/ }).click()
+    await page.getByRole('option', { name: /PRReviewPanel\.tsx/ }).click()
 
-    // Select a commit and then a file. The mock returns the same diff for
-    // every file, so any first-row click is fine.
-    const firstCommit = page
-      .locator('text=/Add PR review panel with conversation tab/')
-      .first()
-    if (await firstCommit.isVisible().catch(() => false)) {
-      await firstCommit.click()
-    }
-    const firstFile = page
-      .locator('text=/PRReviewPanel\\.tsx/')
-      .first()
-    await firstFile.click().catch(() => {})
-
-    // The diff should now be mounted with a tail expander.
     const expander = page.locator('[data-expander-row="true"]').first()
-    const visible = await expander.isVisible({ timeout: 5_000 }).catch(() => false)
-    test.skip(!visible, 'Could not navigate to the worktree DiffViewer in this mock layout')
+    await expect(expander).toBeVisible()
 
     const downBtn = expander.locator('button[data-expand-direction="down"]')
     await expect(downBtn).toBeEnabled()

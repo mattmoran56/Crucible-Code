@@ -6,6 +6,7 @@ import {
 } from '../../../src/renderer/stores/prViewStore'
 
 const STORAGE_KEY = 'codecrucible-pr-view'
+const viewOf = (repo: string) => usePRViewStore.getState().byRepo[repo]
 
 beforeEach(() => {
   localStorage.clear()
@@ -35,16 +36,10 @@ describe('isDefaultView', () => {
   })
 })
 
-describe('prViewStore.get', () => {
-  it('returns the default for a repo with no override', () => {
-    expect(usePRViewStore.getState().get('/repo/a')).toEqual(DEFAULT_PR_VIEW)
-  })
-})
-
 describe('prViewStore.patch', () => {
   it('seeds an override from default and persists it', () => {
     usePRViewStore.getState().patch('/repo/a', { sortBy: 'updated' })
-    const view = usePRViewStore.getState().get('/repo/a')
+    const view = viewOf('/repo/a')
     expect(view.sortBy).toBe('updated')
     // unrelated fields stay at default
     expect(view.unseenOnly).toBe(false)
@@ -55,7 +50,7 @@ describe('prViewStore.patch', () => {
   it('layers multiple patches without losing earlier values', () => {
     usePRViewStore.getState().patch('/repo/a', { sortBy: 'created' })
     usePRViewStore.getState().patch('/repo/a', { unseenOnly: true })
-    const view = usePRViewStore.getState().get('/repo/a')
+    const view = viewOf('/repo/a')
     expect(view.sortBy).toBe('created')
     expect(view.unseenOnly).toBe(true)
   })
@@ -63,8 +58,8 @@ describe('prViewStore.patch', () => {
   it('keeps overrides per-repo isolated', () => {
     usePRViewStore.getState().patch('/repo/a', { sortBy: 'updated' })
     usePRViewStore.getState().patch('/repo/b', { sortBy: 'created' })
-    expect(usePRViewStore.getState().get('/repo/a').sortBy).toBe('updated')
-    expect(usePRViewStore.getState().get('/repo/b').sortBy).toBe('created')
+    expect(viewOf('/repo/a').sortBy).toBe('updated')
+    expect(viewOf('/repo/b').sortBy).toBe('created')
   })
 })
 
@@ -81,35 +76,22 @@ describe('prViewStore.reset', () => {
   })
 })
 
-describe('prViewStore.get laziness', () => {
-  it('does not create a byRepo entry just by reading', () => {
-    usePRViewStore.getState().get('/repo/peek')
-    expect(usePRViewStore.getState().byRepo).toEqual({})
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
-  })
-
-  it('returns the stored override once one exists', () => {
-    usePRViewStore.getState().patch('/repo/a', { unseenOnly: true })
-    expect(usePRViewStore.getState().get('/repo/a').unseenOnly).toBe(true)
-  })
-})
-
 describe('prViewStore nested object replacement', () => {
   it('patching status swaps the whole status object', () => {
     usePRViewStore.getState().patch('/repo/a', { status: { ready: false, draft: false } })
-    expect(usePRViewStore.getState().get('/repo/a').status).toEqual({ ready: false, draft: false })
+    expect(viewOf('/repo/a').status).toEqual({ ready: false, draft: false })
   })
 
   it('patching ci swaps the whole ci object', () => {
     const ci = { success: true, failure: true, pending: false, none: false }
     usePRViewStore.getState().patch('/repo/a', { ci })
-    expect(usePRViewStore.getState().get('/repo/a').ci).toEqual(ci)
+    expect(viewOf('/repo/a').ci).toEqual(ci)
   })
 
   it('a later unrelated patch preserves earlier nested overrides', () => {
     usePRViewStore.getState().patch('/repo/a', { status: { ready: true, draft: false } })
     usePRViewStore.getState().patch('/repo/a', { sortBy: 'updated' })
-    const view = usePRViewStore.getState().get('/repo/a')
+    const view = viewOf('/repo/a')
     expect(view.status).toEqual({ ready: true, draft: false })
     expect(view.sortBy).toBe('updated')
   })
@@ -117,7 +99,7 @@ describe('prViewStore nested object replacement', () => {
   it('person filters replace each other wholesale', () => {
     usePRViewStore.getState().patch('/repo/a', { author: { kind: 'login', login: 'mattmoran' } })
     usePRViewStore.getState().patch('/repo/a', { author: { kind: 'me' } })
-    expect(usePRViewStore.getState().get('/repo/a').author).toEqual({ kind: 'me' })
+    expect(viewOf('/repo/a').author).toEqual({ kind: 'me' })
   })
 })
 
@@ -142,7 +124,7 @@ describe('prViewStore reset persistence', () => {
     usePRViewStore.getState().patch('/repo/a', { unseenOnly: true, sortBy: 'updated' })
     usePRViewStore.getState().reset('/repo/a')
     usePRViewStore.getState().patch('/repo/a', { sortBy: 'created' })
-    const view = usePRViewStore.getState().get('/repo/a')
+    const view = viewOf('/repo/a')
     expect(view.sortBy).toBe('created')
     expect(view.unseenOnly).toBe(false)
   })

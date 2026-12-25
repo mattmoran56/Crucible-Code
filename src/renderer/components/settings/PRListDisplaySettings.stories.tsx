@@ -9,7 +9,6 @@ import type { PRLabel } from '../../../shared/types'
 
 interface SetupOptions {
   customizeFirstProject?: boolean
-  expandFirstProject?: boolean
   enableLabelsOnFirstProject?: boolean
   preloadLabels?: boolean
 }
@@ -61,22 +60,12 @@ function Wrapper({ setup }: { setup?: SetupOptions }) {
       }
     }
 
-    if (setup?.expandFirstProject) {
-      // Click the first project's "Edit" toggle once mounted.
-      const t = window.setTimeout(() => {
-        const buttons = Array.from(document.querySelectorAll('button')) as HTMLButtonElement[]
-        const editButtons = buttons.filter((b) => b.textContent?.trim() === 'Edit')
-        // index 1 = first project (index 0 = the Default card)
-        editButtons[1]?.click()
-      }, 50)
-      return () => window.clearTimeout(t)
-    }
   }, [setup])
 
-  const projects = useProjectStore((s) => s.projects)
+  const project = useProjectStore((s) => s.projects[0])
   return (
-    <div style={{ maxWidth: 640, padding: 24, background: 'var(--color-bg)' }}>
-      <PRListDisplaySettings projects={projects} />
+    <div className="max-w-180 bg-bg p-6">
+      <PRListDisplaySettings project={project} />
     </div>
   )
 }
@@ -104,7 +93,6 @@ export const LabelPickerOpen: Story = {
       setup={{
         customizeFirstProject: true,
         enableLabelsOnFirstProject: true,
-        expandFirstProject: true,
         preloadLabels: true,
       }}
     />

@@ -16,8 +16,10 @@ interface PRState {
   pullRequests: PullRequest[]
   seenPRs: number[]
   loading: boolean
-  hasLoaded: boolean
   currentUser: string | null
+  /** The visible repo's default branch; null until known. */
+  defaultBranch: string | null
+  defaultBranchCache: Record<string, string>
   loadPRs: (repoPath: string) => Promise<void>
   loadSeenPRs: (projectId: string) => Promise<void>
   loadCurrentUser: (repoPath: string) => Promise<void>
@@ -25,6 +27,10 @@ interface PRState {
   markSeen: (projectId: string, prNumber: number) => void
   clear: () => void
 }
+
+/** Before the real answer arrives, main and master are assumed to be the default. */
+export const isDefaultBranch = (branch: string, known: string | null): boolean =>
+  known ? branch === known : branch === 'main' || branch === 'master'
 
 export const usePRStore = create<PRState>((set, get) => ({
   prCache: {},
@@ -35,8 +41,9 @@ export const usePRStore = create<PRState>((set, get) => ({
   pullRequests: [],
   seenPRs: [],
   loading: false,
-  hasLoaded: false,
   currentUser: null,
+  defaultBranch: null,
+  defaultBranchCache: {},
 
   loadPRs: async (repoPath: string) => {
     const state = get()
@@ -46,15 +53,16 @@ export const usePRStore = create<PRState>((set, get) => ({
         currentRepoPath: repoPath,
         pullRequests: cached ?? [],
         loading: !cached,
-        hasLoaded: !!cached,
+        defaultBranch: state.defaultBranchCache[repoPath] ?? null,
       })
     }
+    void loadDefaultBranch(repoPath)
 
     const fresh = await window.api.github.listPRs(repoPath)
     set((s) => ({ prCache: { ...s.prCache, [repoPath]: fresh } }))
 
     if (get().currentRepoPath === repoPath) {
-      set({ pullRequests: fresh, loading: false, hasLoaded: true })
+      set({ pullRequests: fresh, loading: false })
     }
   },
 
@@ -108,9 +116,22 @@ export const usePRStore = create<PRState>((set, get) => ({
       pullRequests: [],
       seenPRs: [],
       loading: false,
-      hasLoaded: false,
       currentRepoPath: null,
       currentProjectId: null,
     })
   },
 }))
+
+async function loadDefaultBranch(repoPath: string) {
+  if (usePRStore.getState().defaultBranchCache[repoPath]) return
+  try {
+    const branch = await window.api.git.defaultBranch(repoPath)
+    if (!branch) return
+    usePRStore.setState((s) => ({
+      defaultBranchCache: { ...s.defaultBranchCache, [repoPath]: branch },
+      ...(s.currentRepoPath === repoPath ? { defaultBranch: branch } : {}),
+    }))
+  } catch {
+    // Only decides whether a base branch is worth showing.
+  }
+}

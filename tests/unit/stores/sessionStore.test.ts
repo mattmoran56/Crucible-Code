@@ -45,7 +45,6 @@ beforeEach(() => {
     currentProjectId: null,
     activeSessionId: null,
     activePRNumber: null,
-    activeWorkspaceTab: 'agent',
     didStash: false,
     detachedWorktree: null,
     openedAsMainBranch: null,
@@ -79,13 +78,6 @@ describe('sessionStore.consumePendingFocus', () => {
     expect(useSessionStore.getState().consumePendingFocus('s2')).toBe(false)
     expect(useSessionStore.getState().consumePendingFocus('s1')).toBe(true)
     expect(useSessionStore.getState().pendingFocusSessionId).toBeNull()
-  })
-})
-
-describe('sessionStore.setActiveWorkspaceTab', () => {
-  it('sets the active workspace tab', () => {
-    useSessionStore.getState().setActiveWorkspaceTab('git' as any)
-    expect(useSessionStore.getState().activeWorkspaceTab).toBe('git')
   })
 })
 
@@ -141,7 +133,6 @@ describe('sessionStore.loadSessions', () => {
     await useSessionStore.getState().loadSessions('p1')
     expect(useSessionStore.getState().activeSessionId).toBe('b')
     expect(useSessionStore.getState().activePRNumber).toBeNull()
-    expect(useSessionStore.getState().activeWorkspaceTab).toBe('agent')
   })
 
   it('leaves activeSessionId null when the project has no sessions', async () => {
@@ -156,7 +147,6 @@ describe('sessionStore.loadSessions', () => {
       currentProjectId: 'p1',
       activeSessionId: 's1',
       activePRNumber: 3,
-      activeWorkspaceTab: 'pr',
       didStash: true,
       openedAsMainBranch: 's1',
       previousMainBranch: 'main',
@@ -167,7 +157,6 @@ describe('sessionStore.loadSessions', () => {
     const s = useSessionStore.getState()
     expect(s.activeSessionId).toBe('s1')
     expect(s.activePRNumber).toBe(3)
-    expect(s.activeWorkspaceTab).toBe('pr')
     expect(s.didStash).toBe(true)
     expect(s.openedAsMainBranch).toBe('s1')
     expect(s.previousMainBranch).toBe('main')
@@ -202,7 +191,6 @@ describe('sessionStore.loadSessions', () => {
     sessionApi.getContext.mockResolvedValue(savedCtx({ sessionId: 's2' }))
     await useSessionStore.getState().loadSessions('p1')
     expect(useSessionStore.getState().activeSessionId).toBe('s2')
-    expect(useSessionStore.getState().activeWorkspaceTab).toBe('agent')
   })
 
   it('restores a saved PR context with the pr workspace tab', async () => {
@@ -212,7 +200,6 @@ describe('sessionStore.loadSessions', () => {
     const s = useSessionStore.getState()
     expect(s.activeSessionId).toBeNull()
     expect(s.activePRNumber).toBe(7)
-    expect(s.activeWorkspaceTab).toBe('pr')
   })
 
   it('restores saved main-branch bookkeeping when returning to a project', async () => {
@@ -338,7 +325,6 @@ describe('sessionStore.createSession', () => {
     })
     expect(s.activeSessionId).toBe(s.sessions[0].id)
     expect(s.activePRNumber).toBeNull()
-    expect(s.activeWorkspaceTab).toBe('agent')
     expect(sessionApi.save).toHaveBeenCalledWith('p1', s.sessions)
   })
 
@@ -673,7 +659,6 @@ describe('sessionStore.setActiveSession', () => {
   it('activates the session, clears PR state and resets stash/detached bookkeeping', async () => {
     useSessionStore.setState({
       activePRNumber: 4,
-      activeWorkspaceTab: 'pr',
       didStash: true,
       detachedWorktree: { worktreePath: '/wt/x', branch: 'b' },
     } as any)
@@ -681,7 +666,6 @@ describe('sessionStore.setActiveSession', () => {
     const s = useSessionStore.getState()
     expect(s.activeSessionId).toBe('s1')
     expect(s.activePRNumber).toBeNull()
-    expect(s.activeWorkspaceTab).toBe('agent')
     expect(s.didStash).toBe(false)
     expect(s.detachedWorktree).toBeNull()
     expect(gitApi.restoreWorktree).toHaveBeenCalledWith('/wt/x', 'b')
@@ -730,7 +714,7 @@ describe('sessionStore.setActiveSession', () => {
   })
 })
 
-describe('sessionStore.openPR / closePR', () => {
+describe('sessionStore.openPR', () => {
   const PR = { number: 5, headRefName: 'feat/x' } as any
 
   beforeEach(() => {
@@ -738,12 +722,11 @@ describe('sessionStore.openPR / closePR', () => {
     useToastStore.setState({ toasts: [] })
   })
 
-  it('switches to the pr tab without creating a worktree or checking anything out', async () => {
+  it('opens the PR without creating a worktree or checking anything out', async () => {
     await useSessionStore.getState().openPR('/repo', PR)
     const s = useSessionStore.getState()
     expect(s.activeSessionId).toBeNull()
     expect(s.activePRNumber).toBe(5)
-    expect(s.activeWorkspaceTab).toBe('pr')
     expect(s.didStash).toBe(false)
     expect(s.detachedWorktree).toBeNull()
     // PRs are view-only: no worktree and no git operations at all.
@@ -757,17 +740,6 @@ describe('sessionStore.openPR / closePR', () => {
     expect(sessionApi.saveContext).toHaveBeenCalledWith('p1', expect.objectContaining({
       sessionId: null,
       prNumber: 5,
-    }))
-  })
-
-  it('closePR clears the PR and persists without restoring', async () => {
-    useSessionStore.setState({ activePRNumber: 5, activeSessionId: 's1' } as any)
-    await useSessionStore.getState().closePR()
-    expect(gitApi.restoreWorktree).not.toHaveBeenCalled()
-    expect(useSessionStore.getState().activePRNumber).toBeNull()
-    expect(sessionApi.saveContext).toHaveBeenCalledWith('p1', expect.objectContaining({
-      sessionId: 's1',
-      prNumber: null,
     }))
   })
 })
@@ -858,7 +830,6 @@ describe('sessionStore.clearActiveContext', () => {
       currentProjectId: 'p1',
       activeSessionId: 's1',
       activePRNumber: 4,
-      activeWorkspaceTab: 'pr',
       didStash: true,
       detachedWorktree: { worktreePath: '/wt/x', branch: 'b' },
       openedAsMainBranch: 's1',
@@ -869,7 +840,6 @@ describe('sessionStore.clearActiveContext', () => {
     expect(gitApi.restoreWorktree).toHaveBeenCalledWith('/wt/x', 'b')
     expect(s.activeSessionId).toBeNull()
     expect(s.activePRNumber).toBeNull()
-    expect(s.activeWorkspaceTab).toBe('agent')
     expect(s.didStash).toBe(false)
     expect(s.detachedWorktree).toBeNull()
     expect(s.openedAsMainBranch).toBeNull()
@@ -908,7 +878,6 @@ describe('sessionStore.openBranch / importWorktree', () => {
       worktreePath: '/wt/legacy',
     })
     expect(s.activeSessionId).toBe(s.sessions[0].id)
-    expect(s.activeWorkspaceTab).toBe('agent')
     expect(sessionApi.save).toHaveBeenCalled()
     expect(sessionApi.saveContext).toHaveBeenCalledWith('p1', expect.objectContaining({ sessionId: s.sessions[0].id }))
   })
@@ -934,27 +903,6 @@ describe('sessionStore.openBranch / importWorktree', () => {
   it('importWorktree falls back to the branch name when the path ends with a slash', async () => {
     await useSessionStore.getState().importWorktree('p1', { path: '/repos/wt/', branch: 'feat/slashy' } as any)
     expect(useSessionStore.getState().sessions[0].name).toBe('feat/slashy')
-  })
-})
-
-describe('sessionStore.queuePendingStartup', () => {
-  it('overwrites any previously queued startup command', () => {
-    useSessionStore.getState().queuePendingStartup('s1', 'first')
-    useSessionStore.getState().queuePendingStartup('s2', 'second')
-    expect(useSessionStore.getState().pendingStartup).toEqual({ sessionId: 's2', command: 'second' })
-  })
-
-  it('queued command is consumable by the matching session', () => {
-    useSessionStore.getState().queuePendingStartup('s1', 'npm run dev')
-    expect(useSessionStore.getState().consumePendingStartup('s1')).toBe('npm run dev')
-  })
-
-  it('consumePendingStartup returns null when nothing is queued', () => {
-    expect(useSessionStore.getState().consumePendingStartup('s1')).toBeNull()
-  })
-
-  it('consumePendingFocus returns false when nothing is pending', () => {
-    expect(useSessionStore.getState().consumePendingFocus('s1')).toBe(false)
   })
 })
 
@@ -1107,7 +1055,6 @@ describe('sessionStore repo-root agents', () => {
     const created = useSessionStore.getState().sessions.find((s) => s.repoRoot)!
     expect(created).toMatchObject({ name: 'agent-1', branchName: '', worktreePath: '/repo', projectId: 'p1', namePending: true })
     expect(useSessionStore.getState().activeSessionId).toBe(created.id)
-    expect(useSessionStore.getState().activeWorkspaceTab).toBe('agent')
     expect(sessionApi.save).toHaveBeenCalledWith('p1', expect.arrayContaining([expect.objectContaining({ repoRoot: true })]))
   })
 

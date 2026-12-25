@@ -198,6 +198,3 @@ export const useCloudWebPoolStore = create<CloudWebPoolState>((set, get) => ({
     })
   },
 }))
-
-/** Tear down a session's embedded page (e.g. it was teleported). */
-export const removeCloudWeb = (sessionId: string): void => useCloudWebPoolStore.getState().remove(sessionId)

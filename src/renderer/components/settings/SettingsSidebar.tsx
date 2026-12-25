@@ -1,118 +1,124 @@
-import React from 'react'
-
-export type SettingsSection =
-  | 'appearance'
-  | 'projects'
-  | 'cleanup-limits'
-  | 'dictation'
-  | 'cloud-sessions'
-  | 'claude-accounts'
-  | 'pr-list'
-  | 'startup-prompts'
-  | 'notion'
-  | 'sandboxer'
-  | 'review-loop'
-  | 'project-defaults'
-  | 'buttons'
-  | 'about'
-
-interface NavItem {
-  id: SettingsSection
-  label: string
-  group: 'global' | 'project' | 'meta'
-  requiresProjects?: boolean
-}
-
-const ITEMS: NavItem[] = [
-  { id: 'appearance', label: 'Appearance', group: 'global' },
-  { id: 'cleanup-limits', label: 'Cleanup & Limits', group: 'global' },
-  { id: 'claude-accounts', label: 'Claude Accounts', group: 'global' },
-  { id: 'dictation', label: 'Dictation', group: 'global' },
-  { id: 'cloud-sessions', label: 'Cloud Sessions', group: 'global' },
-  { id: 'buttons', label: 'Buttons', group: 'global' },
-  { id: 'projects', label: 'Projects', group: 'project', requiresProjects: true },
-  { id: 'project-defaults', label: 'Project Defaults', group: 'project', requiresProjects: true },
-  { id: 'pr-list', label: 'PR List Display', group: 'project' },
-  { id: 'startup-prompts', label: 'Startup Prompts', group: 'project', requiresProjects: true },
-  { id: 'notion', label: 'Notion', group: 'project', requiresProjects: true },
-  { id: 'sandboxer', label: 'Sandboxer', group: 'project', requiresProjects: true },
-  { id: 'review-loop', label: 'Review Loop', group: 'project' },
-  { id: 'about', label: 'About', group: 'meta' },
-]
+import React, { useState } from 'react'
+import type { Project } from '../../../shared/types'
+import { cn } from '../../lib/cn'
+import { Badge, Pressable, SearchInput, SectionLabel, Select } from '../ui'
+import { visibleGroups, type SectionMatch, type SettingsSection } from './sections'
 
 interface Props {
   active: SettingsSection
   onChange: (section: SettingsSection) => void
-  hasProjects: boolean
+  projects: Project[]
+  projectId: string
+  onProjectChange: (projectId: string) => void
+  /** Whether an optional integration is on for the chosen project. */
+  enabled?: Partial<Record<SettingsSection, boolean>>
 }
 
-export function SettingsSidebar({ active, onChange, hasProjects }: Props) {
-  const visible = ITEMS.filter((item) => !item.requiresProjects || hasProjects)
-  const grouped: Record<NavItem['group'], NavItem[]> = {
-    global: [],
-    project: [],
-    meta: [],
+export function SettingsSidebar({
+  active,
+  onChange,
+  projects,
+  projectId,
+  onProjectChange,
+  enabled = {},
+}: Props) {
+  const [query, setQuery] = useState('')
+  const groups = visibleGroups(query, projects.length > 0)
+
+  const onFilterKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && query && groups[0]) onChange(groups[0].sections[0].id)
+    if (e.key === 'Escape' && query) {
+      // First Escape clears the filter; the next one closes settings.
+      e.stopPropagation()
+      setQuery('')
+    }
   }
-  for (const item of visible) grouped[item.group].push(item)
 
   return (
-    <aside
-      className="h-full bg-bg-secondary border-r border-border flex flex-col shrink-0"
-      style={{ width: 200 }}
-    >
-      <nav className="flex-1 overflow-y-auto" style={{ padding: '12px 8px' }}>
-        <NavGroup label="General" items={grouped.global} active={active} onChange={onChange} />
-        {grouped.project.length > 0 && (
-          <NavGroup label="Per Project" items={grouped.project} active={active} onChange={onChange} />
-        )}
-        <NavGroup label="" items={grouped.meta} active={active} onChange={onChange} />
+    <aside className="flex h-full w-50 shrink-0 flex-col border-r border-border bg-bg-secondary">
+      <div className="px-2 pb-1 pt-3">
+        <SearchInput
+          aria-label="Filter settings"
+          placeholder="Filter settings"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onFilterKeyDown}
+        />
+      </div>
+      <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
+        {groups.map((group) => (
+          <section key={group.label} aria-label={group.label}>
+            <SectionLabel className="px-2 pb-1">{group.label}</SectionLabel>
+            {group.perProject && projects.length > 0 ? (
+              <Select
+                aria-label="Project"
+                className="mb-1.5 flex w-full"
+                value={projectId}
+                onChange={(e) => onProjectChange(e.target.value)}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+            <div className="flex flex-col gap-px">
+              {group.sections.map((section) => (
+                <NavItem
+                  key={section.id}
+                  section={section}
+                  active={section.id === active}
+                  enabled={enabled[section.id]}
+                  onClick={() => onChange(section.id)}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+        {groups.length === 0 ? (
+          <p className="px-2 text-xs text-text-muted">No setting matches &ldquo;{query.trim()}&rdquo;.</p>
+        ) : null}
       </nav>
     </aside>
   )
 }
 
-function NavGroup({
-  label,
-  items,
+function NavItem({
+  section,
   active,
-  onChange,
+  enabled,
+  onClick,
 }: {
-  label: string
-  items: NavItem[]
-  active: SettingsSection
-  onChange: (s: SettingsSection) => void
+  section: SectionMatch
+  active: boolean
+  enabled?: boolean
+  onClick: () => void
 }) {
-  if (items.length === 0) return null
+  const Icon = section.icon
   return (
-    <div style={{ marginBottom: 16 }}>
-      {label && (
-        <p
-          className="text-[10px] font-medium text-text-muted uppercase tracking-wide"
-          style={{ padding: '4px 10px', marginBottom: 4 }}
-        >
-          {label}
-        </p>
+    <Pressable
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={cn(
+        'flex items-start gap-2 rounded-md px-2 py-1.5 text-sm text-text',
+        active ? 'bg-accent-subtle font-medium' : 'hover:bg-hover'
       )}
-      <div className="flex flex-col gap-0.5">
-        {items.map((item) => {
-          const isActive = active === item.id
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onChange(item.id)}
-              className={`text-left text-xs rounded-md transition-colors ${
-                isActive
-                  ? 'bg-bg-tertiary text-accent font-medium'
-                  : 'text-text hover:bg-bg-tertiary'
-              }`}
-              style={{ padding: '6px 10px' }}
-            >
-              {item.label}
-            </button>
-          )
-        })}
-      </div>
-    </div>
+    >
+      <Icon className={cn('mt-0.5', active ? 'text-accent' : 'text-text-muted')} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{section.label}</span>
+        {section.matches.map((name) => (
+          <span key={name} className="block truncate text-xs font-normal text-text-muted">
+            {name}
+          </span>
+        ))}
+      </span>
+      {enabled === undefined ? null : enabled ? (
+        <Badge className="mt-px">On</Badge>
+      ) : (
+        <span className="mt-px text-xs font-normal text-text-muted">Off</span>
+      )}
+    </Pressable>
   )
 }

@@ -491,7 +491,6 @@ export interface PRConversationComment {
   body: string
   author: string
   createdAt: string
-  authorAssociation: string
 }
 
 export interface PRCheck {
@@ -529,6 +528,8 @@ export interface UpdateStatus {
 export interface RateLimitWindow {
   usedPercentage: number // 0-100
   resetsAt: number // unix epoch seconds
+  /** When this percentage was reported, epoch ms. A session's `updatedAt` also moves on cost updates. */
+  observedAt?: number
 }
 
 export interface SessionUsage {
@@ -536,6 +537,9 @@ export interface SessionUsage {
   rateLimits?: {
     fiveHour?: RateLimitWindow
     sevenDay?: RateLimitWindow
+    /** Per-model weekly windows; only agent-tab `rate_limit_event`s report them. */
+    sevenDayOpus?: RateLimitWindow
+    sevenDaySonnet?: RateLimitWindow
   }
   cost: {
     totalCostUsd: number
@@ -566,9 +570,32 @@ export interface UsageStats {
   totalMessages: number
 }
 
-export interface SubscriptionInfo {
-  subscriptionType: string | null
-  rateLimitTier: string | null
+/** One plan-limit window of a Claude account. */
+export interface PlanLimit {
+  /** Stable key: `session`, `week`, or `model:<lowercase name>`. */
+  id: string
+  label: string
+  scope: 'session' | 'week' | 'model'
+  usedPercentage: number // 0-100
+  resetsAt: number | null // unix epoch seconds
+}
+
+/** Pay-as-you-go spend beyond the plan. Amounts are in major units (dollars). */
+export interface ExtraUsage {
+  enabled: boolean
+  usedAmount: number | null
+  limitAmount: number | null // null when there is no monthly cap
+  currency: string // ISO 4217
+  usedPercentage: number | null // 0-100
+}
+
+export interface PlanUsage {
+  subscriptionType: string | null // 'pro' | 'max' | 'team' | 'enterprise' | null for API keys
+  /** False when plan limits don't apply (API key, Bedrock, Vertex, signed out). */
+  available: boolean
+  limits: PlanLimit[]
+  extraUsage: ExtraUsage | null
+  fetchedAt: number // epoch ms
 }
 
 export interface FileEntry {

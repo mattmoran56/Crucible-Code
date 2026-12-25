@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { NotionIntegrationSettings } from '../../../../src/renderer/components/settings/NotionIntegrationSettings'
+import { NotionIntegrationSettings } from '../../../../src/renderer/components/settings/notion/NotionIntegrationSettings'
 import {
   useNotionStore,
   DEFAULT_NOTION_CONFIG,
@@ -84,51 +84,25 @@ function toasts() {
   return useToastStore.getState().toasts
 }
 
-async function expand(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Configure' }))
-}
-
 describe('NotionIntegrationSettings', () => {
-  it('renders nothing when there are no projects', () => {
-    const { container } = render(<NotionIntegrationSettings projects={[]} />)
-    expect(container).toBeEmptyDOMElement()
-  })
-
   it('renders the heading and the list of available placeholders', () => {
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(screen.getByRole('heading', { name: 'Notion Integration' })).toBeInTheDocument()
+    render(<NotionIntegrationSettings project={projectA} />)
+    expect(screen.getByRole('heading', { name: 'Notion' })).toBeInTheDocument()
     expect(screen.getByText('{{taskUrl}}')).toBeInTheDocument()
     expect(screen.getByText('{{taskTitleSlug}}')).toBeInTheDocument()
     expect(screen.getByText('{{branch}}')).toBeInTheDocument()
   })
 
-  it('shows "Disabled" as the summary once a default config has loaded', async () => {
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(await screen.findByText('Disabled')).toBeInTheDocument()
-  })
-
-  it('shows "Incomplete" when enabled but missing token or database id', async () => {
+  it('says what is missing when enabled but missing token or database id', async () => {
     seedConfig('proj-a', { ...DEFAULT_NOTION_CONFIG, enabled: true, apiToken: 'tok' })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(await screen.findByText('Incomplete')).toBeInTheDocument()
+    render(<NotionIntegrationSettings project={projectA} />)
+    expect(await screen.findByText('Needs an API token and a database.')).toBeInTheDocument()
   })
 
-  it('summarises a configured single-group filter as "Polling · 1 filter"', async () => {
+  it('summarises a configured single-group filter ', async () => {
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(await screen.findByText('Polling · 1 filter')).toBeInTheDocument()
-  })
-
-  it('pluralises the filter count in the summary', async () => {
-    seedConfig('proj-a', {
-      ...configuredConfig,
-      filters: [
-        { property: 'Status', type: 'status', operator: 'equals', value: 'Ready' },
-        { property: 'Task', type: 'title', operator: 'contains', value: 'x' },
-      ],
-    })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(await screen.findByText('Polling · 2 filters')).toBeInTheDocument()
+    render(<NotionIntegrationSettings project={projectA} />)
+    expect(await screen.findByText('Checking for tasks that match 1 condition.')).toBeInTheDocument()
   })
 
   it('summarises multi-group configs with group and condition counts', async () => {
@@ -143,42 +117,29 @@ describe('NotionIntegrationSettings', () => {
         [{ property: 'Status', type: 'status', operator: 'equals', value: 'Done' }],
       ],
     })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    expect(await screen.findByText('Polling · 2 groups · 3 conditions')).toBeInTheDocument()
+    render(<NotionIntegrationSettings project={projectA} />)
+    expect(await screen.findByText('Checking for tasks in 2 groups, 3 conditions.')).toBeInTheDocument()
   })
 
-  it('Configure expands the form with token and database inputs pre-filled', async () => {
+  it('shows the token and database inputs pre-filled', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     expect(screen.getByLabelText('API token')).toHaveValue('secret_token')
-    expect(screen.getByLabelText('Database ID (or paste a Notion DB URL)')).toHaveValue('db-1234')
-    expect(screen.getByRole('button', { name: 'Hide' })).toBeInTheDocument()
-  })
-
-  it('Hide collapses the form again', async () => {
-    const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    await user.click(screen.getByRole('button', { name: 'Hide' }))
-    expect(screen.queryByLabelText('API token')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Configure' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Database')).toHaveValue('db-1234')
   })
 
   it('the API token field is a password input', async () => {
     const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     expect(screen.getByLabelText('API token')).toHaveAttribute('type', 'password')
   })
 
   it('switching the toggle to On saves the config with enabled true', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', { ...configuredConfig, enabled: false })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await screen.findByText('Disabled')
-    await user.click(screen.getByRole('radio', { name: 'On' }))
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.click(screen.getByRole('switch'))
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
         'proj-a',
@@ -192,8 +153,7 @@ describe('NotionIntegrationSettings', () => {
   it('blurring an edited token field persists it and flashes Saved', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     const token = screen.getByLabelText('API token')
     fireEvent.change(token, { target: { value: 'secret_new' } })
     fireEvent.blur(token)
@@ -209,13 +169,12 @@ describe('NotionIntegrationSettings', () => {
 
   it('Test connection is disabled until both token and database id exist', async () => {
     const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     const testBtn = screen.getByRole('button', { name: 'Test connection' })
     expect(testBtn).toBeDisabled()
     fireEvent.change(screen.getByLabelText('API token'), { target: { value: 'tok' } })
     expect(testBtn).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Database ID (or paste a Notion DB URL)'), {
+    fireEvent.change(screen.getByLabelText('Database'), {
       target: { value: 'db' },
     })
     expect(testBtn).toBeEnabled()
@@ -224,8 +183,7 @@ describe('NotionIntegrationSettings', () => {
   it('a successful connection test toasts the match count and loads the schema', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     await user.click(screen.getByRole('button', { name: 'Test connection' }))
 
     await waitFor(() => {
@@ -234,7 +192,7 @@ describe('NotionIntegrationSettings', () => {
         toasts().some(
           (t) =>
             t.type === 'success' &&
-            t.message === 'Connection ok — 3 tasks match this filter currently'
+            t.message === 'Connected. 3 tasks match the filters now.'
         )
       ).toBe(true)
     })
@@ -248,8 +206,7 @@ describe('NotionIntegrationSettings', () => {
     const user = userEvent.setup()
     testConnectionMock.mockResolvedValue({ ok: false, error: 'bad token' })
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     await user.click(screen.getByRole('button', { name: 'Test connection' }))
     await waitFor(() =>
       expect(toasts().some((t) => t.type === 'error' && t.message === 'bad token')).toBe(true)
@@ -259,20 +216,17 @@ describe('NotionIntegrationSettings', () => {
 
   it('shows the no-filter hint when no filters are configured', async () => {
     const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     expect(
-      screen.getByText('No filter — every row in the database is picked up.')
+      screen.getByText('Without a filter, every new row in the database is picked up.')
     ).toBeInTheDocument()
-    expect(screen.getByText('Filters (ANDed; empty = no filter)')).toBeInTheDocument()
   })
 
-  it('+ Add group seeds one condition and saves it in the legacy filters shape', async () => {
+  it('Add filter seeds one condition and saves it in the legacy filters shape', async () => {
     const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await screen.findByText('Disabled')
-    await expand(user)
-    await user.click(screen.getByRole('button', { name: '+ Add group' }))
+    render(<NotionIntegrationSettings project={projectA} />)
+    await waitFor(() => expect(useNotionStore.getState().configByProject['proj-a']).toBeDefined())
+    await user.click(screen.getByRole('button', { name: 'Add filter' }))
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
         'proj-a',
@@ -295,15 +249,14 @@ describe('NotionIntegrationSettings', () => {
         [{ property: 'Task', type: 'title', operator: 'contains', value: 'x' }],
       ],
     })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    expect(screen.getByText('OR')).toBeInTheDocument()
+    render(<NotionIntegrationSettings project={projectA} />)
+    expect(screen.getByText('or')).toBeInTheDocument()
     expect(screen.getByText('Group 1')).toBeInTheDocument()
     expect(screen.getByText('Group 2')).toBeInTheDocument()
     expect(
-      screen.getByText('Filter groups — match any group (groups ORed; conditions ANDed)')
+      screen.getByText('A task is picked up when it matches every condition of any one group.')
     ).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Remove group' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Remove group/ })).toHaveLength(2)
   })
 
   it('removing one of two groups collapses back to the legacy single-group shape', async () => {
@@ -316,9 +269,8 @@ describe('NotionIntegrationSettings', () => {
         [{ property: 'Task', type: 'title', operator: 'contains', value: 'x' }],
       ],
     })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    await user.click(screen.getAllByRole('button', { name: 'Remove group' })[1])
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.click(screen.getAllByRole('button', { name: /^Remove group/ })[1])
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
         'proj-a',
@@ -335,8 +287,7 @@ describe('NotionIntegrationSettings', () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
     useNotionStore.setState({ schemaByProject: { 'proj-a': sampleSchema } })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     // Property select shows schema property names.
     const propertySelect = screen.getByDisplayValue('Status')
     expect(within(propertySelect).getByRole('option', { name: 'Task' })).toBeInTheDocument()
@@ -353,8 +304,7 @@ describe('NotionIntegrationSettings', () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
     useNotionStore.setState({ schemaByProject: { 'proj-a': sampleSchema } })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     await user.selectOptions(screen.getByDisplayValue('Ready'), 'Done')
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
@@ -371,10 +321,9 @@ describe('NotionIntegrationSettings', () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
     useNotionStore.setState({ schemaByProject: { 'proj-a': sampleSchema } })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     expect(screen.getByDisplayValue('Ready')).toBeInTheDocument()
-    await user.selectOptions(screen.getByDisplayValue('equals'), 'is_empty')
+    await user.selectOptions(screen.getByDisplayValue('is'), 'is_empty')
     expect(screen.queryByDisplayValue('Ready')).not.toBeInTheDocument()
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
@@ -387,14 +336,12 @@ describe('NotionIntegrationSettings', () => {
     )
   })
 
-  it('+ Add in the updates editor appends a pickup update and saves it', async () => {
+  it('Add update in the updates editor appends a pickup update and saves it', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
     useNotionStore.setState({ schemaByProject: { 'proj-a': sampleSchema } })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    expect(screen.getByText('Property updates on pickup (placeholders ok)')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '+ Add' }))
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add update' }))
     await waitFor(() =>
       expect(saveConfigMock).toHaveBeenCalledWith(
         'proj-a',
@@ -409,11 +356,10 @@ describe('NotionIntegrationSettings', () => {
   it('the backfill checkbox is forwarded to save options', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     await user.click(
       screen.getByRole('checkbox', {
-        name: /On first enable, also pick up tasks that already match/,
+        name: /Include tasks that already match/,
       })
     )
     const token = screen.getByLabelText('API token')
@@ -427,8 +373,7 @@ describe('NotionIntegrationSettings', () => {
   it('editing the startup prompt template saves on blur', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
+    render(<NotionIntegrationSettings project={projectA} />)
     const textarea = screen.getByDisplayValue('/notion-ticket {{taskUrl}}')
     fireEvent.change(textarea, { target: { value: '/custom {{taskUrl}}' } })
     fireEvent.blur(textarea)
@@ -441,29 +386,17 @@ describe('NotionIntegrationSettings', () => {
     )
   })
 
-  it('Clear picked-up cache calls the api and toasts success', async () => {
+  it('Forget picked-up tasks calls the api and toasts success', async () => {
     const user = userEvent.setup()
     seedConfig('proj-a', configuredConfig)
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    await user.click(screen.getByRole('button', { name: 'Clear picked-up cache' }))
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Forget picked-up tasks' }))
     await waitFor(() => {
       expect(clearPickedUpMock).toHaveBeenCalledWith('proj-a')
       expect(
         toasts().some((t) => t.type === 'success' && t.message === 'Cleared picked-up cache')
       ).toBe(true)
     })
-  })
-
-  it('the MCP block starts collapsed and expands to show copy prompts and the config path', async () => {
-    const user = userEvent.setup()
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    expect(screen.queryByText('Create a new Notion database')).not.toBeInTheDocument()
-    await user.click(screen.getByText('Set up automatically via Notion MCP'))
-    expect(screen.getByText('Create a new Notion database')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(2)
-    expect(screen.getByText('/cfg/notion-integration.json')).toBeInTheDocument()
   })
 
   it('copying the new-database prompt writes it to the clipboard and toasts', async () => {
@@ -473,18 +406,49 @@ describe('NotionIntegrationSettings', () => {
       value: { writeText },
       configurable: true,
     })
-    render(<NotionIntegrationSettings projects={[projectA]} />)
-    await expand(user)
-    await user.click(screen.getByText('Set up automatically via Notion MCP'))
-    await user.click(screen.getAllByRole('button', { name: 'Copy' })[0])
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Copy the prompt for a new database' }))
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledTimes(1)
       expect(
-        toasts().some((t) => t.type === 'success' && t.message === 'New-DB prompt copied')
+        toasts().some((t) => t.type === 'success' && t.message === 'Prompt copied')
       ).toBe(true)
     })
     const prompt = writeText.mock.calls[0][0] as unknown as string
     expect(prompt).toContain('proj-a')
     expect(prompt).toContain('/cfg/notion-integration.json')
+  })
+
+  it('offers only the operators the property type allows', async () => {
+    seedConfig('proj-a', configuredConfig)
+    useNotionStore.setState({ schemaByProject: { 'proj-a': sampleSchema } })
+    render(<NotionIntegrationSettings project={projectA} />)
+    const operator = screen.getByLabelText('Operator')
+    expect(within(operator).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'is',
+      'is not',
+      'is empty',
+      'is not empty',
+    ])
+  })
+
+  it('a new checkbox condition starts on a real answer, not an ignored blank', async () => {
+    const user = userEvent.setup()
+    seedConfig('proj-a', configuredConfig)
+    useNotionStore.setState({
+      schemaByProject: {
+        'proj-a': { ...sampleSchema, properties: [...sampleSchema.properties, { name: 'Urgent', type: 'checkbox' }] },
+      },
+    })
+    render(<NotionIntegrationSettings project={projectA} />)
+    await user.selectOptions(screen.getByLabelText('Property'), 'Urgent')
+    expect(screen.getByLabelText('Value')).toHaveDisplayValue('unchecked')
+    await waitFor(() =>
+      expect(saveConfigMock).toHaveBeenLastCalledWith(
+        'proj-a',
+        expect.objectContaining({ filters: [expect.objectContaining({ type: 'checkbox', value: false })] }),
+        { backfill: false }
+      )
+    )
   })
 })

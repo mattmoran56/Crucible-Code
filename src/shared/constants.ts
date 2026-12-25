@@ -73,6 +73,7 @@ export const IPC = {
   // Sessions
   SESSION_LIST: 'session:list',
   SESSION_SAVE: 'session:save',
+  SESSION_TOUCH: 'session:touch',
   SESSION_CONTEXT_SAVE: 'session:context:save',
   SESSION_CONTEXT_GET: 'session:context:get',
   SESSION_SUGGEST_NAME: 'session:suggest-name',
@@ -150,7 +151,7 @@ export const IPC = {
   // Usage
   USAGE_GET_SESSION: 'usage:get-session',
   USAGE_GET_STATS: 'usage:get-stats',
-  USAGE_GET_SUBSCRIPTION: 'usage:get-subscription',
+  USAGE_GET_PLAN: 'usage:get-plan',
   USAGE_SESSION_UPDATE: 'usage:session-update',
 
   // File I/O
@@ -160,6 +161,7 @@ export const IPC = {
   FILE_CREATE: 'file:create',
   FILE_STAT: 'file:stat',
   FILE_MOVE: 'file:move',
+  FILE_TRASH: 'file:trash',
   FILE_READ_BASE64: 'file:read-base64',
   FILE_WATCH: 'file:watch',
   FILE_UNWATCH: 'file:unwatch',

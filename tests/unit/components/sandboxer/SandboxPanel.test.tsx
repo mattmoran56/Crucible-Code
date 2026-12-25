@@ -80,23 +80,23 @@ beforeEach(() => {
 describe('SandboxPanel', () => {
   it('does not poll sandboxer for a project that has it off', () => {
     setProject({})
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     expect(screen.getByText(/Sandboxer is off for Acme/)).toBeInTheDocument()
     expect(api.status).not.toHaveBeenCalled()
   })
 
   it('shows the session sandbox state and opens its URLs', async () => {
     const user = userEvent.setup()
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     await waitFor(() => expect(screen.getByText('acme/feat')).toBeInTheDocument())
     expect(api.status).toHaveBeenCalledWith('/wt/feat')
-    expect(screen.getByText('running')).toBeInTheDocument()
+    expect(screen.getByText('Running')).toBeInTheDocument()
     await user.click(screen.getByText('feat--app--acme.sbx.localhost'))
     expect(api.openUrl).toHaveBeenCalledWith('https://feat--app--acme.sbx.localhost')
   })
 
   it('marks each link ready, starting or not built, and counts the ready ones', async () => {
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     expect(await screen.findByTestId('sandbox-ready-count')).toHaveTextContent('1 of 3 ready')
     const state = (text: string) => screen.getByText(text).closest('button')!.getAttribute('data-link-state')
     expect(state('feat--app--acme.sbx.localhost')).toBe('ready')
@@ -106,7 +106,7 @@ describe('SandboxPanel', () => {
 
   it('offers to build a front-end that is not built, as a job', async () => {
     const user = userEvent.setup()
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     await user.click(await screen.findByRole('button', { name: 'Build' }))
     expect(api.build).toHaveBeenCalledWith(expect.objectContaining({ slug: 'feat' }), 'storybook')
     expect(await screen.findByText('Building storybook')).toBeInTheDocument()
@@ -115,7 +115,7 @@ describe('SandboxPanel', () => {
   it('starting a sandbox runs it as a job and shows its progress in the panel, not a terminal', async () => {
     api.status.mockResolvedValue([])
     const user = userEvent.setup()
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     await user.click(await screen.findByRole('button', { name: 'Start sandbox' }))
     expect(api.up).toHaveBeenCalledWith('/repo', '/wt/feat', 'ops/sb.yaml')
     expect((window as any).api.button.execute).not.toHaveBeenCalled()
@@ -132,7 +132,7 @@ describe('SandboxPanel', () => {
   })
 
   it('shows a failed job with its output, and refreshes the sandbox when a job ends', async () => {
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     await screen.findByText('acme/feat')
     const calls = api.status.mock.calls.length
     jobListener!({ ...runningJob, state: 'failed', exitCode: 1, finishedAt: new Date().toISOString(), lines: ['x boom'] })
@@ -143,7 +143,7 @@ describe('SandboxPanel', () => {
 
   it('ignores job events for other worktrees, and picks up a job already running', async () => {
     api.job.mockResolvedValue(runningJob)
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     expect(await screen.findByText('Starting sandbox')).toBeInTheDocument()
     jobListener!({ ...runningJob, worktreePath: '/wt/other', title: 'Elsewhere' })
     expect(screen.queryByText('Elsewhere')).not.toBeInTheDocument()
@@ -151,12 +151,12 @@ describe('SandboxPanel', () => {
 
   it('destroy asks first, then tears the sandbox down', async () => {
     const user = userEvent.setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
-    render(<SandboxPanel />)
+    render(<SandboxPanel onClose={() => {}} />)
     await user.click(await screen.findByRole('button', { name: 'Destroy' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(api.down).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Destroy' }))
+    await user.click(screen.getByRole('button', { name: 'Destroy sandbox' }))
     expect(api.down).toHaveBeenCalledWith('/wt/feat')
-    confirm.mockRestore()
   })
 })

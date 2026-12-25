@@ -9,7 +9,7 @@ import {
   type DragWindow,
 } from '../../../src/shared/tab-drag'
 
-const strip = DEFAULT_TAB_STRIP // left 78, top 0, height 44, tabWidth 176, slot 177
+const strip = DEFAULT_TAB_STRIP // left 78, top 0, height 40, tabWidth 176, slot 177
 
 describe('insertionIndex', () => {
   it('picks the nearest slot for the dragged tab\'s left edge', () => {
@@ -41,13 +41,13 @@ describe('findDropTarget', () => {
 
   it('stays in the attached window until the cursor leaves its strip by the margin', () => {
     // Grabbed 10px into the tab; cursor 30px below the strip — still attached.
-    expect(findDropTarget({ x: 88 + 177, y: 100 + 44 + 30 }, 10, [w1, w2], 'w1')).toEqual({ windowId: 'w1', index: 1 })
+    expect(findDropTarget({ x: 88 + 177, y: 100 + 40 + 30 }, 10, [w1, w2], 'w1')).toEqual({ windowId: 'w1', index: 1 })
     // 40px below: torn off.
-    expect(findDropTarget({ x: 88, y: 100 + 44 + 40 }, 10, [w1, w2], 'w1')).toBeNull()
+    expect(findDropTarget({ x: 88, y: 100 + 40 + 40 }, 10, [w1, w2], 'w1')).toBeNull()
   })
 
   it('needs the cursor inside another window\'s strip to attach there', () => {
-    expect(findDropTarget({ x: 1300, y: 100 + 44 + 10 }, 10, [w1, w2], null)).toBeNull()
+    expect(findDropTarget({ x: 1300, y: 100 + 40 + 10 }, 10, [w1, w2], null)).toBeNull()
     expect(findDropTarget({ x: 1200 + 78 + 177, y: 120 }, 0, [w1, w2], null)).toEqual({ windowId: 'w2', index: 1 })
     expect(findDropTarget({ x: 1200 + 20, y: 120 }, 0, [w1, w2], 'w1')).toEqual({ windowId: 'w2', index: 0 })
   })
@@ -58,7 +58,7 @@ describe('findDropTarget', () => {
   })
 
   it('stripRect grows by the margin', () => {
-    expect(stripRect(w1, { x: 5, y: 10 })).toEqual({ x: -5, y: 90, width: 1010, height: 64 })
+    expect(stripRect(w1, { x: 5, y: 10 })).toEqual({ x: -5, y: 90, width: 1010, height: 60 })
   })
 })
 

@@ -5,9 +5,9 @@ import { QueuedMessageChip } from '../../../../src/renderer/components/sessions/
 import { useSchedulerStore } from '../../../../src/renderer/stores/schedulerStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import {
-  formatClockTime,
-  formatRelativeUntil,
-} from '../../../../src/renderer/lib/scheduleTime'
+  clockTime,
+  timeUntil,
+} from '../../../../src/renderer/lib/time'
 import type { QueuedMessage } from '../../../../src/shared/types'
 
 const IN_FIVE_MINUTES = Date.now() + 5 * 60_000
@@ -62,14 +62,14 @@ describe('QueuedMessageChip', () => {
   it('shows the absolute clock time of the scheduled send', () => {
     render(<QueuedMessageChip />)
     expect(
-      screen.getByText(new RegExp(`for ${formatClockTime(IN_FIVE_MINUTES).replace(/\s/g, '\\s')}`))
+      screen.getByText(new RegExp(`for ${clockTime(IN_FIVE_MINUTES).replace(/\s/g, '\\s')}`))
     ).toBeInTheDocument()
   })
 
   it('shows the relative countdown', () => {
     render(<QueuedMessageChip />)
     // 5 minutes out -> "in 5m"
-    expect(formatRelativeUntil(IN_FIVE_MINUTES)).toBe('in 5m')
+    expect(timeUntil(IN_FIVE_MINUTES)).toBe('in 5m')
     expect(screen.getByText(/in 5m/)).toBeInTheDocument()
   })
 

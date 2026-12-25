@@ -431,6 +431,8 @@ describe('normalise', () => {
 
   it('reads usage, control responses, and drops unknown lines', () => {
     expect(usageIn(ASSISTANT_TEXT)).toEqual({ input: 2, output: 14, cacheRead: 12693, cacheWrite: 11648 })
+    // A sub-agent's message is a separate context window.
+    expect(usageIn({ ...(ASSISTANT_TEXT as object), parent_tool_use_id: 'toolu_1' })).toBeNull()
     expect(controlResponseIn({ type: 'control_response', response: { subtype: 'error', request_id: 'm1', error: 'nope' } })).toEqual({ requestId: 'm1', ok: false, error: 'nope' })
     expect(normalise({ type: 'rate_limit_event' }, ctx())).toEqual([])
     expect(normalise('garbage', ctx())).toEqual([])
@@ -462,6 +464,31 @@ describe('usage-panel readers', () => {
       rate_limit_info: { rateLimitType: 'five_hour', utilization: 0.9, resetsAt: 5 },
     }
     expect(rateLimitsIn(line)).toEqual({ fiveHour: { usedPercentage: 90, resetsAt: 5 } })
+  })
+
+  it('rateLimitsIn reads the per-model weekly windows', () => {
+    const line = {
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        unifiedWindows: {
+          seven_day_opus: { utilization: 0.38, resetsAt: 7 },
+          seven_day_sonnet: { utilization: 0.05, resetsAt: 8 },
+          // Doesn't name its model, so it can't be labelled.
+          seven_day_overage_included: { utilization: 0.71, resetsAt: 9 },
+        },
+      },
+    }
+    expect(rateLimitsIn(line)).toEqual({
+      sevenDayOpus: { usedPercentage: 38, resetsAt: 7 },
+      sevenDaySonnet: { usedPercentage: 5, resetsAt: 8 },
+    })
+    const single = (rateLimitType: string) =>
+      rateLimitsIn({
+        type: 'rate_limit_event',
+        rate_limit_info: { rateLimitType, utilization: 0.9, resetsAt: 5 },
+      })
+    expect(single('seven_day_opus')).toEqual({ sevenDayOpus: { usedPercentage: 90, resetsAt: 5 } })
+    expect(single('seven_day_overage_included')).toBeNull()
   })
 
   it('rateLimitsIn ignores other lines and events with no utilisation', () => {

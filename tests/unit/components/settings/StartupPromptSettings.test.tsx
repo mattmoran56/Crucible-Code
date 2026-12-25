@@ -7,7 +7,6 @@ import { useToastStore } from '../../../../src/renderer/stores/toastStore'
 import type { Project, StartupPrompt } from '../../../../src/shared/types'
 
 const projectA: Project = { id: 'proj-a', name: 'Alpha', repoPath: '/repos/alpha' }
-const projectB: Project = { id: 'proj-b', name: 'Beta', repoPath: '/repos/beta' }
 
 function makePrompt(overrides: Partial<StartupPrompt> = {}): StartupPrompt {
   return {
@@ -46,65 +45,44 @@ function setValue(el: HTMLElement, value: string) {
 }
 
 describe('StartupPromptSettings', () => {
-  it('renders nothing when there are no projects', () => {
-    const { container } = render(<StartupPromptSettings projects={[]} />)
-    expect(container).toBeEmptyDOMElement()
-  })
-
   it('renders the section heading and helper copy', () => {
-    render(<StartupPromptSettings projects={[projectA]} />)
-    expect(screen.getByRole('heading', { name: 'Session Startup Prompts' })).toBeInTheDocument()
-    expect(screen.getByText(/auto-run in a new session's agent terminal/)).toBeInTheDocument()
-  })
-
-  it('renders one card per project with name and repo path', () => {
-    render(<StartupPromptSettings projects={[projectA, projectB]} />)
-    expect(screen.getByText('Alpha')).toBeInTheDocument()
-    expect(screen.getByText('/repos/alpha')).toBeInTheDocument()
-    expect(screen.getByText('Beta')).toBeInTheDocument()
-    expect(screen.getByText('/repos/beta')).toBeInTheDocument()
-  })
-
-  it('loads prompts for every project on mount', async () => {
-    render(<StartupPromptSettings projects={[projectA, projectB]} />)
-    await waitFor(() => {
-      expect(listMock).toHaveBeenCalledWith('proj-a')
-      expect(listMock).toHaveBeenCalledWith('proj-b')
-    })
+    render(<StartupPromptSettings project={projectA} />)
+    expect(screen.getByRole('heading', { name: 'Startup prompts' })).toBeInTheDocument()
+    expect(screen.getByText(/New Session dialog for Alpha/)).toBeInTheDocument()
   })
 
   it('renders prompt rows with label and command from the store', () => {
     seedPrompts('proj-a', [makePrompt({ label: 'Ticket', command: '/ticket 42' })])
-    render(<StartupPromptSettings projects={[projectA]} />)
+    render(<StartupPromptSettings project={projectA} />)
     expect(screen.getByText('Ticket')).toBeInTheDocument()
     expect(screen.getByText('/ticket 42')).toBeInTheDocument()
   })
 
-  it('shows the "needs input" badge for commands containing {{input}}', () => {
+  it('shows the "Asks for input" badge for commands containing {{input}}', () => {
     seedPrompts('proj-a', [makePrompt({ command: '/notion-ticket {{input}}' })])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    expect(screen.getByText('needs input')).toBeInTheDocument()
+    render(<StartupPromptSettings project={projectA} />)
+    expect(screen.getByText('Asks for input')).toBeInTheDocument()
   })
 
-  it('omits the "needs input" badge for plain commands', () => {
+  it('omits the "Asks for input" badge for plain commands', () => {
     seedPrompts('proj-a', [makePrompt({ command: 'npm test' })])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    expect(screen.queryByText('needs input')).not.toBeInTheDocument()
+    render(<StartupPromptSettings project={projectA} />)
+    expect(screen.queryByText('Asks for input')).not.toBeInTheDocument()
   })
 
   it('opens the Add prompt dialog from the card button', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     expect(screen.getByRole('dialog', { name: 'Add prompt' })).toBeInTheDocument()
   })
 
-  it('disables Create until both label and command are filled', async () => {
+  it('disables saving until both label and command are filled', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
-    const create = within(dialog).getByRole('button', { name: 'Create' })
+    const create = within(dialog).getByRole('button', { name: 'Add prompt' })
     expect(create).toBeDisabled()
 
     await user.type(within(dialog).getByLabelText('Label'), 'My prompt')
@@ -116,12 +94,12 @@ describe('StartupPromptSettings', () => {
 
   it('creating a prompt persists it via window.api and closes the dialog', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Label'), '  Lint  ')
     await user.type(within(dialog).getByPlaceholderText('/notion-ticket {{input}}'), 'npm run lint')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1))
     const [projectId, prompts] = saveMock.mock.calls[0]
@@ -133,12 +111,12 @@ describe('StartupPromptSettings', () => {
 
   it('updates the store so the new prompt row renders after create', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Label'), 'Deploy')
     await user.type(within(dialog).getByPlaceholderText('/notion-ticket {{input}}'), './deploy.sh')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add prompt' }))
 
     expect(await screen.findByText('Deploy')).toBeInTheDocument()
     expect(useStartupPromptStore.getState().byProject['proj-a']).toHaveLength(1)
@@ -146,26 +124,26 @@ describe('StartupPromptSettings', () => {
 
   it('reveals input label/placeholder fields when the command contains {{input}}', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
 
-    expect(within(dialog).queryByLabelText('Input field label')).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('What to ask for')).not.toBeInTheDocument()
     setValue(within(dialog).getByPlaceholderText('/notion-ticket {{input}}'), '/cmd {{input}}')
-    expect(within(dialog).getByLabelText('Input field label')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Input placeholder (optional)')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('What to ask for')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Example (optional)')).toBeInTheDocument()
   })
 
   it('persists inputLabel and inputPlaceholder for {{input}} commands', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Label'), 'Ticket')
     setValue(within(dialog).getByPlaceholderText('/notion-ticket {{input}}'), '/t {{input}}')
-    await user.type(within(dialog).getByLabelText('Input field label'), 'Ticket URL')
-    await user.type(within(dialog).getByLabelText('Input placeholder (optional)'), 'https://…')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.type(within(dialog).getByLabelText('What to ask for'), 'Ticket URL')
+    await user.type(within(dialog).getByLabelText('Example (optional)'), 'https://…')
+    await user.click(within(dialog).getByRole('button', { name: 'Add prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [, prompts] = saveMock.mock.calls[0]
@@ -177,16 +155,16 @@ describe('StartupPromptSettings', () => {
 
   it('drops inputLabel when the command has no {{input}} token', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     const commandBox = within(dialog).getByPlaceholderText('/notion-ticket {{input}}')
     await user.type(within(dialog).getByLabelText('Label'), 'X')
     setValue(commandBox, '/x {{input}}')
-    await user.type(within(dialog).getByLabelText('Input field label'), 'Some label')
+    await user.type(within(dialog).getByLabelText('What to ask for'), 'Some label')
     // Remove the {{input}} token again — the saved prompt must not keep inputLabel.
     setValue(commandBox, '/x plain')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [, prompts] = saveMock.mock.calls[0]
@@ -196,8 +174,8 @@ describe('StartupPromptSettings', () => {
 
   it('Cancel closes the dialog without saving', async () => {
     const user = userEvent.setup()
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Label'), 'Throwaway')
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
@@ -208,12 +186,12 @@ describe('StartupPromptSettings', () => {
   it('Edit opens the dialog prefilled with the prompt values', async () => {
     const user = userEvent.setup()
     seedPrompts('proj-a', [makePrompt({ id: 'sp-1', label: 'Old label', command: 'old-cmd' })])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Edit Old label' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit prompt' })
     expect(within(dialog).getByLabelText('Label')).toHaveValue('Old label')
     expect(within(dialog).getByPlaceholderText('/notion-ticket {{input}}')).toHaveValue('old-cmd')
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Save prompt' })).toBeInTheDocument()
   })
 
   it('saving an edit keeps the id and order but applies new values', async () => {
@@ -221,13 +199,13 @@ describe('StartupPromptSettings', () => {
     seedPrompts('proj-a', [
       makePrompt({ id: 'sp-1', label: 'Old label', command: 'old-cmd', order: 3 }),
     ])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Edit Old label' }))
     const dialog = screen.getByRole('dialog')
     const label = within(dialog).getByLabelText('Label')
     await user.clear(label)
     await user.type(label, 'New label')
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [, prompts] = saveMock.mock.calls[0]
@@ -235,15 +213,16 @@ describe('StartupPromptSettings', () => {
     expect(prompts[0]).toMatchObject({ id: 'sp-1', label: 'New label', command: 'old-cmd', order: 3 })
   })
 
-  it('Delete removes the prompt and persists the remaining list', async () => {
+  it('Delete asks first, then removes the prompt and persists the remaining list', async () => {
     const user = userEvent.setup()
     seedPrompts('proj-a', [
       makePrompt({ id: 'sp-1', label: 'Keep me', order: 0 }),
       makePrompt({ id: 'sp-2', label: 'Delete me', order: 1 }),
     ])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    const row = screen.getByText('Delete me').closest('.group') as HTMLElement
-    await user.click(within(row).getByRole('button', { name: 'Delete' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Delete Delete me' }))
+    expect(saveMock).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Delete prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [, prompts] = saveMock.mock.calls[0]
@@ -257,12 +236,12 @@ describe('StartupPromptSettings', () => {
       makePrompt({ id: 'sp-1', order: 0 }),
       makePrompt({ id: 'sp-2', order: 1 }),
     ])
-    render(<StartupPromptSettings projects={[projectA]} />)
-    await user.click(screen.getByRole('button', { name: '+ Add prompt' }))
+    render(<StartupPromptSettings project={projectA} />)
+    await user.click(screen.getByRole('button', { name: 'Add prompt' }))
     const dialog = screen.getByRole('dialog')
     await user.type(within(dialog).getByLabelText('Label'), 'Third')
     await user.type(within(dialog).getByPlaceholderText('/notion-ticket {{input}}'), 'cmd3')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add prompt' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [, prompts] = saveMock.mock.calls[0]

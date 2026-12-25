@@ -302,14 +302,6 @@ describe('buttonStore.saveButtons / saveGroups error paths', () => {
     expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'no file' })
   })
 
-  it('updateGroup replaces the matching group only', async () => {
-    buttonApi.groupSave.mockResolvedValue(undefined)
-    useButtonStore.setState({ groups: [G({ id: 'g1' }), G({ id: 'g2' })] } as any)
-    await useButtonStore.getState().updateGroup(G({ id: 'g2', label: 'Renamed' as any } as any))
-    expect((useButtonStore.getState().groups.find((g: any) => g.id === 'g2') as any).label).toBe('Renamed')
-    expect((useButtonStore.getState().groups.find((g: any) => g.id === 'g1') as any).label).toBe('My Group')
-  })
-
   it('addGroup appends and persists', async () => {
     buttonApi.groupSave.mockResolvedValue(undefined)
     await useButtonStore.getState().addGroup(G({ id: 'g9' }))

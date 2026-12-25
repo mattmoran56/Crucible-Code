@@ -14,64 +14,56 @@ async function openUsagePanel(page: Page) {
   await page.getByRole('button', { name: 'Usage', exact: true }).click()
 }
 
-test.describe('Usage panel — rate limits', () => {
-  test.beforeEach(async ({ page }) => bootApp(page))
+const section = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
-  test('shows the Rate Limits section heading', async ({ page }) => {
+test.describe('Usage panel', () => {
+  test.beforeEach(async ({ page }) => {
+    await bootApp(page)
     await openUsagePanel(page)
-    await expect(page.getByText('Rate Limits', { exact: true })).toBeVisible()
   })
 
-  test('shows "no data" for both windows until a session pushes usage', async ({ page }) => {
-    // The mock backend never fires usage.onSessionUpdate, so the rate-limit
-    // rows render their empty states.
-    await openUsagePanel(page)
-    await expect(page.getByText(/5-hour: no data/)).toBeVisible()
-    await expect(page.getByText(/7-day: no data/)).toBeVisible()
+  test('shows every plan limit, the models included, with its percentage and reset', async ({ page }) => {
+    const limits = section(page, 'Limits')
+    await expect(limits.getByRole('meter')).toHaveCount(5)
+    await expect(limits.getByRole('meter', { name: 'Fable used' })).toHaveAttribute('aria-valuenow', '71')
+    await expect(limits.getByRole('listitem').filter({ hasText: 'Session (5h)' })).toContainText(/Resets in 3h \d+m\s*34%/)
+    await expect(limits.getByRole('listitem').filter({ hasText: 'Extra usage' })).toContainText('$12.40 of $50.00')
   })
 
-  test('closes when clicking the Usage button again', async ({ page }) => {
-    await openUsagePanel(page)
-    await expect(page.getByText('Rate Limits', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Usage', exact: true }).click()
-    await expect(page.getByText('Rate Limits', { exact: true })).not.toBeVisible()
-  })
-})
-
-test.describe('Usage panel — weekly activity', () => {
-  test.beforeEach(async ({ page }) => bootApp(page))
-
-  test('active session section waits for data', async ({ page }) => {
-    await openUsagePanel(page)
-    await expect(page.getByText('Active Session')).toBeVisible()
-    await expect(page.getByText('Waiting for data...')).toBeVisible()
+  test('loads what sessions have already spent, without waiting for a turn', async ({ page }) => {
+    const costs = section(page, 'Cost by session')
+    await expect(costs.getByRole('button')).toHaveText([
+      'fix-terminal-resize$6.13',
+      'add-pr-review$2.47',
+      'usage-tracking$0.82',
+    ])
   })
 
-  test('This Week totals aggregate the seven mock days', async ({ page }) => {
-    await openUsagePanel(page)
-    // Sums over mockUsageStats.dailyActivity: 383 messages, 25 sessions,
-    // 1,073 tool calls.
-    await expect(page.getByText('This Week')).toBeVisible()
-    await expect(page.getByText('383', { exact: true })).toBeVisible()
-    await expect(page.getByText('25', { exact: true })).toBeVisible()
-    await expect(page.getByText('1,073', { exact: true })).toBeVisible()
+  test('clicking a session in the cost list switches to it', async ({ page }) => {
+    await section(page, 'Cost by session').getByRole('button', { name: /add-pr-review/ }).click()
+    await expect(section(page, 'This session')).toContainText('$2.47')
+    await expect(
+      section(page, 'Cost by session').getByRole('button', { name: /add-pr-review/ })
+    ).toHaveAttribute('aria-current', 'true')
   })
 
-  test('labels the weekly metric columns', async ({ page }) => {
+  test('totals the last seven days', async ({ page }) => {
+    // Sums over mockUsageStats.dailyActivity.
+    await expect(section(page, 'Last 7 days')).toContainText('383 messages · 25 sessions · 1,073 tool calls')
+  })
+
+  test('closes from its header and from the activity bar', async ({ page }) => {
+    await page.getByRole('button', { name: 'Close panel' }).click()
+    await expect(section(page, 'Limits')).toHaveCount(0)
     await openUsagePanel(page)
-    await expect(page.getByText('Messages')).toBeVisible()
-    await expect(page.getByText('Sessions', { exact: true }).last()).toBeVisible()
-    await expect(page.getByText('Tool calls', { exact: true })).toBeVisible()
+    await expect(section(page, 'Limits')).toBeVisible()
+    await openUsagePanel(page)
+    await expect(section(page, 'Limits')).toHaveCount(0)
   })
 })
 
-test.describe('Usage panel — stays scoped to the active session', () => {
-  test.beforeEach(async ({ page }) => bootApp(page))
-
-  test('panel persists across session switches within a project', async ({ page }) => {
-    await openUsagePanel(page)
-    await expect(page.getByText('Rate Limits', { exact: true })).toBeVisible()
-    await page.getByText('fix-terminal-resize').first().click()
-    await expect(page.getByText('Rate Limits', { exact: true })).toBeVisible()
-  })
+test('the Usage button warns about the tightest limit with the panel closed', async ({ page }) => {
+  await bootApp(page)
+  await page.getByRole('button', { name: 'Usage', exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Usage: Fable 71% used')
 })

@@ -43,7 +43,6 @@ export function isDefaultView(view: PRRepoView): boolean {
 
 interface PRViewState {
   byRepo: Record<string, PRRepoView>
-  get: (repoPath: string) => PRRepoView
   patch: (repoPath: string, partial: Partial<PRRepoView>) => void
   reset: (repoPath: string) => void
 }
@@ -62,12 +61,8 @@ function save(byRepo: Record<string, PRRepoView>) {
   } catch { /* ignore */ }
 }
 
-export const usePRViewStore = create<PRViewState>((set, get) => ({
+export const usePRViewStore = create<PRViewState>((set) => ({
   byRepo: load(),
-
-  get: (repoPath: string) => {
-    return get().byRepo[repoPath] ?? DEFAULT_PR_VIEW
-  },
 
   patch: (repoPath: string, partial: Partial<PRRepoView>) =>
     set((state) => {

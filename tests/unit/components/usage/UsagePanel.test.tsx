@@ -1,269 +1,258 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { UsagePanel } from '../../../../src/renderer/components/usage/UsagePanel'
+import { lastSevenDays } from '../../../../src/renderer/components/usage/WeekActivity'
 import { useUsageStore } from '../../../../src/renderer/stores/usageStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
-import type { SessionUsage } from '../../../../src/shared/types'
+import { useProjectStore } from '../../../../src/renderer/stores/projectStore'
+import type { PlanUsage, SessionUsage } from '../../../../src/shared/types'
 
 const NOW_SEC = Math.floor(Date.now() / 1000)
 
-function makeUsage(overrides: Partial<SessionUsage> = {}): SessionUsage {
+function makeUsage(overrides: Partial<SessionUsage> = {}, cost: Partial<SessionUsage['cost']> = {}): SessionUsage {
   return {
     sessionId: 's1',
-    rateLimits: {
-      fiveHour: { usedPercentage: 42, resetsAt: NOW_SEC + 3660 },
-      sevenDay: { usedPercentage: 12, resetsAt: NOW_SEC + 86_400 },
-    },
     cost: {
       totalCostUsd: 1.23456,
       totalDurationMs: 65 * 60_000,
       totalApiDurationMs: 0,
       totalLinesAdded: 10,
       totalLinesRemoved: 2,
+      ...cost,
     },
     updatedAt: Date.now(),
     ...overrides,
   }
 }
 
-function isoDaysAgo(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
-}
+const limit = (label: string, usedPercentage: number, resetsAt: number | null = NOW_SEC + 3690): PlanUsage['limits'][number] => ({
+  id: label === 'Session (5h)' ? 'session' : `model:${label.toLowerCase()}`,
+  label,
+  scope: label === 'Session (5h)' ? 'session' : 'model',
+  usedPercentage,
+  resetsAt,
+})
 
-let fetchStats: ReturnType<typeof vi.fn>
-let fetchSubscription: ReturnType<typeof vi.fn>
+const makePlan = (overrides: Partial<PlanUsage> = {}): PlanUsage => ({
+  subscriptionType: 'max',
+  available: true,
+  limits: [limit('Session (5h)', 42.4), limit('Fable', 71), limit('Opus', 90)],
+  extraUsage: null,
+  fetchedAt: Date.now() - 2 * 60_000 - 5000,
+  ...overrides,
+})
+
+const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+const day = (days: number, messageCount: number, sessionCount = 1, toolCallCount = 1) => ({
+  date: isoDaysAgo(days),
+  messageCount,
+  sessionCount,
+  toolCallCount,
+})
+
+const fetchStats = vi.fn()
+const fetchPlanUsage = vi.fn()
+const setActiveSession = vi.fn()
+const onClose = vi.fn()
+
+const show = () => render(<UsagePanel onClose={onClose} />)
+const row = (name: string) => screen.getByText(name, { exact: true }).closest('li')!
 
 beforeEach(() => {
-  fetchStats = vi.fn()
-  fetchSubscription = vi.fn()
+  vi.clearAllMocks()
   useUsageStore.setState({
     sessionUsages: {},
     stats: null,
-    subscription: null,
-    statsLoading: false,
+    planUsage: null,
+    planUsageLoading: false,
     fetchStats,
-    fetchSubscription,
-  } as any)
-  useSessionStore.setState({ activeSessionId: null })
+    fetchPlanUsage,
+  })
+  useSessionStore.setState({
+    activeSessionId: null,
+    setActiveSession,
+    sessions: Array.from({ length: 7 }, (_, i) => ({ id: `s${i + 1}`, name: `Session ${i + 1}` })) as any,
+  })
+  useProjectStore.setState({
+    projects: [{ id: 'p1', name: 'P', repoPath: '/repo' }] as any,
+    activeProjectId: 'p1',
+    claudeAccounts: [],
+  })
 })
 
-describe('UsagePanel', () => {
-  it('fetches stats and subscription on mount', () => {
-    render(<UsagePanel />)
+describe('UsagePanel header', () => {
+  it('loads on open, and refresh asks the CLI again', async () => {
+    show()
     expect(fetchStats).toHaveBeenCalledTimes(1)
-    expect(fetchSubscription).toHaveBeenCalledTimes(1)
+    expect(fetchPlanUsage).toHaveBeenCalledWith()
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh usage' }))
+    expect(fetchPlanUsage).toHaveBeenLastCalledWith({ force: true })
+    expect(fetchStats).toHaveBeenCalledTimes(2)
   })
 
-  it('renders the Rate Limits heading', () => {
-    render(<UsagePanel />)
-    expect(screen.getByText('Rate Limits')).toBeInTheDocument()
-  })
-
-  it('omits the subscription badge when no subscription is loaded', () => {
-    render(<UsagePanel />)
-    expect(screen.queryByText('Max')).not.toBeInTheDocument()
-  })
-
-  it('shows the subscription badge when a subscription type exists', () => {
-    useUsageStore.setState({ subscription: { subscriptionType: 'Max', rateLimitTier: null } })
-    render(<UsagePanel />)
+  it('names the plan, and the account only when the project has its own', () => {
+    useUsageStore.setState({ planUsage: makePlan() })
+    const { unmount } = show()
     expect(screen.getByText('Max')).toBeInTheDocument()
-  })
+    unmount()
 
-  it('shows "no data" placeholders when there is no active usage', () => {
-    render(<UsagePanel />)
-    expect(screen.getByText('5-hour: no data')).toBeInTheDocument()
-    expect(screen.getByText('7-day: no data')).toBeInTheDocument()
-  })
-
-  it('renders both rate limit bars when the active session has usage', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
-    render(<UsagePanel />)
-    expect(screen.getByText('5-hour window')).toBeInTheDocument()
-    expect(screen.getByText('7-day window')).toBeInTheDocument()
-  })
-
-  it('rounds and displays the used percentage', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
-    render(<UsagePanel />)
-    expect(screen.getByText('42%')).toBeInTheDocument()
-    expect(screen.getByText('12%')).toBeInTheDocument()
-  })
-
-  it('clamps the percentage to 100', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({
-          rateLimits: { fiveHour: { usedPercentage: 250, resetsAt: NOW_SEC + 60 } },
-        }),
-      },
+    useProjectStore.setState({
+      projects: [{ id: 'p1', name: 'P', repoPath: '/repo', claudeAccountId: 'a1' }] as any,
+      claudeAccounts: [{ id: 'a1', label: 'Work', configDir: '/cfg' }],
     })
-    render(<UsagePanel />)
+    show()
+    expect(screen.getByText('Max · Work')).toBeInTheDocument()
+  })
+
+  it('closes', async () => {
+    show()
+    await userEvent.click(screen.getByRole('button', { name: 'Close panel' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+})
+
+describe('UsagePanel limits', () => {
+  it('shows every limit with its percentage, meter, tone and reset', () => {
+    useUsageStore.setState({ planUsage: makePlan() })
+    show()
+    expect(row('Session (5h)')).toHaveTextContent('Resets in 1h 1m')
+    expect(row('Session (5h)')).toHaveTextContent('42%')
+    expect(screen.getByRole('meter', { name: 'Fable used' })).toHaveAttribute('aria-valuenow', '71')
+    expect(within(row('Fable')).getByText('71%')).toHaveClass('text-warning')
+    expect(within(row('Opus')).getByText('90%')).toHaveClass('text-danger')
+    expect(screen.getByText('Updated 2m ago')).toBeInTheDocument()
+  })
+
+  it('does not report a window that has already reset as used', () => {
+    useUsageStore.setState({ planUsage: makePlan({ limits: [limit('Fable', 97, NOW_SEC - 10)] }) })
+    show()
+    expect(row('Fable')).toHaveTextContent('Fable0%')
+  })
+
+  it('clamps a reading above 100', () => {
+    useUsageStore.setState({ planUsage: makePlan({ limits: [limit('Fable', 250)] }) })
+    show()
     expect(screen.getByText('100%')).toBeInTheDocument()
   })
 
-  it('shows hours and minutes until reset', () => {
-    // 1h 1m 30s from a test-time "now" — mid-minute so elapsed milliseconds
-    // between setState and render can't flip the floored minute.
-    const nowSec = Math.floor(Date.now() / 1000)
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({
-          rateLimits: {
-            fiveHour: { usedPercentage: 42, resetsAt: nowSec + 3690 },
-            sevenDay: { usedPercentage: 12, resetsAt: nowSec + 86_400 },
-          },
-        }),
-      },
-    })
-    render(<UsagePanel />)
-    expect(screen.getByText('resets in 1h 1m')).toBeInTheDocument()
+  it('shows extra usage only when it is switched on', () => {
+    const extraUsage = { enabled: true, usedAmount: 12.4, limitAmount: 50, currency: 'USD', usedPercentage: 24.8 }
+    useUsageStore.setState({ planUsage: makePlan({ extraUsage }) })
+    const { unmount } = show()
+    expect(row('Extra usage')).toHaveTextContent('$12.40 of $50.00')
+    unmount()
+
+    useUsageStore.setState({ planUsage: makePlan({ extraUsage: { ...extraUsage, enabled: false } }) })
+    show()
+    expect(screen.queryByText('Extra usage')).not.toBeInTheDocument()
   })
 
-  it('shows minutes only for sub-hour resets and "now" for past resets', () => {
-    // Compute "now" at test time (not module load) and aim for the middle of
-    // a minute so wall-clock drift between setState and render can't flip the
-    // floored minute count.
-    const nowSec = Math.floor(Date.now() / 1000)
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({
-          rateLimits: {
-            fiveHour: { usedPercentage: 10, resetsAt: nowSec + 510 },
-            sevenDay: { usedPercentage: 10, resetsAt: nowSec - 10 },
-          },
-        }),
-      },
-    })
-    render(<UsagePanel />)
-    expect(screen.getByText('resets in 8m')).toBeInTheDocument()
-    expect(screen.getByText('resets in now')).toBeInTheDocument()
+  it('leaves out the cap when extra usage has none', () => {
+    const extraUsage = { enabled: true, usedAmount: 3, limitAmount: null, currency: 'USD', usedPercentage: null }
+    useUsageStore.setState({ planUsage: makePlan({ extraUsage }) })
+    show()
+    expect(row('Extra usage')).toHaveTextContent('$3.00 spent')
+    expect(screen.queryByRole('meter', { name: 'Extra usage used' })).not.toBeInTheDocument()
   })
 
-  it('colors high usage with the danger variable', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({
-          rateLimits: { fiveHour: { usedPercentage: 90, resetsAt: NOW_SEC + 60 } },
-        }),
-      },
-    })
-    render(<UsagePanel />)
-    expect((screen.getByText('90%') as HTMLElement).style.color).toBe('var(--color-danger)')
+  it('says why when there is nothing to show', () => {
+    const { unmount } = show()
+    expect(screen.getByText('Limits not known yet')).toBeInTheDocument()
+    unmount()
+
+    useUsageStore.setState({ planUsage: makePlan({ subscriptionType: null, available: false, limits: [] }) })
+    show()
+    expect(screen.getByText('No plan limits')).toBeInTheDocument()
+    expect(screen.getByText(/API key or is signed out/)).toBeInTheDocument()
   })
 
-  it('colors mid usage with the warning variable', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({
-          rateLimits: { fiveHour: { usedPercentage: 60, resetsAt: NOW_SEC + 60 } },
-        }),
-      },
-    })
-    render(<UsagePanel />)
-    expect((screen.getByText('60%') as HTMLElement).style.color).toBe('var(--color-warning)')
+  it('shows progress, not an explanation, while the first answer loads', () => {
+    useUsageStore.setState({ planUsageLoading: true })
+    show()
+    expect(screen.getByRole('status', { name: 'Loading plan limits' })).toBeInTheDocument()
+    expect(screen.queryByText('Limits not known yet')).not.toBeInTheDocument()
   })
+})
 
-  it('colors low usage with the success variable', () => {
+describe('UsagePanel spend', () => {
+  it('shows the active session: cost, time and lines', () => {
     useSessionStore.setState({ activeSessionId: 's1' })
     useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
-    render(<UsagePanel />)
-    expect((screen.getByText('42%') as HTMLElement).style.color).toBe('var(--color-success)')
+    show()
+    const section = within(screen.getByRole('region', { name: 'This session' }))
+    expect(section.getByText('$1.23')).toBeInTheDocument()
+    expect(section.getByText('1h 5m')).toBeInTheDocument()
+    expect(section.getByText('+10')).toBeInTheDocument()
+    expect(section.getByText('-2')).toBeInTheDocument()
   })
 
-  it('says "No active session" when nothing is selected', () => {
-    render(<UsagePanel />)
-    expect(screen.getByText('No active session')).toBeInTheDocument()
-  })
-
-  it('says "Waiting for data..." when a session is active but has no usage yet', () => {
-    useSessionStore.setState({ activeSessionId: 's-without-usage' })
-    render(<UsagePanel />)
-    expect(screen.getByText('Waiting for data...')).toBeInTheDocument()
-  })
-
-  it('formats the active session cost to four decimals', () => {
+  it('leaves lines out for agent tabs, which do not report them', () => {
     useSessionStore.setState({ activeSessionId: 's1' })
+    useUsageStore.setState({ sessionUsages: { s1: makeUsage({ source: 'stream' }) } })
+    show()
+    expect(screen.queryByText('Lines')).not.toBeInTheDocument()
+  })
+
+  it('hides the session block when the active session has reported nothing', () => {
+    useSessionStore.setState({ activeSessionId: 's2' })
     useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
-    render(<UsagePanel />)
-    expect(screen.getByText('$1.2346')).toBeInTheDocument()
+    show()
+    expect(screen.queryByRole('region', { name: 'This session' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Cost by session' })).not.toBeInTheDocument()
   })
 
-  it('formats the session duration with hours and lines added/removed', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
-    useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
-    render(<UsagePanel />)
-    expect(screen.getByText('1h 5m')).toBeInTheDocument()
-    expect(screen.getByText('+10')).toBeInTheDocument()
-    expect(screen.getByText('-2')).toBeInTheDocument()
-  })
-
-  it('formats sub-hour durations in minutes', () => {
-    useSessionStore.setState({ activeSessionId: 's1' })
+  it('ranks sessions by cost, marks the active one and switches on click', async () => {
+    useSessionStore.setState({ activeSessionId: 's2' })
     useUsageStore.setState({
       sessionUsages: {
-        s1: makeUsage({
-          cost: {
-            totalCostUsd: 0,
-            totalDurationMs: 42 * 60_000,
-            totalApiDurationMs: 0,
-            totalLinesAdded: 0,
-            totalLinesRemoved: 0,
-          },
-        }),
+        s1: makeUsage({}, { totalCostUsd: 1 }),
+        s2: makeUsage({ sessionId: 's2' }, { totalCostUsd: 5.5 }),
+        s3: makeUsage({ sessionId: 's3' }, { totalCostUsd: 0 }),
+        elsewhere: makeUsage({ sessionId: 'elsewhere' }, { totalCostUsd: 99 }),
       },
     })
-    render(<UsagePanel />)
-    expect(screen.getByText('42m')).toBeInTheDocument()
+    show()
+    const section = within(screen.getByRole('region', { name: 'Cost by session' }))
+    expect(section.getAllByRole('button').map((b) => b.textContent)).toEqual(['Session 2$5.50', 'Session 1$1.00'])
+    expect(section.getByText('$6.50 total')).toBeInTheDocument()
+    expect(section.getByRole('button', { name: /Session 2/ })).toHaveAttribute('aria-current', 'true')
+    await userEvent.click(section.getByRole('button', { name: /Session 1/ }))
+    expect(setActiveSession).toHaveBeenCalledWith('s1', '/repo')
   })
 
-  it('shows "Loading..." while stats are loading', () => {
-    useUsageStore.setState({ statsLoading: true })
-    render(<UsagePanel />)
-    expect(screen.getByText('Loading...')).toBeInTheDocument()
-  })
-
-  it('shows "No stats available" when stats are missing', () => {
-    render(<UsagePanel />)
-    expect(screen.getByText('No stats available')).toBeInTheDocument()
-  })
-
-  it('sums only the last 7 days of activity', () => {
+  it('lists the top five until asked for all', async () => {
     useUsageStore.setState({
-      stats: {
-        dailyActivity: [
-          { date: isoDaysAgo(1), messageCount: 100, sessionCount: 2, toolCallCount: 30 },
-          { date: isoDaysAgo(3), messageCount: 50, sessionCount: 1, toolCallCount: 20 },
-          { date: isoDaysAgo(30), messageCount: 9999, sessionCount: 99, toolCallCount: 999 },
-        ],
-        totalSessions: 0,
-        totalMessages: 0,
-      },
+      sessionUsages: Object.fromEntries(
+        Array.from({ length: 7 }, (_, i) => [`s${i + 1}`, makeUsage({}, { totalCostUsd: 7 - i })])
+      ),
     })
-    render(<UsagePanel />)
-    expect(screen.getByText('Last 7 days')).toBeInTheDocument()
-    expect(screen.getByText('150')).toBeInTheDocument() // messages
-    expect(screen.getByText('3')).toBeInTheDocument() // sessions
-    expect(screen.getByText('50')).toBeInTheDocument() // tool calls
-    expect(screen.queryByText('10,099')).not.toBeInTheDocument()
+    show()
+    expect(screen.queryByText('Session 6')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 7' }))
+    expect(screen.getByText('Session 6')).toBeInTheDocument()
+  })
+})
+
+describe('UsagePanel week', () => {
+  const setDays = (dailyActivity: ReturnType<typeof day>[]) =>
+    useUsageStore.setState({ stats: { dailyActivity, totalSessions: 0, totalMessages: 0 } })
+
+  it('covers exactly seven days, with quiet days filled in', () => {
+    const week = lastSevenDays([day(7, 999), day(6, 3), day(0, 5)], Date.now())
+    expect(week.map((d) => d.messageCount)).toEqual([3, 0, 0, 0, 0, 0, 5])
   })
 
-  it('labels the weekly stat boxes', () => {
-    useUsageStore.setState({
-      stats: { dailyActivity: [], totalSessions: 0, totalMessages: 0 },
-    })
-    render(<UsagePanel />)
-    expect(screen.getByText('Messages')).toBeInTheDocument()
-    expect(screen.getByText('Sessions')).toBeInTheDocument()
-    expect(screen.getByText('Tool calls')).toBeInTheDocument()
+  it('totals the week in one line and names each day in the chart', () => {
+    setDays([day(1, 1100, 2, 30), day(3, 50, 1, 20), day(30, 9999, 99, 999)])
+    show()
+    expect(screen.getByText('1,150 messages · 3 sessions · 50 tool calls')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /1,100 messages/ })).toBeInTheDocument()
+  })
+
+  it('is hidden when there was no activity', () => {
+    setDays([day(30, 9999)])
+    show()
+    expect(screen.queryByText('Last 7 days')).not.toBeInTheDocument()
   })
 })

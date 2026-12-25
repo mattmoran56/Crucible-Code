@@ -1,7 +1,13 @@
-import React from 'react'
-import { Tooltip } from '../ui'
+import React, { useEffect } from 'react'
+import { IconButton, StatusDot, usageTone } from '../ui'
+import { NotesIcon, SandboxIcon, UsageIcon, type IconComponent } from '../ui/icons'
 import { CustomButtonBar } from '../buttons/CustomButtonBar'
 import { useProjectStore } from '../../stores/projectStore'
+import { useSessionStore } from '../../stores/sessionStore'
+import { useUsageStore } from '../../stores/usageStore'
+import { usePlanUsagePolling } from '../../hooks/usePlanUsagePolling'
+import { useNow } from '../../hooks/useNow'
+import { mergedPlanLimits, tightestLimit } from '../../lib/planLimits'
 
 interface RightActivityBarProps {
   activePanel: string | null
@@ -13,75 +19,61 @@ export function RightActivityBar({ activePanel, onToggle }: RightActivityBarProp
   const sandboxerEnabled = useProjectStore(
     (s) => !!s.projects.find((p) => p.id === s.activeProjectId)?.sandboxer?.enabled
   )
-  return (
-    <div
-      className="flex flex-col items-center bg-bg-secondary border-l border-border flex-shrink-0"
-      style={{ width: 44, paddingTop: 8 }}
+
+  const panelButton = (id: string, name: string, Icon: IconComponent) => (
+    <IconButton
+      size="md"
+      label={name}
+      tooltipSide="left"
+      active={activePanel === id}
+      aria-pressed={activePanel === id}
+      onClick={() => onToggle(id)}
     >
-      <Tooltip content="Notes" side="left">
-        <button
-          aria-label="Notes"
-          onClick={() => onToggle('notes')}
-          className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            activePanel === 'notes'
-              ? 'bg-accent/15 text-accent'
-              : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
-          }`}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" />
-            <rect x="6" y="4" width="16" height="16" rx="2" />
-            <path d="M12 8v8" /><path d="M8 12h8" />
-          </svg>
-        </button>
-      </Tooltip>
+      <Icon size={16} />
+    </IconButton>
+  )
 
-      <Tooltip content="Usage" side="left">
-        <button
-          aria-label="Usage"
-          onClick={() => onToggle('usage')}
-          className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            activePanel === 'usage'
-              ? 'bg-accent/15 text-accent'
-              : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
-          }`}
-          style={{ marginTop: 4 }}
-        >
-          {/* Gauge/speedometer icon */}
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" />
-            <path d="M12 6v2" />
-            <path d="M6.93 8.93l1.41 1.41" />
-            <path d="M6 14h2" />
-            <path d="M14.5 9.5L12 12" />
-          </svg>
-        </button>
-      </Tooltip>
-
-      {sandboxerEnabled && (
-        <Tooltip content="Sandbox" side="left">
-          <button
-            aria-label="Sandbox"
-            onClick={() => onToggle('sandbox')}
-            className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              activePanel === 'sandbox'
-                ? 'bg-accent/15 text-accent'
-                : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
-            }`}
-            style={{ marginTop: 4 }}
-          >
-            {/* Container/box icon */}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-              <path d="M3.27 6.96L12 12.01l8.73-5.05" />
-              <path d="M12 22.08V12" />
-            </svg>
-          </button>
-        </Tooltip>
-      )}
-
-      {/* Custom buttons */}
+  return (
+    <div className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-l border-border bg-bg-secondary pt-2">
+      {panelButton('notes', 'Notes', NotesIcon)}
+      <UsageButton active={activePanel === 'usage'} onClick={() => onToggle('usage')} />
+      {sandboxerEnabled ? panelButton('sandbox', 'Sandbox', SandboxIcon) : null}
       <CustomButtonBar placement="right-activity-bar" />
     </div>
+  )
+}
+
+/** Opens the usage panel, and warns by itself once any limit is nearly used up. */
+function UsageButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+  usePlanUsagePolling()
+  const { planUsage, sessionUsages, fetchSessionUsages } = useUsageStore()
+  const activeSessionId = useSessionStore((s) => s.activeSessionId)
+  const sessionIds = useSessionStore((s) => s.sessions.map((session) => session.id).join('\n'))
+  const now = useNow(60_000)
+
+  useEffect(() => {
+    if (sessionIds) void fetchSessionUsages(sessionIds.split('\n'))
+  }, [sessionIds, fetchSessionUsages])
+
+  const tightest = tightestLimit(mergedPlanLimits(planUsage, sessionUsages, activeSessionId, now))
+  const tone = usageTone(tightest?.usedPercentage ?? 0)
+  const warning =
+    tightest && tone !== 'accent' ? `${tightest.label} ${Math.round(tightest.usedPercentage)}% used` : null
+
+  return (
+    <IconButton
+      size="md"
+      label={warning ? `Usage: ${warning}` : 'Usage'}
+      aria-label="Usage"
+      aria-description={warning ?? undefined}
+      tooltipSide="left"
+      active={active}
+      aria-pressed={active}
+      className="relative"
+      onClick={onClick}
+    >
+      <UsageIcon size={16} />
+      {warning ? <StatusDot tone={tone} className="absolute right-1 top-1 ring-2 ring-bg-secondary" /> : null}
+    </IconButton>
   )
 }

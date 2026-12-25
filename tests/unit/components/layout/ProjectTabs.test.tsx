@@ -40,7 +40,7 @@ beforeEach(() => {
   useProjectStore.setState({ projects, activeProjectId: 'a', windowId: null, tabIds: [] })
 })
 
-const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.replace('×', '').trim())
+const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.trim())
 
 describe('ProjectTabs dragging without a window manager', () => {
   it('reorders tabs live and commits on release', async () => {
@@ -110,13 +110,13 @@ describe('ProjectTabs hidden projects', () => {
     expect(tabNames()).toEqual(['alpha', 'gamma'])
   })
 
-  it('right-click → Hide Project hides it', async () => {
+  it('right-click → Hide project hides it', async () => {
     const update = vi.fn(async (p: any) => projects.map((q) => (q.id === p.id ? p : q)))
     ;(window as any).api.project.update = update
     render(<ProjectTabs />)
     fireEvent.contextMenu(screen.getByRole('tab', { name: /beta/ }))
     await act(async () => {
-      fireEvent.click(await screen.findByText('Hide Project'))
+      fireEvent.click(await screen.findByText('Hide project'))
     })
     expect(update).toHaveBeenCalledWith({ ...projects[1], hidden: true })
     expect(tabNames()).toEqual(['alpha', 'gamma'])

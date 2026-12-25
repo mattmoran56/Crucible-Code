@@ -1,34 +1,32 @@
 import React, { useState } from 'react'
 import { useToastStore } from '../../stores/toastStore'
+import { Button } from '../ui'
+import { CopyIcon } from '../ui/icons'
 
 interface SuggestionBlockProps {
   text: string
-  /** PR author / commenter — used for the apply commit message */
+  /** Named in the commit that applies it. */
   author: string
-  /** First line the suggestion replaces (1-based) */
+  /** First and last line it replaces, from 1. */
   startLine: number
-  /** Last line the suggestion replaces (1-based, inclusive) */
   endLine: number
   onApply?: (startLine: number, endLine: number, newText: string, author: string) => void | Promise<void>
 }
 
+/** A change a reviewer proposes, ready to commit. */
 export function SuggestionBlock({ text, author, startLine, endLine, onApply }: SuggestionBlockProps) {
   const [busy, setBusy] = useState(false)
-  const lineLabel = startLine === endLine
-    ? `Line ${startLine}`
-    : `Lines ${startLine}–${endLine}`
 
-  const handleApply = async () => {
-    if (!onApply) return
+  const apply = async () => {
     setBusy(true)
     try {
-      await onApply(startLine, endLine, text, author)
+      await onApply?.(startLine, endLine, text, author)
     } finally {
       setBusy(false)
     }
   }
 
-  const handleCopy = async () => {
+  const copy = async () => {
     const { addToast } = useToastStore.getState()
     try {
       await navigator.clipboard.writeText(text)
@@ -38,44 +36,34 @@ export function SuggestionBlock({ text, author, startLine, endLine, onApply }: S
     }
   }
 
-  const lines = text.split('\n')
-
   return (
-    <div className="border border-border rounded my-2 overflow-hidden bg-bg">
-      <div
-        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-[10px] text-text-muted"
-        style={{ padding: '4px 10px' }}
-      >
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="text-accent">
-          <path d="M2 4.75A2.75 2.75 0 0 1 4.75 2h6.5A2.75 2.75 0 0 1 14 4.75v6.5A2.75 2.75 0 0 1 11.25 14h-6.5A2.75 2.75 0 0 1 2 11.25v-6.5zm6.78.97a.75.75 0 0 0-1.06 0L4.97 8.47a.75.75 0 0 0 0 1.06l2.75 2.75a.75.75 0 1 0 1.06-1.06L7.06 9.5h4.19a.75.75 0 0 0 0-1.5H7.06l1.72-1.72a.75.75 0 0 0 0-1.06z" />
-        </svg>
-        <span className="font-medium text-text">Suggested change</span>
-        <span>· {lineLabel}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            className="text-text-muted hover:text-text rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            style={{ padding: '2px 6px' }}
-            onClick={handleCopy}
-            disabled={busy}
-          >
+    <div className="my-1 overflow-hidden rounded-md border border-border bg-bg">
+      <div className="flex items-center gap-2 border-b border-border py-1 pl-3 pr-1 text-xs text-text-muted">
+        <span className="shrink-0 font-medium text-text">Suggested change</span>
+        <span className="min-w-0 truncate">
+          {startLine === endLine ? `Line ${startLine}` : `Lines ${startLine}–${endLine}`}
+        </span>
+        <span className="ml-auto flex shrink-0 gap-1">
+          <Button variant="ghost" size="sm" icon={CopyIcon} onClick={() => void copy()}>
             Copy
-          </button>
-          <button
-            className="bg-accent text-bg rounded hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-            style={{ padding: '2px 8px' }}
-            onClick={handleApply}
-            disabled={busy || !onApply}
-            title={onApply ? 'Write change to worktree and commit' : 'Branch is not checked out — open in a worktree to apply'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={busy}
+            disabled={!onApply}
+            title={onApply ? 'Write the change to the worktree and commit it' : 'Open the branch in a worktree to apply this'}
+            onClick={() => void apply()}
           >
-            {busy ? 'Applying…' : 'Apply suggestion'}
-          </button>
-        </div>
+            Apply suggestion
+          </Button>
+        </span>
       </div>
-      <pre className="font-mono text-xs whitespace-pre-wrap break-all bg-bg" style={{ padding: '6px 10px' }}>
-        {lines.map((l, i) => (
-          <div key={i} className="bg-success/10">
-            <span className="text-success select-none mr-1">+</span>
-            {l || ' '}
+      <pre className="whitespace-pre-wrap break-all bg-success-subtle px-3 py-1.5 font-mono text-sm text-text">
+        {text.split('\n').map((line, i) => (
+          <div key={i}>
+            <span className="mr-2 select-none text-success">+</span>
+            {line || ' '}
           </div>
         ))}
       </pre>

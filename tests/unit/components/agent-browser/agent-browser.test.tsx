@@ -138,7 +138,7 @@ describe('AgentBrowserSplit', () => {
     expect(click).toBe(false) // default prevented: no popup window
     expect(useAgentBrowserStore.getState().pages.s1?.url).toBe('https://github.com/acme/repo/pull/12')
     expect(screen.getByTestId('agent-browser')).toBeTruthy()
-    expect(screen.getByTestId('agent-browser-url').textContent).toBe('github.com/acme/repo/pull/12')
+    expect(screen.getByRole('textbox', { name: 'Address' })).toHaveValue('github.com/acme/repo/pull/12')
     expect(openExternal).not.toHaveBeenCalled()
   })
 
@@ -162,6 +162,20 @@ describe('AgentBrowserSplit', () => {
     act(() => useAgentBrowserStore.getState().setNav('s1', { url: 'https://github.com/acme/repo/pull/12/files' }))
     fireEvent.click(screen.getByRole('button', { name: /open in browser/i }))
     expect(openExternal).toHaveBeenCalledWith('https://github.com/acme/repo/pull/12/files')
+  })
+
+  it('goes to an address typed into the field, and leaves anything else alone', () => {
+    renderSplit()
+    fireEvent.click(screen.getByText('the PR'))
+    const field = screen.getByRole('textbox', { name: 'Address' })
+    fireEvent.change(field, { target: { value: 'not an address' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(useAgentBrowserStore.getState().pages.s1.url).toBe('https://github.com/acme/repo/pull/12')
+    fireEvent.change(field, { target: { value: 'example.com/docs' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(useAgentBrowserStore.getState().pages.s1.url).toBe('https://example.com/docs')
+    expect(field).toHaveValue('example.com/docs')
   })
 
   it('closes the panel after it slides out', () => {

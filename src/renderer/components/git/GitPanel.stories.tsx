@@ -11,7 +11,7 @@ const meta: Meta<typeof GitPanel> = {
       resetStores()
       setupStoresForStory({ activeWorkspaceTab: 'git' })
       return (
-        <div style={{ height: '600px', display: 'flex', background: 'var(--color-bg)' }}>
+        <div className="flex h-screen bg-bg">
           <Story />
         </div>
       )

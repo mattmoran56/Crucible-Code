@@ -68,7 +68,6 @@ const makeDetail = (): PRDetail => ({
   title: 'Test PR',
   body: 'PR description',
   author: 'alice',
-  authorAssociation: 'OWNER',
   state: 'OPEN',
   isDraft: false,
   baseRefName: 'main',
@@ -145,8 +144,8 @@ describe('PRConversationTab — review threads section', () => {
       makeThread({ id: 'c', path: 'src/bar.ts', line: 1 }),
     ])
     render(<PRConversationTab />)
-    expect(screen.getByText('src/foo.ts')).toBeInTheDocument()
-    expect(screen.getByText('src/bar.ts')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'src/foo.ts' })).getAllByText(/^Line/)).toHaveLength(2)
+    expect(screen.getByRole('region', { name: 'src/bar.ts' })).toBeInTheDocument()
   })
 
   it('shows "Line N" for single-line threads and "Lines N–M" for multi-line', () => {
@@ -195,6 +194,31 @@ describe('PRConversationTab — review threads section', () => {
     expect(apiMocks.replyThread).toHaveBeenCalledWith(REPO_PATH, PR_NUMBER, 555, 'Sounds good')
   })
 
+  it('keeps the reply when GitHub refuses it', async () => {
+    const user = userEvent.setup()
+    apiMocks.replyThread.mockRejectedValue(new Error('locked thread'))
+    seedStores([makeThread({})])
+    render(<PRConversationTab />)
+    await user.click(screen.getByRole('button', { name: 'Reply' }))
+    await user.type(screen.getByRole('textbox', { name: 'Reply' }), 'Sounds good')
+    await user.click(screen.getByRole('button', { name: 'Reply' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('locked thread')
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Sounds good')
+  })
+
+  it('opens a thread’s file in the Files tab', async () => {
+    const user = userEvent.setup()
+    seedStores([makeThread({})], { selectedCommitHash: 'abc', commentFilter: 'unresolved' })
+    render(<PRConversationTab />)
+    await user.click(screen.getByRole('button', { name: /foo\.ts/ }))
+    expect(usePRReviewStore.getState()).toMatchObject({
+      activeTab: 'files',
+      selectedFilePath: 'src/foo.ts',
+      selectedCommitHash: null,
+      commentFilter: 'all',
+    })
+  })
+
   it('shows the empty-state copy only when both issue comments and review threads are empty', () => {
     seedStores([], { conversationComments: [] } as any)
     const { rerender } = render(<PRConversationTab />)
@@ -213,7 +237,7 @@ describe('PRConversationTab — review threads section', () => {
       }),
     ])
     render(<PRConversationTab />)
-    const fileGroup = screen.getByText('src/foo.ts').parentElement!
+    const fileGroup = screen.getByRole('region', { name: 'src/foo.ts' })
     expect(within(fileGroup).getByText(/Inline review feedback here/)).toBeInTheDocument()
   })
 })

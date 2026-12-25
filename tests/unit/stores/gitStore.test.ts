@@ -13,7 +13,7 @@ beforeEach(() => {
   ;(window as any).api = {
     git: { log, diff, fileDiff, workingFileDiff, workingFiles, commitStatuses },
   }
-  useGitStore.getState().clear()
+  useGitStore.setState(useGitStore.getInitialState())
 })
 
 describe('gitStore.loadCommits', () => {
@@ -62,15 +62,100 @@ describe('gitStore.selectCommit', () => {
     expect(diff).not.toHaveBeenCalled()
   })
 
-  it('fetches diff for a real hash and resets file selection', async () => {
+  it('fetches the files of a real hash and shows the first one', async () => {
     useGitStore.setState({ selectedFilePath: 'b.ts', filePatch: 'old' } as any)
     diff.mockResolvedValue([{ filePath: 'a.ts', status: 'added', insertions: 1, deletions: 0 }])
+    fileDiff.mockResolvedValue('@@a@@')
     await useGitStore.getState().selectCommit('/repo', 'h1')
     expect(diff).toHaveBeenCalledWith('/repo', 'h1')
     expect(useGitStore.getState().selectedCommitHash).toBe('h1')
     expect(useGitStore.getState().changedFiles).toHaveLength(1)
-    expect(useGitStore.getState().selectedFilePath).toBeNull()
-    expect(useGitStore.getState().filePatch).toBeNull()
+    expect(fileDiff).toHaveBeenCalledWith('/repo', 'h1', 'a.ts')
+    expect(useGitStore.getState().selectedFilePath).toBe('a.ts')
+    expect(useGitStore.getState().filePatch).toBe('@@a@@')
+  })
+})
+
+describe('gitStore.refresh', () => {
+  const file = (filePath: string) => ({ filePath, status: 'modified', insertions: 1, deletions: 0 })
+  const commit = (hash: string) => ({ hash, message: hash, author: 'me', date: 'd' })
+
+  beforeEach(() => {
+    log.mockResolvedValue([commit('h1'), commit('h2')])
+    workingFiles.mockResolvedValue([])
+    commitStatuses.mockResolvedValue({ unpushedHashes: [], newBranchHashes: [] })
+    diff.mockResolvedValue([file('c.ts')])
+    fileDiff.mockResolvedValue('@@commit@@')
+    workingFileDiff.mockResolvedValue('@@one@@')
+  })
+
+  it('opens on the uncommitted changes and their first file', async () => {
+    workingFiles.mockResolvedValue([file('a.ts'), file('b.ts')])
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState()).toMatchObject({
+      selectedCommitHash: WORKING_CHANGES_HASH,
+      selectedFilePath: 'a.ts',
+      filePatch: '@@one@@',
+    })
+  })
+
+  it('opens on the latest commit when the worktree is clean, even if another load fails', async () => {
+    commitStatuses.mockRejectedValue(new Error('no remote'))
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState()).toMatchObject({
+      selectedCommitHash: 'h1',
+      selectedFilePath: 'c.ts',
+      filePatch: '@@commit@@',
+    })
+  })
+
+  it('leaves a selection alone, and replaces one that was rebased away', async () => {
+    await useGitStore.getState().refresh('/repo')
+    await useGitStore.getState().selectCommit('/repo', 'h2')
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState().selectedCommitHash).toBe('h2')
+    log.mockResolvedValue([commit('h3')])
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState().selectedCommitHash).toBe('h3')
+  })
+
+  it('brings the open working diff up to date as the file changes', async () => {
+    workingFiles.mockResolvedValue([file('a.ts')])
+    await useGitStore.getState().refresh('/repo')
+    workingFileDiff.mockResolvedValue('@@two@@')
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState().filePatch).toBe('@@two@@')
+  })
+
+  it('moves on when the open file has no changes left', async () => {
+    workingFiles.mockResolvedValue([file('a.ts'), file('b.ts')])
+    await useGitStore.getState().refresh('/repo')
+    workingFiles.mockResolvedValue([file('b.ts')])
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState().selectedFilePath).toBe('b.ts')
+    workingFiles.mockResolvedValue([])
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState()).toMatchObject({ selectedFilePath: null, filePatch: null })
+  })
+
+  it('keeps the same objects when nothing changed', async () => {
+    await useGitStore.getState().refresh('/repo')
+    const before = useGitStore.getState()
+    log.mockResolvedValue([commit('h1'), commit('h2')])
+    await useGitStore.getState().refresh('/repo')
+    expect(useGitStore.getState().commits).toBe(before.commits)
+    expect(useGitStore.getState().commitStatuses).toBe(before.commitStatuses)
+  })
+
+  it('ignores answers for a worktree that is no longer open', async () => {
+    useGitStore.getState().open('/one')
+    let resolve: (v: unknown) => void = () => {}
+    log.mockImplementationOnce(() => new Promise((r) => { resolve = r }))
+    const slow = useGitStore.getState().refresh('/one')
+    useGitStore.getState().open('/two')
+    resolve([commit('from-one')])
+    await slow
+    expect(useGitStore.getState()).toMatchObject({ commits: [], workingFiles: [], selectedCommitHash: null })
   })
 })
 
@@ -192,7 +277,7 @@ describe('gitStore concurrent loads', () => {
     expect(useGitStore.getState().commits[0].hash).toBe('first')
   })
 
-  it('a stale selectCommit diff overwrites the newer selection results', async () => {
+  it('drops the files of a commit that is no longer selected', async () => {
     let resolveSlow: (v: any) => void = () => {}
     diff
       .mockImplementationOnce(() => new Promise((r) => { resolveSlow = r }))
@@ -203,9 +288,8 @@ describe('gitStore concurrent loads', () => {
     expect(useGitStore.getState().changedFiles[0].filePath).toBe('h2.ts')
     resolveSlow([{ filePath: 'h1.ts', status: 'added', insertions: 1, deletions: 0 }])
     await slow
-    // Current behavior: the hash stays h2 but the late diff payload lands anyway.
     expect(useGitStore.getState().selectedCommitHash).toBe('h2')
-    expect(useGitStore.getState().changedFiles[0].filePath).toBe('h1.ts')
+    expect(useGitStore.getState().changedFiles[0].filePath).toBe('h2.ts')
   })
 })
 
@@ -257,28 +341,5 @@ describe('gitStore empty results', () => {
     fileDiff.mockResolvedValue('')
     await useGitStore.getState().selectFile('/repo', 'h1', 'renamed-only.ts')
     expect(useGitStore.getState().filePatch).toBe('')
-  })
-})
-
-describe('gitStore.clear', () => {
-  it('resets all derived state', () => {
-    useGitStore.setState({
-      commits: [{ hash: 'a', message: 'm', author: 'a', date: 'd' }],
-      selectedCommitHash: 'a',
-      changedFiles: [{ filePath: 'a', status: 'modified', insertions: 0, deletions: 0 }],
-      selectedFilePath: 'a',
-      filePatch: 'x',
-      workingFiles: [{ filePath: 'a', status: 'modified', insertions: 0, deletions: 0 }],
-      commitStatuses: { unpushedHashes: ['a'], newBranchHashes: ['b'] },
-    } as any)
-    useGitStore.getState().clear()
-    const s = useGitStore.getState()
-    expect(s.commits).toEqual([])
-    expect(s.selectedCommitHash).toBeNull()
-    expect(s.changedFiles).toEqual([])
-    expect(s.selectedFilePath).toBeNull()
-    expect(s.filePatch).toBeNull()
-    expect(s.workingFiles).toEqual([])
-    expect(s.commitStatuses).toEqual({ unpushedHashes: [], newBranchHashes: [] })
   })
 })

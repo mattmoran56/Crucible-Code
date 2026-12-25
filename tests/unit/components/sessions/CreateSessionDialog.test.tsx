@@ -35,17 +35,17 @@ const started = (request: Record<string, unknown>) =>
   expect(startSession).toHaveBeenCalledWith({ projectId: 'p1', repoPath: '/repo', ...request })
 
 describe('<CreateSessionDialog> task first', () => {
-  it('shows just the task, with everything else folded under Advanced', async () => {
+  it('shows where it runs and the task, with everything else folded under Advanced', async () => {
     render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
     await ready()
     expect(screen.getByLabelText('Task')).toBeTruthy()
-    expect(screen.queryByRole('radio', { name: 'Cloud' })).toBeNull()
+    expect(radio('Cloud').getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByRole('radio', { name: 'Orchestrator' })).toBeNull()
     expect(screen.queryByLabelText('Session name')).toBeNull()
     expect(screen.queryByLabelText('Branch')).toBeNull()
     expect(screen.getByRole('button', { name: /Advanced/ }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByTestId('new-session-summary').textContent).toBe('Cloud · Single branch · from main')
+    expect(screen.getByTestId('new-session-summary').textContent).toBe('Single branch · from main')
     openAdvanced()
-    expect(radio('Cloud').getAttribute('aria-checked')).toBe('true')
     expect(screen.getByLabelText('Session name')).toBeTruthy()
     expect(screen.getByLabelText('Branch')).toBeTruthy()
   })
@@ -59,7 +59,7 @@ describe('<CreateSessionDialog> task first', () => {
       />
     )
     await ready()
-    expect(screen.getByTestId('new-session-summary').textContent).toBe('Local · Orchestrator · from main')
+    expect(screen.getByTestId('new-session-summary').textContent).toBe('Orchestrator · from main')
     openAdvanced()
     expect(radio('Local').getAttribute('aria-checked')).toBe('true')
     expect(radio('Orchestrator').getAttribute('aria-checked')).toBe('true')
@@ -157,7 +157,7 @@ describe('<CreateSessionDialog> Advanced', () => {
     fireEvent.click(screen.getByLabelText('Start in auto mode'))
     fireEvent.change(screen.getByLabelText('Model effort'), { target: { value: 'max' } })
     expect(screen.getByTestId('new-session-summary').textContent).toBe(
-      'Cloud · Single branch · from main · Default permissions · Max effort'
+      'Single branch · from main · Default permissions · Max effort'
     )
     fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
@@ -176,14 +176,14 @@ describe('<CreateSessionDialog> Advanced', () => {
     })
   })
 
-  it('offers Voice chat beside the task for a cloud session, and passes it through', async () => {
+  it('offers Voice chat next to Run in for a cloud session, and passes it through', async () => {
     render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
     await ready()
     const voice = screen.getByRole('switch', { name: 'Voice chat' })
     expect(voice.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(voice)
     expect(voice.getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByTestId('new-session-summary').textContent).toBe('Cloud · Single branch · from main · Voice chat')
+    expect(screen.getByTestId('new-session-summary').textContent).toBe('Single branch · from main · Voice chat')
     fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
     const request = (startSession.mock.calls[0] as any[])[0]
@@ -255,7 +255,7 @@ describe('<CreateSessionDialog> Advanced', () => {
     render(<CreateSessionDialog open project={project({ defaultLocalEffort: 'high' })} onClose={() => {}} />)
     await ready()
     openAdvanced()
-    expect(document.getElementById('local-effort')).toBeNull()
+    expect(screen.queryByLabelText('Model effort')).toBeNull()
   })
 
   it('shows an inline error and blocks submit for an invalid branch', async () => {
@@ -296,9 +296,9 @@ describe('<CreateSessionDialog> schedule for later', () => {
     expect(screen.queryByLabelText('Branch')).toBeNull()
     const submit = screen.getByRole('button', { name: 'Schedule' }) as HTMLButtonElement
     expect(submit.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Session name'), { target: { value: 'nightly' } })
+    fireEvent.change(screen.getByLabelText(/^Session name/), { target: { value: 'nightly' } })
     expect(submit.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'run the audit' } })
+    fireEvent.change(screen.getByLabelText(/^Task/), { target: { value: 'run the audit' } })
     expect(submit.disabled).toBe(false)
   })
 
@@ -308,8 +308,8 @@ describe('<CreateSessionDialog> schedule for later', () => {
     await ready()
     openAdvanced()
     fireEvent.click(screen.getByLabelText('Schedule for later'))
-    fireEvent.change(screen.getByLabelText('Session name'), { target: { value: 'nightly' } })
-    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'run the audit' } })
+    fireEvent.change(screen.getByLabelText(/^Session name/), { target: { value: 'nightly' } })
+    fireEvent.change(screen.getByLabelText(/^Task/), { target: { value: 'run the audit' } })
     fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
     await waitFor(() => expect(addQueuedSession).toHaveBeenCalled())
     expect(addQueuedSession).toHaveBeenCalledWith(
@@ -317,6 +317,47 @@ describe('<CreateSessionDialog> schedule for later', () => {
     )
     expect(startSession).not.toHaveBeenCalled()
     await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+})
+
+describe('<CreateSessionDialog> startup prompts', () => {
+  const prompts = [
+    { id: 'sp1', label: 'Review', command: '/review' },
+    { id: 'sp2', label: 'Ticket', command: '/ticket {{input}}', inputLabel: 'Ticket URL' },
+  ]
+  const pick = (id: string) => fireEvent.change(screen.getByLabelText(/startup prompt/i), { target: { value: id } })
+  const open = async () => {
+    ;(window as any).api.startupPrompt.list = vi.fn(async () => prompts)
+    useStartupPromptStore.setState({ byProject: { p1: prompts } } as any)
+    render(<CreateSessionDialog open project={project({ defaultSessionLocation: 'local' })} onClose={() => {}} />)
+    await ready()
+  }
+
+  it('sends the picked prompt instead of a task', async () => {
+    await open()
+    pick('sp1')
+    expect(screen.queryByLabelText('Task')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect((startSession.mock.calls[0] as any[])[0]).toMatchObject({ startupCommand: '/review' })
+  })
+
+  it('waits for the input a prompt needs', async () => {
+    await open()
+    pick('sp2')
+    const submit = screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Ticket URL'), { target: { value: 'https://x' } })
+    expect(submit.disabled).toBe(false)
+    fireEvent.click(submit)
+    expect((startSession.mock.calls[0] as any[])[0].startupCommand).toContain('https://x')
+  })
+
+  it('fills the task box when scheduling', async () => {
+    await open()
+    openAdvanced()
+    fireEvent.click(screen.getByLabelText('Schedule for later'))
+    pick('sp1')
+    expect((screen.getByLabelText(/^Task/) as HTMLTextAreaElement).value).toBe('/review')
   })
 })
 

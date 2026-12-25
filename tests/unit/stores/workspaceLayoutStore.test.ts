@@ -168,7 +168,7 @@ describe('workspaceLayoutStore.addAvailableTab / removeAvailableTab', () => {
   })
 })
 
-describe('workspaceLayoutStore.addDynamicTab / removeDynamicTab / getDynamicTabs', () => {
+describe('workspaceLayoutStore.addDynamicTab / removeDynamicTab', () => {
   it('addDynamicTab adds and activates a fresh agent: tab on the column', () => {
     useWorkspaceLayoutStore.setState({
       columns: [{ id: 'c1', tabs: ['agent'], activeTab: 'agent', flex: 1 }],
@@ -187,16 +187,6 @@ describe('workspaceLayoutStore.addDynamicTab / removeDynamicTab / getDynamicTabs
     const tabId = useWorkspaceLayoutStore.getState().addDynamicTab('c1', 'terminal')
     expect(tabId.startsWith('terminal:')).toBe(true)
   })
-
-  it('getDynamicTabs returns only the dynamic tabs across all columns', () => {
-    useWorkspaceLayoutStore.setState({
-      columns: [
-        { id: 'c1', tabs: ['agent', 'agent:1' as WorkspaceTab], activeTab: 'agent', flex: 1 },
-        { id: 'c2', tabs: ['terminal:1' as WorkspaceTab, 'pr'], activeTab: 'pr', flex: 1 },
-      ],
-    })
-    expect(useWorkspaceLayoutStore.getState().getDynamicTabs()).toEqual(['agent:1', 'terminal:1'])
-  })
 })
 
 describe('workspaceLayoutStore.saveLayout / canSplit', () => {
@@ -206,6 +196,21 @@ describe('workspaceLayoutStore.saveLayout / canSplit', () => {
     })
     useWorkspaceLayoutStore.getState().saveLayout('ctx1')
     expect(useWorkspaceLayoutStore.getState().savedLayouts.ctx1).toHaveLength(1)
+  })
+
+  it('writes a layout to disk without Review in front, since showing it starts a paid run', () => {
+    useWorkspaceLayoutStore.setState({
+      columns: [
+        { id: 'c1', tabs: ['agent', 'review'], activeTab: 'review', flex: 1 },
+        { id: 'c2', tabs: ['git'], activeTab: 'git', flex: 1 },
+      ],
+    })
+    useWorkspaceLayoutStore.getState().saveLayout('ctx1')
+    // This run keeps what the person is looking at...
+    expect(useWorkspaceLayoutStore.getState().savedLayouts.ctx1[0].activeTab).toBe('review')
+    // ...the next one waits for a click.
+    const stored = JSON.parse(localStorage.getItem('codecrucible-workspace-layout')!)
+    expect(stored.state.savedLayouts.ctx1.map((c: { activeTab: string }) => c.activeTab)).toEqual(['agent', 'git'])
   })
 
   it('canSplit is true when there is at least one column', () => {
@@ -223,7 +228,7 @@ describe('workspaceLayoutStore.saveLayout / canSplit', () => {
 
 describe('workspaceLayout helpers (edge cases)', () => {
   it('getTabLabel maps review-loop and echoes unknown tabs verbatim', () => {
-    expect(getTabLabel('review-loop')).toBe('Review Loop')
+    expect(getTabLabel('review-loop')).toBe('Review loop')
     expect(getTabLabel('something-else' as WorkspaceTab)).toBe('something-else')
   })
 
@@ -484,13 +489,6 @@ describe('workspaceLayoutStore misc edges', () => {
     expect(useWorkspaceLayoutStore.getState().columns[0].activeTab).toBe('agent')
   })
 
-  it('getDynamicTabs returns an empty list when only core tabs exist', () => {
-    useWorkspaceLayoutStore.setState({
-      columns: [{ id: 'c1', tabs: ['agent', 'git'], activeTab: 'agent', flex: 1 }],
-    })
-    expect(useWorkspaceLayoutStore.getState().getDynamicTabs()).toEqual([])
-  })
-
   it('saveLayout does nothing when there are no columns', () => {
     useWorkspaceLayoutStore.setState({ savedLayouts: { keep: [{ id: 'x', tabs: ['agent'], activeTab: 'agent', flex: 1 }] } })
     useWorkspaceLayoutStore.getState().saveLayout('ctx-new')
@@ -532,7 +530,7 @@ describe('workspaceLayout agent tabs (always visual agents)', () => {
     expect(second).not.toBe(first)
     const col = useWorkspaceLayoutStore.getState().columns[0]
     expect(col.activeTab).toBe(second)
-    expect(useWorkspaceLayoutStore.getState().getDynamicTabs()).toEqual([first, second])
+    expect(col.tabs.slice(-2)).toEqual([first, second])
   })
 
   it('keeps legacy visual-agent tabs when restoring a saved layout', () => {
@@ -545,5 +543,28 @@ describe('workspaceLayout agent tabs (always visual agents)', () => {
     const col = useWorkspaceLayoutStore.getState().columns[0]
     expect(col.tabs).toEqual(['agent', 'visual-agent:2', 'git'])
     expect(col.activeTab).toBe('visual-agent:2')
+  })
+})
+
+describe('workspaceLayoutStore columns', () => {
+  it('closing a column into an empty one shows the tab that was open', () => {
+    useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: {} })
+    const { resetLayout, splitRight, closeColumn } = useWorkspaceLayoutStore.getState()
+    resetLayout(['agent', 'git'], 'git')
+    splitRight()
+    closeColumn(useWorkspaceLayoutStore.getState().columns[0].id)
+    const [only, ...rest] = useWorkspaceLayoutStore.getState().columns
+    expect(rest).toEqual([])
+    expect(only.tabs).toEqual(['agent', 'git'])
+    expect(only.activeTab).toBe('git')
+  })
+
+  it('never reuses the id of a column restored from a saved layout', () => {
+    const saved = [{ id: 'col-1', tabs: ['agent' as const], activeTab: 'agent' as const, flex: 1 }]
+    useWorkspaceLayoutStore.setState({ columns: [], savedLayouts: { s1: saved } })
+    useWorkspaceLayoutStore.getState().resetLayout(['agent'], 'agent', 's1')
+    for (let i = 0; i < 3; i++) useWorkspaceLayoutStore.getState().splitRight()
+    const ids = useWorkspaceLayoutStore.getState().columns.map((c) => c.id)
+    expect(new Set(ids).size).toBe(4)
   })
 })

@@ -7,12 +7,10 @@ interface StartupPromptState {
   loadingProjects: Set<string>
 
   load: (projectId: string) => Promise<void>
-  getForProject: (projectId: string) => StartupPrompt[]
   save: (projectId: string, prompts: StartupPrompt[]) => Promise<void>
   add: (projectId: string, prompt: StartupPrompt) => Promise<void>
   update: (projectId: string, prompt: StartupPrompt) => Promise<void>
   remove: (projectId: string, promptId: string) => Promise<void>
-  reorder: (projectId: string, orderedIds: string[]) => Promise<void>
 }
 
 export const useStartupPromptStore = create<StartupPromptState>((set, get) => ({
@@ -41,10 +39,6 @@ export const useStartupPromptStore = create<StartupPromptState>((set, get) => ({
     }
   },
 
-  getForProject: (projectId: string) => {
-    return get().byProject[projectId] ?? []
-  },
-
   save: async (projectId: string, prompts: StartupPrompt[]) => {
     const sorted = [...prompts].sort((a, b) => a.order - b.order)
     set((state) => ({ byProject: { ...state.byProject, [projectId]: sorted } }))
@@ -69,17 +63,6 @@ export const useStartupPromptStore = create<StartupPromptState>((set, get) => ({
   remove: async (projectId: string, promptId: string) => {
     const existing = get().byProject[projectId] ?? []
     const next = existing.filter((p) => p.id !== promptId)
-    await get().save(projectId, next)
-  },
-
-  reorder: async (projectId: string, orderedIds: string[]) => {
-    const existing = get().byProject[projectId] ?? []
-    const next = existing
-      .map((p) => {
-        const idx = orderedIds.indexOf(p.id)
-        return idx >= 0 ? { ...p, order: idx } : p
-      })
-      .sort((a, b) => a.order - b.order)
     await get().save(projectId, next)
   },
 }))

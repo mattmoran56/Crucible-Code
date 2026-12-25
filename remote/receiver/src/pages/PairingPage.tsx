@@ -1,111 +1,142 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
+import { Banner, Button, Card, Field, Input, Spinner, TextInput } from '@renderer/components/ui'
+import { ScanIcon } from '@renderer/components/ui/icons'
+import { defaultDeviceLabel, type PairPayload } from '../api/pairPayload'
 import { pair, pairCloud } from '../api/wsClient'
-import { Button } from '@renderer/components/ui/Button'
-import { Input } from '@renderer/components/ui/Input'
-import { QrScanner } from '../components/QrScanner'
 
-export function PairingPage({
-  onPaired,
-  initialError = null,
-}: {
+const QrScanner = lazy(() => import('../components/QrScanner'))
+
+const HANDLE = /^[a-z]+(-[a-z]+){2,}$/
+/** Browsers only offer the camera to secure pages, which a LAN address isn't. */
+const hasCamera = () => !!navigator.mediaDevices?.getUserMedia
+
+interface Props {
+  /** `lan`: served by the desktop itself. `cloud`: by the hosted relay, so it needs to know which desktop. */
+  mode: 'lan' | 'cloud'
   onPaired: () => void
   initialError?: string | null
-}) {
+}
+
+export function PairingPage({ mode, onPaired, initialError = null }: Props) {
+  const cloud = mode === 'cloud'
+  const [handle, setHandle] = useState('')
   const [code, setCode] = useState('')
   const [label, setLabel] = useState('')
   const [error, setError] = useState<string | null>(initialError)
   const [busy, setBusy] = useState(false)
   const [scanning, setScanning] = useState(false)
 
-  const onScanned = async (payload: { secret: string; handle?: string }) => {
-    setScanning(false)
-    setError(null)
-    setBusy(true)
-    try {
-      const defaultLabel = label || navigator.userAgent.split(/[()]/)[1] || 'browser'
-      if (payload.handle) {
-        // QR carries a cloud handle — prefer the cloud path even from the LAN
-        // pairing page, since the user obviously has cloud enabled.
-        await pairCloud(payload.handle.trim().toLowerCase(), payload.secret)
-      } else {
-        await pair(payload.secret, defaultLabel)
-      }
-      onPaired()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+  const connect = async ({ secret, handle: to }: PairPayload) => {
+    if (cloud && !to) {
+      setError('That code is for the same Wi-Fi only. Turn on "Through the relay" on your desktop, then scan again.')
+      return
     }
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
     setError(null)
     setBusy(true)
+    const name = label.trim() || defaultDeviceLabel()
     try {
-      const defaultLabel = label || navigator.userAgent.split(/[()]/)[1] || 'browser'
-      await pair(code, defaultLabel)
+      // The relay never sees the code: it only goes into the key exchange.
+      if (cloud) await pairCloud(to!.trim().toLowerCase(), secret, name)
+      else await pair(secret, name)
       onPaired()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
 
   if (scanning) {
-    return <QrScanner onScanned={onScanned} onClose={() => setScanning(false)} />
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-full items-center justify-center text-text-muted">
+            <Spinner size={20} label="Starting the camera" />
+          </div>
+        }
+      >
+        <QrScanner
+          onClose={() => setScanning(false)}
+          onScanned={(payload) => {
+            setScanning(false)
+            void connect(payload)
+          }}
+        />
+      </Suspense>
+    )
   }
 
-  return (
-    <div className="min-h-screen bg-bg text-text flex items-center justify-center p-6" data-theme="dark">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <div className="inline-flex items-center gap-2 mb-3">
-            <span className="text-lg font-semibold">Crucible Code</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider bg-accent text-bg font-bold">
-              Remote
-            </span>
-          </div>
-          <p className="text-sm text-text-muted">
-            Scan the QR shown in the Remote popover, or type the pairing code below.
-          </p>
-          <Button
-            type="button"
-            onClick={() => setScanning(true)}
-            className="w-full"
-            style={{ marginTop: 12 }}
-          >
-            Scan QR
-          </Button>
-        </div>
+  const ready = code.trim().length >= 6 && (!cloud || HANDLE.test(handle.trim().toLowerCase()))
 
-        <form
-          onSubmit={handleSubmit}
-          className="bg-bg-secondary border border-border rounded-md p-4 space-y-3"
-        >
-          <Input
-            autoFocus
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="ABCDEF"
-            style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center', textTransform: 'uppercase' }}
-          />
-          <Input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="Device label (optional)"
-          />
-          <Button
-            type="submit"
-            disabled={busy || code.length < 6}
-            loading={busy}
-            className="w-full"
-          >
-            Pair
+  return (
+    <div className="safe-top safe-bottom h-full overflow-y-auto bg-bg text-text">
+      <div className="mx-auto flex min-h-full max-w-sm flex-col justify-center gap-6 p-6">
+        <header className="flex flex-col items-center text-center">
+          <img src="/icon.png" alt="" className="mb-4 size-14 rounded-lg" />
+          <h1 className="text-lg font-semibold">Pair with your desktop</h1>
+          <p className="mt-1 text-sm text-text-muted">
+            In Crucible Code, open Remote connection at the top right
+            {hasCamera() ? ', then scan its QR code or type what it shows.' : ', then type the short code it shows.'}
+          </p>
+        </header>
+
+        {error ? (
+          <Banner tone="danger" role="alert">
+            {error}
+          </Banner>
+        ) : null}
+
+        {hasCamera() ? (
+          <Button icon={ScanIcon} disabled={busy} onClick={() => setScanning(true)}>
+            Scan QR code
           </Button>
-          {error && <div className="text-xs text-danger">{error}</div>}
-        </form>
+        ) : null}
+
+        <Card className="p-4">
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void connect({ secret: code.trim(), handle })
+            }}
+          >
+            {cloud ? (
+              <Input
+                label="Relay handle"
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                placeholder="tiger-violet-cobalt"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            ) : null}
+            <Field label="Short code">
+              {(ids) => (
+                <TextInput
+                  {...ids}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="ABCDEF"
+                  autoCapitalize="characters"
+                  autoComplete="one-time-code"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="font-mono tracking-widest"
+                />
+              )}
+            </Field>
+            <Input
+              label="Name for this device"
+              hint="Optional. It's how your desktop lists it."
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+            <Button type="submit" variant={hasCamera() ? 'secondary' : 'primary'} disabled={!ready} loading={busy}>
+              Pair
+            </Button>
+          </form>
+        </Card>
       </div>
     </div>
   )

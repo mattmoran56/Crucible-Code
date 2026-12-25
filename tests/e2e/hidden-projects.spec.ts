@@ -12,17 +12,17 @@ test.describe('Hidden projects', () => {
 
   test('hide a project from its tab, then find and unhide it in Settings', async ({ page }) => {
     await projectTab(page, 'design-system').click({ button: 'right' })
-    await page.getByText('Hide Project', { exact: true }).click()
+    await page.getByText('Hide project', { exact: true }).click()
     await expect(projectTab(page, 'design-system')).toHaveCount(0)
     await expect(projectTab(page, 'CodeCrucible')).toBeVisible()
 
-    await page.locator('button[title="Settings"]').click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('button', { name: 'Projects', exact: true }).click()
-    const hidden = page.getByRole('region', { name: 'Hidden projects' })
-    await expect(hidden.getByText('design-system', { exact: true })).toBeVisible()
+    const shown = page.getByRole('switch', { name: 'Show design-system as a tab' })
+    await expect(shown).not.toBeChecked()
 
-    await hidden.getByRole('button', { name: 'Unhide design-system' }).click()
-    await expect(hidden.getByText('design-system', { exact: true })).toHaveCount(0)
+    await shown.click()
+    await expect(shown).toBeChecked()
     await page.keyboard.press('Escape')
     await expect(projectTab(page, 'design-system')).toBeVisible()
   })

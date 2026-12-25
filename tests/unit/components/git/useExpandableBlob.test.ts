@@ -55,7 +55,7 @@ describe('useExpandableBlob', () => {
         isTail: true,
       })
     })
-    expect(fileRead).toHaveBeenCalledWith('src/App.tsx', '/repo')
+    expect(fileRead).toHaveBeenCalledWith('/repo/src/App.tsx', '/repo')
     expect(gitShowFile).not.toHaveBeenCalled()
     expect(result.current.blobLines).toEqual([
       "import React from 'react'",

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 const STORAGE_KEY = 'codecrucible-session-view'
 
-export type SessionSortKey = 'created' | 'name'
+export type SessionSortKey = 'recent' | 'created' | 'name'
 export type SessionGroupKey = 'none' | 'prStatus'
 
 interface SessionViewState {

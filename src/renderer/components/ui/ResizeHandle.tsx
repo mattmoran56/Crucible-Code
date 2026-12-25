@@ -1,27 +1,26 @@
 import React from 'react'
+import { cn } from '../../lib/cn'
 
 interface ResizeHandleProps {
   direction: 'horizontal' | 'vertical'
   onMouseDown: (e: React.MouseEvent) => void
 }
 
+/** A 1px divider with a wider invisible grab area around it. */
 export function ResizeHandle({ direction, onMouseDown }: ResizeHandleProps) {
-  const isHorizontal = direction === 'horizontal'
-
+  const horizontal = direction === 'horizontal'
   return (
     <div
-      onMouseDown={onMouseDown}
-      className={`relative flex-shrink-0 bg-border hover:bg-accent/40 transition-colors ${
-        isHorizontal ? 'w-[3px] cursor-col-resize' : 'h-[3px] cursor-row-resize'
-      }`}
       role="separator"
-      aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        // Keyboard resizing not implemented yet, but the element is focusable
-        // for accessibility compliance
-        if (e.key === 'Enter') e.currentTarget.blur()
-      }}
+      aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+      onMouseDown={onMouseDown}
+      className={cn(
+        'relative z-sticky shrink-0 bg-border transition-colors hover:bg-accent active:bg-accent',
+        'after:absolute after:content-[""]',
+        horizontal
+          ? 'w-px cursor-col-resize after:-inset-x-1 after:inset-y-0'
+          : 'h-px cursor-row-resize after:inset-x-0 after:-inset-y-1'
+      )}
     />
   )
 }

@@ -35,9 +35,6 @@ export const CLOUD_KICKOFF_MESSAGE =
  */
 export const CLOUD_KICKOFF_MARKER = 'Start the task now.'
 
-/** Short form of a cloud session id for toolbars: `session_01AbCdEf…` → `01AbCdEf`. */
-export const shortCloudId = (id: string): string => id.replace(/^session_/, '').slice(0, 8)
-
 /**
  * A web notification a cloud session's embedded claude.ai page raised
  * (main → renderer). The page's own notifications are intercepted and

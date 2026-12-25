@@ -46,4 +46,28 @@ describe('CloudAgentPanel relayed notification', () => {
     render(<CloudAgentPanel {...props} />)
     expect(screen.queryByTestId('cloud-notice')).toBeNull()
   })
+
+  it('shows one message at a time, the most pressing first, with the rest a click away', async () => {
+    const user = userEvent.setup()
+    render(
+      <CloudAgentPanel
+        {...props}
+        phase="error"
+        error="Teleport failed: boom"
+        notice={{ title: 'Claude needs your input', body: '', kind: 'attention', at: 0 }}
+        cliAttached
+        onToggleCli={() => {}}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Teleport failed: boom')
+    expect(screen.queryByTestId('cloud-notice')).toBeNull()
+    await user.click(screen.getByRole('button', { name: '1 of 3' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('cloud-notice')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '2 of 3' }))
+    expect(screen.getByTestId('cloud-cli-attached')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show terminal' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '3 of 3' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
 })

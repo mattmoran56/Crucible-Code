@@ -1,5 +1,5 @@
-import { readdir, readFile, writeFile, mkdir, stat, rename } from 'node:fs/promises'
-import { join, resolve, relative } from 'node:path'
+import { lstat, readdir, readFile, realpath, writeFile, mkdir, stat, rename } from 'node:fs/promises'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { watch, type FSWatcher } from 'node:fs'
 import type { BrowserWindow } from 'electron'
 import { IPC } from '../../shared/constants'
@@ -18,7 +18,7 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB hard limit
 function validatePath(filePath: string, rootPath: string): void {
   const resolved = resolve(filePath)
   const resolvedRoot = resolve(rootPath)
-  if (!resolved.startsWith(resolvedRoot)) {
+  if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + sep)) {
     throw new Error(`Path is outside the repository root: ${filePath}`)
   }
 }
@@ -56,7 +56,10 @@ export async function createFile(filePath: string, rootPath: string): Promise<vo
   validatePath(filePath, rootPath)
   const dir = filePath.substring(0, filePath.lastIndexOf('/'))
   await mkdir(dir, { recursive: true })
-  await writeFile(filePath, '', 'utf-8')
+  // 'wx' refuses to empty a file that is already there.
+  await writeFile(filePath, '', { encoding: 'utf-8', flag: 'wx' }).catch((err: NodeJS.ErrnoException) => {
+    throw err.code === 'EEXIST' ? new Error(`${basename(filePath)} already exists`) : err
+  })
 }
 
 export async function moveFile(oldPath: string, newPath: string, rootPath: string): Promise<void> {
@@ -64,7 +67,30 @@ export async function moveFile(oldPath: string, newPath: string, rootPath: strin
   validatePath(newPath, rootPath)
   const dir = newPath.substring(0, newPath.lastIndexOf('/'))
   await mkdir(dir, { recursive: true })
+  // rename() replaces what is there. A case-only rename on a case-insensitive
+  // disk finds the file itself, which is fine.
+  const [from, there] = await Promise.all([lstat(oldPath), lstat(newPath).catch(() => null)])
+  if (there && !(there.ino === from.ino && there.dev === from.dev)) {
+    throw new Error(`${basename(newPath)} already exists there`)
+  }
   await rename(oldPath, newPath)
+}
+
+/**
+ * Send a file to the system trash. `trash` is Electron's `shell.trashItem`,
+ * passed in by the caller. The parent folder is resolved first, so a symlinked
+ * folder can't lead outside the repository.
+ */
+export async function trashFile(
+  filePath: string,
+  rootPath: string,
+  trash: (path: string) => Promise<void>
+): Promise<void> {
+  validatePath(filePath, rootPath)
+  const target = join(await realpath(dirname(resolve(filePath))), basename(filePath))
+  validatePath(target, await realpath(rootPath))
+  if ((await lstat(target)).isDirectory()) throw new Error(`Not a file: ${filePath}`)
+  await trash(target)
 }
 
 export async function readFileBase64(filePath: string, rootPath: string): Promise<string> {

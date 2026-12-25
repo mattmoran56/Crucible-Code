@@ -26,7 +26,7 @@ Features are accepted or rejected based on whether the *aim* fits the project di
 ## Code style
 
 - TypeScript throughout — no `any` where a type can be inferred or defined
-- Use the base UI components from `src/renderer/components/ui/` — never raw `<button>`, `<input>`, or custom modal markup
+- UI follows the design system in [DESIGN.md](DESIGN.md): components from `src/renderer/components/ui/`, colours and sizes from its tokens — never raw `<button>`, `<input>`, custom modal markup, pasted SVGs or hex colours. `tests/unit/design-system.test.ts` enforces it, and Storybook's **UI** section shows every component
 - Keyboard navigation is mandatory for all interactive elements
 - User-facing errors go through `useToastStore` — show the raw error message, never sanitise it
 - IPC channels are defined in `src/shared/constants.ts` — add new channels there

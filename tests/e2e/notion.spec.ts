@@ -21,7 +21,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 const projectTab = (page: Page, name: string) =>
-  page.locator(`button:has(> span:text-is(${JSON.stringify(name)}))`)
+  page.getByRole('tab', { name })
 
 async function bootApp(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -31,9 +31,9 @@ async function bootApp(page: Page) {
 }
 
 async function openSettings(page: Page) {
-  await page.locator('button[title="Settings"]').click()
-  await page.getByRole('button', { name: 'Notion', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Notion Integration' })).toBeVisible({
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: /^Notion/ }).click()
+  await expect(page.getByRole('heading', { name: 'Notion' })).toBeVisible({
     timeout: 10_000,
   })
 }
@@ -41,56 +41,21 @@ async function openSettings(page: Page) {
 test.describe('Notion integration — settings UI', () => {
   test.beforeEach(async ({ page }) => bootApp(page))
 
-  test('renders a "Notion Integration" section with the project picker listing every project', async ({ page }) => {
+  test('applies to the project chosen in the sidebar', async ({ page }) => {
     await openSettings(page)
-    await page.getByRole('heading', { name: 'Notion Integration' }).scrollIntoViewIfNeeded()
-    await expect(
-      page.locator('text=Notion Integration').first()
-    ).toBeVisible()
-    // The redesigned settings panel shows one project at a time via a
-    // project picker. Verify every mock project is selectable. Restrict
-    // to selects that are actually visible — hidden panels also contain
-    // <select> elements that would otherwise be picked up first.
-    const picker = page.locator('select:visible').first()
-    const optionNames = await picker.evaluate((el: HTMLSelectElement) =>
-      Array.from(el.options).map((o) => o.textContent ?? '')
-    )
-    for (const name of ['CodeCrucible', 'my-api-service', 'design-system']) {
-      expect(optionNames).toContain(name)
-    }
+    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+    await expect(picker.getByRole('option')).toHaveText(['CodeCrucible', 'my-api-service', 'design-system'])
+    await picker.selectOption('design-system')
+    await expect(page.getByText(/starts a session in design-system/)).toBeVisible()
   })
 
-  test('Configure → form fields render and toggle on/off persists', async ({ page }) => {
+  test('the connection and the on/off switch are saved', async ({ page }) => {
     await openSettings(page)
-    await page.getByRole('heading', { name: 'Notion Integration' }).scrollIntoViewIfNeeded()
-    // The first project card has the first "Configure" button under the
-    // Notion section. Anchor on the heading first.
-    const section = page.locator(
-      'div',
-      { has: page.getByRole('heading', { name: 'Notion Integration' }) },
-    ).first()
-    await section.getByRole('button', { name: 'Configure' }).first().click()
+    await page.getByLabel('API token').fill('secret_test_token')
+    await page.getByLabel('Database', { exact: true }).fill('1234567890abcdef1234567890abcdef')
+    await page.getByRole('switch', { name: 'Pick up tasks from Notion' }).click()
+    await expect(page.getByRole('button', { name: /^Notion/ })).toContainText('On')
 
-    // API token field is the first visible password input in the section
-    // — other (hidden) settings panels also render password inputs.
-    const tokenInput = page.locator('input[type="password"]:visible').first()
-    await tokenInput.fill('secret_test_token')
-
-    // Database id field — find an Input whose preceding label says "Database ID …"
-    await page.getByPlaceholder(/32-char id or/).fill('1234567890abcdef1234567890abcdef')
-
-    // Flip the toggle to On — there's only one ToggleGroup near the top with
-    // "On"/"Off"; choose the On radio. Restrict to the visible panel.
-    const onRadio = page
-      .locator('button[role="radio"][aria-checked="false"]:visible', { hasText: 'On' })
-      .first()
-    if (await onRadio.count()) {
-      await onRadio.click()
-    }
-
-    // The form persists on a debounce, so poll the mock API until the stored
-    // config reflects our values rather than racing a fixed timeout (the
-    // debounce can outlast a short wait on a loaded CI runner).
     await expect
       .poll(
         async () =>
@@ -102,6 +67,7 @@ test.describe('Notion integration — settings UI', () => {
         { timeout: 10_000 }
       )
       .toMatchObject({
+        enabled: true,
         apiToken: 'secret_test_token',
         databaseId: '1234567890abcdef1234567890abcdef',
       })

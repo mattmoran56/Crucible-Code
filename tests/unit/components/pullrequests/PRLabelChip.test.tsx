@@ -8,44 +8,21 @@ describe('PRLabelChip', () => {
     expect(screen.getByText('bug')).toBeInTheDocument()
   })
 
-  it('uses the label colour as background', () => {
-    render(<PRLabelChip label={{ name: 'feat', color: '00ff00', description: '' } as any} />)
-    const span = screen.getByText('feat').parentElement!
-    expect(span.style.background).toMatch(/#00ff00|rgb\(0, 255, 0\)/)
+  it('shows the colour as a dot and leaves the text to the theme', () => {
+    render(<PRLabelChip label={{ name: 'feat', color: '00ff00' }} />)
+    const chip = screen.getByText('feat').parentElement!
+    expect(chip.getAttribute('style')).toBeNull()
+    expect((chip.firstElementChild as HTMLElement).style.backgroundColor).toBe('rgb(0, 255, 0)')
   })
 
-  it('chooses black text on light backgrounds', () => {
-    render(<PRLabelChip label={{ name: 'x', color: 'ffffff', description: '' } as any} />)
-    const span = screen.getByText('x').parentElement!
-    expect(span.style.color).toMatch(/#000000|rgb\(0, 0, 0\)/)
+  it('has a neutral dot when GitHub sends no colour', () => {
+    render(<PRLabelChip label={{ name: 'x', color: '' }} />)
+    const dot = screen.getByText('x').parentElement!.firstElementChild as HTMLElement
+    expect(dot.style.backgroundColor).toBe('rgb(136, 136, 136)')
   })
 
-  it('chooses white text on dark backgrounds', () => {
-    render(<PRLabelChip label={{ name: 'x', color: '000000', description: '' } as any} />)
-    const span = screen.getByText('x').parentElement!
-    expect(span.style.color).toMatch(/#ffffff|rgb\(255, 255, 255\)/)
-  })
-
-  it('uses the description in the title attribute when present', () => {
-    render(
-      <PRLabelChip
-        label={{ name: 'enhancement', color: 'cccccc', description: 'a polish task' } as any}
-      />
-    )
-    const span = screen.getByText('enhancement').parentElement!
-    expect(span).toHaveAttribute('title', 'enhancement — a polish task')
-  })
-
-  it('falls back to default color when missing', () => {
-    render(<PRLabelChip label={{ name: 'x', color: '', description: '' } as any} />)
-    const span = screen.getByText('x').parentElement!
-    // Should not throw, should produce a valid background
-    expect(span.style.background).toBeTruthy()
-  })
-
-  it('expands 3-digit hex colors', () => {
-    render(<PRLabelChip label={{ name: 'x', color: 'fff', description: '' } as any} />)
-    const span = screen.getByText('x').parentElement!
-    expect(span.style.color).toMatch(/#000000|rgb\(0, 0, 0\)/)
+  it('explains itself in the tooltip when it has a description', () => {
+    render(<PRLabelChip label={{ name: 'enhancement', color: 'cccccc', description: 'a polish task' }} />)
+    expect(screen.getByText('enhancement').parentElement).toHaveAttribute('title', 'enhancement: a polish task')
   })
 })

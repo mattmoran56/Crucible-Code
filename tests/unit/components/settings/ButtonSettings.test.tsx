@@ -66,17 +66,22 @@ beforeEach(() => {
   useToastStore.setState({ toasts: [] })
 })
 
-function buttonRow(label: string): HTMLElement {
-  return screen.getByText(label).closest('.group') as HTMLElement
+function buttonRow(name: string): HTMLElement {
+  return screen.getByRole('group', { name })
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, button: string, item: string) {
+  await user.click(screen.getByRole('button', { name: `More for ${button}` }))
+  await user.click(screen.getByRole('menuitem', { name: item }))
 }
 
 describe('ButtonSettings', () => {
   it('shows the empty state when no buttons or groups exist', async () => {
     render(<ButtonSettings />)
     expect(
-      await screen.findByText('No custom buttons yet. Click "Add Button" to create one.')
+      await screen.findByText('No custom buttons yet')
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Custom Buttons' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Custom buttons' })).toBeInTheDocument()
   })
 
   it('lists loaded buttons grouped under their placement heading', async () => {
@@ -88,8 +93,8 @@ describe('ButtonSettings', () => {
     render(<ButtonSettings />)
     expect(await screen.findByText('Toolbar Thing')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Session' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Top Bar' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Right Bar' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Top bar' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Right bar' })).toBeInTheDocument()
   })
 
   it('omits placement headings that have no buttons', async () => {
@@ -97,7 +102,7 @@ describe('ButtonSettings', () => {
     render(<ButtonSettings />)
     await screen.findByText('Solo')
     expect(screen.getByRole('heading', { name: 'Session' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Top Bar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Top bar' })).not.toBeInTheDocument()
   })
 
   it('sorts buttons within a placement by order', async () => {
@@ -122,7 +127,7 @@ describe('ButtonSettings', () => {
     render(<ButtonSettings />)
     await screen.findByText('One')
     expect(within(buttonRow('One')).getByText('Global')).toBeInTheDocument()
-    expect(within(buttonRow('Two')).getByText('All Projects')).toBeInTheDocument()
+    expect(within(buttonRow('Two')).getByText('All projects')).toBeInTheDocument()
     expect(within(buttonRow('Three')).getByText('Alpha, Beta')).toBeInTheDocument()
   })
 
@@ -146,15 +151,15 @@ describe('ButtonSettings', () => {
     expect(within(buttonRow('Sh')).getByText('Cmd+T')).toBeInTheDocument()
     expect(within(buttonRow('Sh')).getByText('Shell')).toBeInTheDocument()
     expect(within(buttonRow('Cl')).getByText('Claude')).toBeInTheDocument()
-    expect(within(buttonRow('Ap')).getByText('Action')).toBeInTheDocument()
+    expect(within(buttonRow('Ap')).getByText('App action')).toBeInTheDocument()
   })
 
   it('opens the Add Button dialog with Create disabled until valid', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
-    const create = within(dialog).getByRole('button', { name: 'Create' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
+    const create = within(dialog).getByRole('button', { name: 'Add button' })
     expect(create).toBeDisabled()
     await user.type(within(dialog).getByLabelText('Label'), 'Lint')
     expect(create).toBeDisabled()
@@ -165,11 +170,11 @@ describe('ButtonSettings', () => {
   it('creating a button persists it with order 0 and global scope', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByLabelText('Label'), 'Lint')
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'npm run lint')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1))
     const [buttons] = saveMock.mock.calls[0]
@@ -192,11 +197,11 @@ describe('ButtonSettings', () => {
     initialButtons = [makeButton({ id: 'b1', label: 'Existing', order: 4 })]
     render(<ButtonSettings />)
     await screen.findByText('Existing')
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByLabelText('Label'), 'Next')
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'cmd')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -207,13 +212,13 @@ describe('ButtonSettings', () => {
   it('placement and execution mode chosen in the form are persisted', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
-    await user.click(within(dialog).getByRole('radio', { name: 'Top Bar' }))
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Top bar' }))
     await user.click(within(dialog).getByRole('radio', { name: 'Terminal' }))
     await user.type(within(dialog).getByLabelText('Label'), 'X')
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'cmd')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -223,14 +228,14 @@ describe('ButtonSettings', () => {
   it('Specific scope reveals project checkboxes and saves checked ids', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('radio', { name: 'Specific' }))
     await user.click(within(dialog).getByRole('checkbox', { name: 'Beta' }))
     await user.type(within(dialog).getByLabelText('Label'), 'Scoped')
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'cmd')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -240,11 +245,11 @@ describe('ButtonSettings', () => {
   it('switching to Claude action relabels the command field', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     expect(within(dialog).getByText('Command')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('radio', { name: 'Claude' }))
-    expect(within(dialog).getByText('Claude Prompt')).toBeInTheDocument()
+    expect(within(dialog).getByText('Claude prompt')).toBeInTheDocument()
     expect(
       within(dialog).getByPlaceholderText('Run the test suite and fix any failures')
     ).toBeInTheDocument()
@@ -253,25 +258,25 @@ describe('ButtonSettings', () => {
   it('App Action mode swaps the command textarea for an action select and hides Execution', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     expect(within(dialog).getByRole('radio', { name: 'Background' })).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('radio', { name: 'App Action' }))
+    await user.click(within(dialog).getByRole('radio', { name: 'App action' }))
     expect(within(dialog).queryByRole('radio', { name: 'Background' })).not.toBeInTheDocument()
     expect(within(dialog).queryByPlaceholderText('npm test')).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('option', { name: 'Select an action...' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('option', { name: 'Select an action' })).toBeInTheDocument()
     expect(within(dialog).getByRole('option', { name: 'Delete Session' })).toBeInTheDocument()
   })
 
   it('selecting an app action with a default confirm message pre-fills it', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
-    await user.click(within(dialog).getByRole('radio', { name: 'App Action' }))
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
+    await user.click(within(dialog).getByRole('radio', { name: 'App action' }))
     const select = within(dialog).getByRole('combobox')
     await user.selectOptions(select, 'session:delete')
-    expect(within(dialog).getByLabelText('Confirmation Message (optional)')).toHaveValue(
+    expect(within(dialog).getByLabelText('Confirmation message (optional)')).toHaveValue(
       'Delete this session? This will remove the worktree and branch. This cannot be undone.'
     )
   })
@@ -279,8 +284,8 @@ describe('ButtonSettings', () => {
   it('switching action type clears any previously typed command', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'npm run x')
     await user.click(within(dialog).getByRole('radio', { name: 'Claude' }))
     expect(
@@ -293,15 +298,15 @@ describe('ButtonSettings', () => {
     initialButtons = [makeButton({ id: 'b1', label: 'Old', command: 'old-cmd', order: 2 })]
     render(<ButtonSettings />)
     await screen.findByText('Old')
-    await user.click(within(buttonRow('Old')).getByRole('button', { name: 'Edit' }))
-    const dialog = screen.getByRole('dialog', { name: 'Edit Button' })
+    await user.click(screen.getByRole('button', { name: 'Edit Old' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit button' })
     expect(within(dialog).getByLabelText('Label')).toHaveValue('Old')
     expect(within(dialog).getByPlaceholderText('npm test')).toHaveValue('old-cmd')
 
     const label = within(dialog).getByLabelText('Label')
     await user.clear(label)
     await user.type(label, 'Renamed')
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -312,8 +317,8 @@ describe('ButtonSettings', () => {
   it('Cancel closes the editor without persisting anything', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByLabelText('Label'), 'Nope')
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -328,12 +333,14 @@ describe('ButtonSettings', () => {
     ]
     render(<ButtonSettings />)
     await screen.findByText('Goner')
-    await user.click(within(buttonRow('Goner')).getByRole('button', { name: 'Delete' }))
+    await choose(user, 'Goner', 'Delete button')
+    expect(saveMock).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Delete button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
     expect(buttons.map((b: CustomButton) => b.id)).toEqual(['b1'])
-    expect(screen.queryByText('Goner')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Goner' })).not.toBeInTheDocument()
   })
 
   it('Move down swaps the order of adjacent buttons', async () => {
@@ -344,7 +351,7 @@ describe('ButtonSettings', () => {
     ]
     render(<ButtonSettings />)
     await screen.findByText('First')
-    await user.click(within(buttonRow('First')).getByRole('button', { name: 'Move down' }))
+    await choose(user, 'First', 'Move down')
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -352,7 +359,7 @@ describe('ButtonSettings', () => {
     expect(byId).toEqual({ b1: 1, b2: 0 })
   })
 
-  it('Move up on the first button is a no-op', async () => {
+  it('the first button cannot move up', async () => {
     const user = userEvent.setup()
     initialButtons = [
       makeButton({ id: 'b1', label: 'First', order: 0 }),
@@ -360,28 +367,28 @@ describe('ButtonSettings', () => {
     ]
     render(<ButtonSettings />)
     await screen.findByText('First')
-    await user.click(within(buttonRow('First')).getByRole('button', { name: 'Move up' }))
-    expect(saveMock).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'More for First' }))
+    expect(screen.getByRole('menuitem', { name: 'Move up' })).toBeDisabled()
   })
 
   it('Add Group dialog requires a label before Create enables', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Group' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button Group' })
-    const create = within(dialog).getByRole('button', { name: 'Create' })
+    await user.click(screen.getByRole('button', { name: 'Add group' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add group' })
+    const create = within(dialog).getByRole('button', { name: 'Add group' })
     expect(create).toBeDisabled()
-    await user.type(within(dialog).getByLabelText('Group Label'), 'Tools')
+    await user.type(within(dialog).getByLabelText('Label'), 'Tools')
     expect(create).toBeEnabled()
   })
 
   it('creating a group persists it and renders a group card', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Group' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button Group' })
-    await user.type(within(dialog).getByLabelText('Group Label'), 'Tools')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(screen.getByRole('button', { name: 'Add group' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add group' })
+    await user.type(within(dialog).getByLabelText('Label'), 'Tools')
+    await user.click(within(dialog).getByRole('button', { name: 'Add group' }))
 
     await waitFor(() => expect(groupSaveMock).toHaveBeenCalledTimes(1))
     const [groups] = groupSaveMock.mock.calls[0]
@@ -392,7 +399,7 @@ describe('ButtonSettings', () => {
       order: 0,
     })
     expect(screen.getByText('Tools')).toBeInTheDocument()
-    expect(screen.getByText('group')).toBeInTheDocument()
+    expect(screen.getByText('Group')).toBeInTheDocument()
   })
 
   it('buttons assigned to a group render inside its card', async () => {
@@ -403,7 +410,7 @@ describe('ButtonSettings', () => {
     ]
     render(<ButtonSettings />)
     await screen.findByText('Tools')
-    const groupCard = screen.getByText('Tools').closest('.rounded-md') as HTMLElement
+    const groupCard = screen.getByRole('group', { name: 'Tools' })
     expect(within(groupCard).getByText('Member')).toBeInTheDocument()
     expect(within(groupCard).queryByText('Loner')).not.toBeInTheDocument()
   })
@@ -414,6 +421,7 @@ describe('ButtonSettings', () => {
     initialButtons = [makeButton({ id: 'b1', label: 'Member', groupId: 'g1' })]
     render(<ButtonSettings />)
     await screen.findByText('Tools')
+    await user.click(screen.getByRole('button', { name: 'Remove group Tools' }))
     await user.click(screen.getByRole('button', { name: 'Remove group' }))
 
     await waitFor(() => expect(groupSaveMock).toHaveBeenCalledWith([]))
@@ -431,8 +439,8 @@ describe('ButtonSettings', () => {
     ]
     render(<ButtonSettings />)
     await screen.findByText('Toolbar Group')
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     expect(within(dialog).getByRole('option', { name: 'Toolbar Group' })).toBeInTheDocument()
     expect(within(dialog).queryByRole('option', { name: 'Tabs Group' })).not.toBeInTheDocument()
   })
@@ -442,12 +450,12 @@ describe('ButtonSettings', () => {
     initialGroups = [makeGroup({ id: 'g1', label: 'Tools' })]
     render(<ButtonSettings />)
     await screen.findByText('Tools')
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByLabelText('Label'), 'Grouped')
     await user.type(within(dialog).getByPlaceholderText('npm test'), 'cmd')
     await user.selectOptions(within(dialog).getByRole('combobox'), 'g1')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
@@ -457,16 +465,50 @@ describe('ButtonSettings', () => {
   it('shortcut and confirm message inputs are persisted on the button', async () => {
     const user = userEvent.setup()
     render(<ButtonSettings />)
-    await user.click(screen.getByRole('button', { name: 'Add Button' }))
-    const dialog = screen.getByRole('dialog', { name: 'Add Button' })
+    await user.click(screen.getByRole('button', { name: 'Add button' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add button' })
     await user.type(within(dialog).getByLabelText('Label'), 'Danger')
     await user.type(within(dialog).getByPlaceholderText('npm test'), './deploy.sh')
-    await user.type(within(dialog).getByLabelText('Keyboard Shortcut (optional)'), 'Cmd+D')
-    await user.type(within(dialog).getByLabelText('Confirmation Message (optional)'), 'Sure?')
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await user.type(within(dialog).getByLabelText('Keyboard shortcut (optional)'), 'Cmd+D')
+    await user.type(within(dialog).getByLabelText('Confirmation message (optional)'), 'Sure?')
+    await user.click(within(dialog).getByRole('button', { name: 'Add button' }))
 
     await waitFor(() => expect(saveMock).toHaveBeenCalled())
     const [buttons] = saveMock.mock.calls[0]
     expect(buttons[0]).toMatchObject({ shortcut: 'Cmd+D', confirmMessage: 'Sure?' })
+  })
+
+  it('a move inside a group swaps with the neighbour in that group', async () => {
+    const user = userEvent.setup()
+    initialGroups = [makeGroup({ id: 'g1', label: 'Tools' })]
+    initialButtons = [
+      makeButton({ id: 'b1', label: 'First', order: 0, groupId: 'g1' }),
+      makeButton({ id: 'b2', label: 'Between', order: 1 }),
+      makeButton({ id: 'b3', label: 'Last', order: 2, groupId: 'g1' }),
+    ]
+    render(<ButtonSettings />)
+    await screen.findByText('Last')
+    await choose(user, 'Last', 'Move up')
+    await waitFor(() => expect(saveMock).toHaveBeenCalled())
+    const [buttons] = saveMock.mock.calls[0]
+    expect(Object.fromEntries(buttons.map((b: CustomButton) => [b.id, b.order]))).toEqual({ b3: 0, b2: 1, b1: 2 })
+  })
+
+  it('a button whose group is gone, or in another placement, is still listed', async () => {
+    initialButtons = [makeButton({ id: 'b1', label: 'Lost', groupId: 'missing' })]
+    render(<ButtonSettings />)
+    expect(await screen.findByText('Lost')).toBeInTheDocument()
+  })
+
+  it('moving a button to another placement takes it out of its group', async () => {
+    const user = userEvent.setup()
+    initialGroups = [makeGroup({ id: 'g1', label: 'Tools' })]
+    initialButtons = [makeButton({ id: 'b1', label: 'Member', groupId: 'g1' })]
+    render(<ButtonSettings />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Member' }))
+    await user.click(screen.getByRole('radio', { name: 'Right bar' }))
+    await user.click(screen.getByRole('button', { name: 'Save button' }))
+    await waitFor(() => expect(saveMock).toHaveBeenCalled())
+    expect(saveMock.mock.calls[0][0][0]).toMatchObject({ placement: 'right-activity-bar', groupId: undefined })
   })
 })

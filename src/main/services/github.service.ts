@@ -83,7 +83,7 @@ export async function listOpenPRs(repoPath: string): Promise<PullRequest[]> {
         updatedAt: string
         isDraft: boolean
         state: string
-        statusCheckRollup?: Array<{ status?: string | null; conclusion?: string | null }> | null
+        statusCheckRollup?: RollupEntry[] | null
         labels?: Array<{ name: string; color: string; description?: string }>
         latestReviews?: Array<{ author: { login: string }; state: string; submittedAt: string }>
         comments?: Array<unknown>
@@ -104,7 +104,7 @@ export async function listOpenPRs(repoPath: string): Promise<PullRequest[]> {
         updatedAt: pr.updatedAt,
         isDraft: pr.isDraft,
         state: pr.state === 'MERGED' ? 'MERGED' as const : 'OPEN' as const,
-        ciStatus: deriveCIStatus(pr.statusCheckRollup),
+        ciStatus: deriveCIStatus(pr.statusCheckRollup?.map(toPRCheck)),
         labels: (pr.labels || []).map((l) => ({
           name: l.name,
           color: l.color,
@@ -433,10 +433,48 @@ export async function getPRConversationComments(repoPath: string, prNumber: numb
       body: c.body,
       author: c.user.login,
       createdAt: c.created_at,
-      authorAssociation: c.author_association,
     }))
   } catch {
     return []
+  }
+}
+
+/** An entry of gh's `statusCheckRollup`: a check run, or a legacy commit status (StatusContext). */
+export interface RollupEntry {
+  __typename?: string
+  startedAt?: string | null
+  name?: string | null
+  status?: string | null
+  conclusion?: string | null
+  completedAt?: string | null
+  detailsUrl?: string | null
+  context?: string | null
+  state?: string | null
+  targetUrl?: string | null
+}
+
+/** Commit statuses have one `state` where check runs have a status and a conclusion. */
+export function toPRCheck(entry: RollupEntry): PRCheck {
+  const startedAt = entry.startedAt || null
+  if (entry.context || entry.state) {
+    const state = entry.state?.toLowerCase()
+    const conclusion = state === 'success' ? 'success' : state === 'failure' || state === 'error' ? 'failure' : null
+    return {
+      name: entry.context || 'Commit status',
+      status: conclusion ? 'completed' : 'pending',
+      conclusion,
+      startedAt,
+      completedAt: null,
+      detailsUrl: entry.targetUrl || null,
+    }
+  }
+  return {
+    name: entry.name || 'Check',
+    status: (entry.status?.toLowerCase() || 'pending') as PRCheck['status'],
+    conclusion: (entry.conclusion?.toLowerCase() || null) as PRCheck['conclusion'],
+    startedAt,
+    completedAt: entry.completedAt || null,
+    detailsUrl: entry.detailsUrl || null,
   }
 }
 
@@ -448,25 +486,9 @@ export async function getPRChecks(repoPath: string, prNumber: number): Promise<P
       { cwd: repoPath }
     )
     const data = JSON.parse(stdout) as {
-      statusCheckRollup: Array<{
-        name: string
-        status: string
-        conclusion: string | null
-        startedAt: string | null
-        completedAt: string | null
-        detailsUrl: string | null
-        __typename: string
-      }>
+      statusCheckRollup?: RollupEntry[] | null
     }
-    if (!data.statusCheckRollup) return []
-    return data.statusCheckRollup.map((c) => ({
-      name: c.name || c.__typename,
-      status: (c.status?.toLowerCase() || 'pending') as PRCheck['status'],
-      conclusion: (c.conclusion?.toLowerCase() || null) as PRCheck['conclusion'],
-      startedAt: c.startedAt || null,
-      completedAt: c.completedAt || null,
-      detailsUrl: c.detailsUrl || null,
-    }))
+    return (data.statusCheckRollup ?? []).map(toPRCheck)
   } catch {
     return []
   }

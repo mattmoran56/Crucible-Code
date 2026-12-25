@@ -275,3 +275,27 @@ describe('notificationStore rollup & badge counting (extended)', () => {
     expect(s.getNotificationCountForProject('p1')).toBe(0)
   })
 })
+
+describe('project badge', () => {
+  it('counts pull request and Code editor contexts of the project', () => {
+    const store = useNotificationStore.getState()
+    store.registerSessions([
+      { id: 's1', projectId: 'p1' },
+      { id: '__pr__:42', projectId: 'p1' },
+      { id: 'code-editor:p1', projectId: 'p1' },
+      { id: 'code-editor:p2', projectId: 'p2' },
+    ])
+    for (const id of ['s1', '__pr__:42', 'code-editor:p1', 'code-editor:p2']) {
+      useNotificationStore.getState().handleHookEvent(id, 'agent', 'notification')
+    }
+    expect(useNotificationStore.getState().getNotificationCountForProject('p1')).toBe(3)
+    expect(useNotificationStore.getState().getNotificationCountForProject('p2')).toBe(1)
+  })
+
+  it('registering the same contexts again changes nothing', () => {
+    useNotificationStore.getState().registerSessions([{ id: 's1', projectId: 'p1' }])
+    const before = useNotificationStore.getState().sessionProjectMap
+    useNotificationStore.getState().registerSessions([{ id: 's1', projectId: 'p1' }])
+    expect(useNotificationStore.getState().sessionProjectMap).toBe(before)
+  })
+})

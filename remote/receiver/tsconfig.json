@@ -12,6 +12,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "paths": {
+      "@mock/*": ["../../mock/*"],
       "@protocol/*": ["../protocol/*"],
       "@renderer/*": ["../../src/renderer/*"],
       "@shared/*": ["../../src/shared/*"]

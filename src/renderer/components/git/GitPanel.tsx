@@ -1,30 +1,37 @@
 import React from 'react'
+import { sessionPullRequest } from '../../../shared/session-pr'
+import { usePRStore } from '../../stores/prStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useWorkspaceLayoutStore } from '../../stores/workspaceLayoutStore'
+import { EmptyState } from '../ui'
+import { WorktreeIcon } from '../ui/icons'
 import { GitPanelView } from './GitPanelView'
+
+function openPRTab() {
+  const { columns, setActiveTab } = useWorkspaceLayoutStore.getState()
+  const column = columns.find((c) => c.tabs.includes('pr'))
+  if (column) setActiveTab(column.id, 'pr')
+}
 
 export function GitPanel() {
   const { activeSessionId, sessions } = useSessionStore()
-  const activeSession = sessions.find((s) => s.id === activeSessionId)
+  const pullRequests = usePRStore((s) => s.pullRequests)
+  const session = sessions.find((s) => s.id === activeSessionId)
+  const visible = useWorkspaceLayoutStore((s) => s.columns.some((c) => c.activeTab === 'git'))
 
-  // Visible when any column has 'git' as its active tab
-  const visible = useWorkspaceLayoutStore((s) =>
-    s.columns.some((c) => c.activeTab === 'git')
-  )
-
-  if (!activeSession) {
+  if (!session) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
-        Select a session to view git history
-      </div>
+      <EmptyState icon={WorktreeIcon} title="No session open" description="Pick a session to see its commits and changes." />
     )
   }
 
   return (
     <GitPanelView
-      repoPath={activeSession.worktreePath}
-      baseBranch={activeSession.baseBranch}
-      sessionId={activeSession.id}
+      repoPath={session.worktreePath}
+      baseBranch={session.baseBranch}
+      sessionId={session.id}
+      pullRequest={sessionPullRequest(session, pullRequests)}
+      onOpenPullRequest={openPRTab}
       visible={visible}
     />
   )

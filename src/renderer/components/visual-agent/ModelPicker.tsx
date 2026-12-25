@@ -1,13 +1,32 @@
-// The model pill under the composer. Opens upward; disabled (with a reason)
+// The model picker under the composer. Opens upward; disabled (with a reason)
 // while a turn is running, since the CLI applies a model change between turns.
 
-import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { VISUAL_AGENT_MODELS, type VisualAgentModel } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
-import { Check, ChevronUp } from './icons'
+import { Button, Popover, SectionLabel } from '../ui'
+import { CheckIcon, ChevronDownIcon } from '../ui/icons'
+import { modelName } from './transcript'
 
 export const modelLabel = (id: string, models: readonly VisualAgentModel[] = VISUAL_AGENT_MODELS): string =>
-  (models.find((m) => m.id === id) ?? VISUAL_AGENT_MODELS.find((m) => m.id === id))?.label ?? id.replace(/^claude-/, '')
+  (models.find((m) => m.id === id) ?? VISUAL_AGENT_MODELS.find((m) => m.id === id))?.label ?? modelName(id)
+
+/**
+ * The first model of each family (Fable, Opus, Sonnet, Haiku), then the rest.
+ * The CLI lists newest first, so what comes later in a family is an older one.
+ */
+export const byGeneration = (models: readonly VisualAgentModel[]): { current: VisualAgentModel[]; earlier: VisualAgentModel[] } => {
+  const families = new Set<string>()
+  const current: VisualAgentModel[] = []
+  const earlier: VisualAgentModel[] = []
+  for (const model of models) {
+    const family = /^claude-([a-z]+)-/.exec(model.id)?.[1] ?? model.id
+    if (families.has(family)) earlier.push(model)
+    else current.push(model)
+    families.add(family)
+  }
+  return { current, earlier }
+}
 
 export interface ModelPickerHandle {
   open: () => void
@@ -23,22 +42,24 @@ export const ModelPicker = forwardRef<
     models?: readonly VisualAgentModel[]
     /** The list's accessible name. */
     label?: string
-    /** The pill's tooltip when enabled. */
+    /** The button's tooltip when enabled. */
     title?: string
   }
 >(function ModelPicker(
   { model, onChange, disabled = false, disabledReason, models = VISUAL_AGENT_MODELS, label = 'Model', title = 'Choose the model' },
-  ref,
+  ref
 ) {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState(0)
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const listId = useId()
+  const { current, earlier } = useMemo(() => byGeneration(models), [models])
+  const options = useMemo(() => [...current, ...earlier], [current, earlier])
 
   const show = (): void => {
     if (disabled) return
-    setAt(Math.max(0, models.findIndex((m) => m.id === model)))
+    setAt(Math.max(0, options.findIndex((m) => m.id === model)))
     setOpen(true)
   }
   useImperativeHandle(ref, () => ({ open: show }))
@@ -51,63 +72,63 @@ export const ModelPicker = forwardRef<
     if (disabled) setOpen(false)
   }, [disabled])
 
-  const pick = (id: string): void => {
+  const close = (): void => {
     setOpen(false)
     button.current?.focus()
+  }
+
+  const pick = (id: string): void => {
+    close()
     if (id !== model) onChange(id)
   }
 
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setAt((held) => (held + step + options.length) % options.length)
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (options[at]) pick(options[at].id)
+    } else if (e.key === 'Tab') close()
+    else return
+    e.preventDefault()
+  }
+
   return (
-    <div className="relative">
-      <button
+    <>
+      <Button
         ref={button}
-        type="button"
+        variant="ghost"
+        size="sm"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-disabled={disabled || undefined}
         title={disabled ? (disabledReason ?? 'Unavailable') : title}
-        onClick={() => (open ? setOpen(false) : show())}
-        className={cn(
-          'inline-flex items-center gap-1 rounded-full border border-border px-2! py-[2px]! text-[11px] transition-colors',
-          'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-          disabled ? 'cursor-not-allowed text-text-muted opacity-60' : 'text-text-muted hover:border-accent/50 hover:text-text',
-        )}
+        onClick={() => (open ? close() : show())}
+        className={cn('min-w-0 shrink gap-1 px-1.5', disabled && 'cursor-not-allowed opacity-50 enabled:hover:bg-transparent')}
       >
-        <span className="font-medium">{modelLabel(model, models)}</span>
-        <ChevronUp size={10} />
-      </button>
-      {open ? (
-        <>
-          <div className="fixed inset-0 z-30" aria-hidden="true" onMouseDown={() => setOpen(false)} />
-          <ul
-            ref={list}
-            id={listId}
-            role="listbox"
-            tabIndex={-1}
-            aria-label={label}
-            aria-activedescendant={`${listId}-${at}`}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const step = e.key === 'ArrowDown' ? 1 : -1
-                setAt((held) => (held + step + models.length) % models.length)
-              } else if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                const held = models[at]
-                if (held) pick(held.id)
-              } else if (e.key === 'Escape' || e.key === 'Tab') {
-                e.preventDefault()
-                e.stopPropagation()
-                setOpen(false)
-                button.current?.focus()
-              }
-            }}
-            className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-bg-secondary py-1! shadow-2xl outline-none animate-[va-rise_150ms_ease-out] motion-reduce:animate-none"
-          >
-            {models.map((m, index) => (
+        <span className="truncate">{modelLabel(model, models)}</span>
+        <ChevronDownIcon size={12} />
+      </Button>
+      <Popover open={open} onClose={close} anchorRef={button} side="top" className="w-72 animate-pop">
+        <ul
+          ref={list}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-label={label}
+          aria-activedescendant={`${listId}-${at}`}
+          onKeyDown={onKeyDown}
+          className="max-h-96 overflow-y-auto p-1 outline-none"
+        >
+          {options.map((m, index) => (
+            <React.Fragment key={m.id}>
+              {index === current.length ? (
+                <li role="presentation" className="mt-1 border-t border-border px-2 pb-1 pt-2">
+                  <SectionLabel>Earlier models</SectionLabel>
+                </li>
+              ) : null}
               <li
-                key={m.id}
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={m.id === model}
@@ -116,18 +137,18 @@ export const ModelPicker = forwardRef<
                   e.preventDefault()
                   pick(m.id)
                 }}
-                className={cn('flex cursor-pointer items-start gap-2 px-3! py-1.5!', index === at && 'bg-accent/15')}
+                className={cn('flex items-start gap-2 rounded-sm px-2 py-1.5', index === at && 'bg-hover')}
               >
-                <span className="mt-[2px]! w-3 shrink-0 text-accent">{m.id === model ? <Check size={11} /> : null}</span>
+                <CheckIcon size={12} className={cn('mt-0.5 text-accent', m.id !== model && 'invisible')} />
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-[12px] font-medium text-text">{m.label}</span>
-                  <span className="text-[10.5px] text-text-muted">{m.hint}</span>
+                  <span className={cn('text-sm text-text', m.id === model && 'font-medium')}>{m.label}</span>
+                  <span className="text-xs text-text-muted">{m.hint}</span>
                 </span>
               </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </div>
+            </React.Fragment>
+          ))}
+        </ul>
+      </Popover>
+    </>
   )
 })

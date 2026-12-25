@@ -1,140 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
-  ANCHOR_THRESHOLD,
   DOM_ANCHOR_TOLERANCE_PX,
   computeDomScrollAction,
-  computeScrollAction,
   distanceFromBottom,
-  isAnchoredToBottom,
   isDomAnchored,
-  linesFromBottom,
 } from '@renderer/components/terminal/smartScroll'
-
-describe('isAnchoredToBottom', () => {
-  it('is true when the viewport sits exactly at the bottom', () => {
-    expect(isAnchoredToBottom({ viewportY: 100, baseY: 100 })).toBe(true)
-  })
-
-  it('is true within the default threshold of the bottom', () => {
-    expect(isAnchoredToBottom({ viewportY: 100 - ANCHOR_THRESHOLD, baseY: 100 })).toBe(true)
-  })
-
-  it('is false beyond the default threshold', () => {
-    expect(isAnchoredToBottom({ viewportY: 100 - ANCHOR_THRESHOLD - 1, baseY: 100 })).toBe(false)
-  })
-
-  it('respects a custom threshold', () => {
-    expect(isAnchoredToBottom({ viewportY: 90, baseY: 100 }, 10)).toBe(true)
-    expect(isAnchoredToBottom({ viewportY: 89, baseY: 100 }, 10)).toBe(false)
-  })
-
-  it('treats viewportY past baseY as anchored (defensive)', () => {
-    expect(isAnchoredToBottom({ viewportY: 105, baseY: 100 })).toBe(true)
-  })
-})
-
-describe('linesFromBottom', () => {
-  it('is 0 when viewport is at the bottom', () => {
-    expect(linesFromBottom({ viewportY: 100, baseY: 100 })).toBe(0)
-  })
-
-  it('measures distance up from the bottom', () => {
-    expect(linesFromBottom({ viewportY: 70, baseY: 100 })).toBe(30)
-  })
-
-  it('clamps at 0 when viewport overshoots baseY', () => {
-    expect(linesFromBottom({ viewportY: 110, baseY: 100 })).toBe(0)
-  })
-})
-
-describe('computeScrollAction', () => {
-  describe('user was anchored to the bottom', () => {
-    it('scrolls to bottom while visible', () => {
-      expect(
-        computeScrollAction({
-          wasAnchored: true,
-          savedLinesFromBottom: 0,
-          buf: { viewportY: 150, baseY: 150 },
-          visible: true,
-        }),
-      ).toEqual({ type: 'scrollToBottom' })
-    })
-
-    it('does nothing while hidden — scrollToBottom on a hidden xterm desyncs the scrollbar', () => {
-      expect(
-        computeScrollAction({
-          wasAnchored: true,
-          savedLinesFromBottom: 0,
-          buf: { viewportY: 150, baseY: 150 },
-          visible: false,
-        }),
-      ).toEqual({ type: 'none' })
-    })
-  })
-
-  describe('user had scrolled up', () => {
-    it('restores the offset after xterm followed the cursor to the bottom', () => {
-      // Before the write the user was viewing 30 lines above the bottom
-      // (baseY=100, viewportY=70). The pty pushed 50 lines, so baseY is now
-      // 150 and xterm has yanked the viewport to viewportY=150 to follow the
-      // cursor. We want the user back at viewportY=120 (still 30 lines above
-      // bottom), i.e. delta = -30.
-      const action = computeScrollAction({
-        wasAnchored: false,
-        savedLinesFromBottom: 30,
-        buf: { viewportY: 150, baseY: 150 },
-        visible: true,
-      })
-      expect(action).toEqual({ type: 'scrollLines', delta: -30 })
-    })
-
-    it('returns none when the viewport already sits at the saved offset', () => {
-      // xterm did not auto-scroll (e.g. write contained no cursor advance).
-      expect(
-        computeScrollAction({
-          wasAnchored: false,
-          savedLinesFromBottom: 30,
-          buf: { viewportY: 120, baseY: 150 },
-          visible: true,
-        }),
-      ).toEqual({ type: 'none' })
-    })
-
-    it('clamps the target so we never scroll above row 0', () => {
-      expect(
-        computeScrollAction({
-          wasAnchored: false,
-          savedLinesFromBottom: 999,
-          buf: { viewportY: 50, baseY: 100 },
-          visible: true,
-        }),
-      ).toEqual({ type: 'scrollLines', delta: -50 })
-    })
-
-    it('still restores while hidden — the user position must survive a tab switch', () => {
-      expect(
-        computeScrollAction({
-          wasAnchored: false,
-          savedLinesFromBottom: 30,
-          buf: { viewportY: 150, baseY: 150 },
-          visible: false,
-        }),
-      ).toEqual({ type: 'scrollLines', delta: -30 })
-    })
-
-    it('emits a positive delta when xterm under-scrolled past the saved offset', () => {
-      // Hypothetical: viewportY ended up above the saved target, push it down.
-      const action = computeScrollAction({
-        wasAnchored: false,
-        savedLinesFromBottom: 10,
-        buf: { viewportY: 100, baseY: 150 },
-        visible: true,
-      })
-      // target = 150 - 10 = 140, current = 100, delta = +40
-      expect(action).toEqual({ type: 'scrollLines', delta: 40 })
-    })
-  })
-})
 
 describe('isDomAnchored', () => {
   it('is true when scrollTop sits at the bottom', () => {
@@ -268,47 +138,8 @@ describe('computeDomScrollAction', () => {
 })
 
 describe('exported constants', () => {
-  it('ANCHOR_THRESHOLD is 3 lines', () => {
-    expect(ANCHOR_THRESHOLD).toBe(3)
-  })
-
   it('DOM_ANCHOR_TOLERANCE_PX is 8 pixels', () => {
     expect(DOM_ANCHOR_TOLERANCE_PX).toBe(8)
-  })
-})
-
-describe('isAnchoredToBottom — threshold edges', () => {
-  it('threshold 0 requires exact bottom', () => {
-    expect(isAnchoredToBottom({ viewportY: 100, baseY: 100 }, 0)).toBe(true)
-    expect(isAnchoredToBottom({ viewportY: 99, baseY: 100 }, 0)).toBe(false)
-  })
-
-  it('handles baseY 0 (empty buffer) as anchored', () => {
-    expect(isAnchoredToBottom({ viewportY: 0, baseY: 0 })).toBe(true)
-  })
-})
-
-describe('computeScrollAction — anchored branch ignores buffer state', () => {
-  it('returns scrollToBottom regardless of an absurd saved offset', () => {
-    expect(
-      computeScrollAction({
-        wasAnchored: true,
-        savedLinesFromBottom: 99999,
-        buf: { viewportY: 0, baseY: 0 },
-        visible: true,
-      }),
-    ).toEqual({ type: 'scrollToBottom' })
-  })
-
-  it('savedLinesFromBottom 0 with unmoved viewport yields none', () => {
-    expect(
-      computeScrollAction({
-        wasAnchored: false,
-        savedLinesFromBottom: 0,
-        buf: { viewportY: 150, baseY: 150 },
-        visible: true,
-      }),
-    ).toEqual({ type: 'none' })
   })
 })
 

@@ -151,3 +151,15 @@ describe('cn — clsx input shapes', () => {
     expect(cn('クラス', 'p-2')).toBe('クラス p-2')
   })
 })
+
+describe('cn with the design-system scale', () => {
+  it('keeps a font size next to a text colour', () => {
+    expect(cn('text-2xs', 'text-text-muted')).toBe('text-2xs text-text-muted')
+    expect(cn('text-xs text-danger', 'text-sm')).toBe('text-danger text-sm')
+  })
+
+  it('lets the later of two custom shadows or layers win', () => {
+    expect(cn('shadow-popover', 'shadow-dialog')).toBe('shadow-dialog')
+    expect(cn('z-popover', 'z-tooltip')).toBe('z-tooltip')
+  })
+})

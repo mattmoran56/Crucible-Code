@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { createHighlighter, type Highlighter, type ThemedToken } from 'shiki'
 import { THEMES as APP_THEMES } from '../../shared/themes'
+import { useThemeName } from './useThemeName'
 
 // --- Singleton highlighter ---
 
@@ -86,14 +87,15 @@ function getShikiTheme(): ShikiTheme {
 
 // --- Core highlighting ---
 
-export type TokenMap = Map<number, ThemedToken[]>
-
-interface DiffLineInput {
+export interface DiffLineInput {
   type: string
   content: string
   oldLine?: number
   newLine?: number
 }
+
+/** Keyed by the line itself, so tokens can't end up on another line when rows move. */
+export type TokenMap = Map<DiffLineInput, ThemedToken[]>
 
 const HIGHLIGHT_LINE_THRESHOLD = 5000
 
@@ -183,7 +185,7 @@ async function highlightDiffLines(
       const result = h.codeToTokens(newSide.text, { lang: lang as Parameters<typeof h.codeToTokens>[1]['lang'], theme })
       for (const [displayIdx, lineNum] of newSide.displayToLine) {
         const tokens = result.tokens[lineNum - 1]
-        if (tokens) tokenMap.set(displayIdx, tokens)
+        if (tokens) tokenMap.set(lines[displayIdx], tokens)
       }
     } catch {
       /* unsupported — fall through */
@@ -200,9 +202,9 @@ async function highlightDiffLines(
       for (const [displayIdx, lineNum] of oldSide.displayToLine) {
         // Only set if we haven't already filled this index from the new side
         // (context lines are present in both — prefer new-side tokens).
-        if (tokenMap.has(displayIdx)) continue
+        if (tokenMap.has(lines[displayIdx])) continue
         const tokens = result.tokens[lineNum - 1]
-        if (tokens) tokenMap.set(displayIdx, tokens)
+        if (tokens) tokenMap.set(lines[displayIdx], tokens)
       }
     } catch {
       /* unsupported — fall through */
@@ -217,26 +219,21 @@ async function highlightDiffLines(
 export function useDiffHighlighting(
   lines: DiffLineInput[],
   filePath: string | null,
-  blobLines?: string[] | null,
+  blobLines: string[] | null = null,
 ): TokenMap | null {
+  const theme = useThemeName()
   const [tokenMap, setTokenMap] = useState<TokenMap | null>(null)
 
   useEffect(() => {
-    if (!filePath) {
-      setTokenMap(null)
-      return
-    }
-
+    if (!filePath) return
     let cancelled = false
-
-    highlightDiffLines(lines, filePath, blobLines ?? null).then((map) => {
+    void highlightDiffLines(lines, filePath, blobLines).then((map) => {
       if (!cancelled) setTokenMap(map)
     })
-
     return () => {
       cancelled = true
     }
-  }, [lines, filePath, blobLines])
+  }, [lines, filePath, blobLines, theme])
 
   return tokenMap
 }

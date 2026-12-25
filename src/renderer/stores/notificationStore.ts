@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { SessionStatus, HookType } from '../../shared/types'
+import { useSessionStore } from './sessionStore'
 
 /**
  * Status is tracked per (contextId, tabId). A "context" is a session, the per-project
@@ -33,8 +34,11 @@ interface NotificationState {
   /** Get raw status for a single tab */
   getTabStatus: (contextId: string, tabId: string) => SessionStatus | null
 
-  /** Register sessions so we can map sessionId → projectId across all projects */
-  registerSessions: (sessions: Array<{ id: string; projectId: string }>) => void
+  /**
+   * Say which project each context (session, pull request, Code editor) belongs
+   * to. One that was never registered counts towards no project's badge.
+   */
+  registerSessions: (contexts: Array<{ id: string; projectId: string }>) => void
 
   /** Get count of contexts in the given project that need user action (attention + completed) */
   getNotificationCountForProject: (projectId: string) => number
@@ -93,6 +97,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   stoppedWhileAttention: new Set(),
 
   handleHookEvent: (contextId: string, tabId: string, hookType: HookType) => {
+    // Pull requests and the Code editor are contexts too, but not sessions.
+    if (!contextId.startsWith('__pr__:') && !contextId.startsWith('code-editor:')) {
+      useSessionStore.getState().recordActivity(contextId, get().sessionProjectMap.get(contextId))
+    }
     set((state) => {
       const tabs = state.contextStatuses.get(contextId) ?? new Map<string, SessionStatus>()
       const current = tabs.get(tabId)
@@ -212,12 +220,11 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     return get().contextStatuses.get(contextId)?.get(tabId) ?? null
   },
 
-  registerSessions: (sessions) => {
+  registerSessions: (contexts) => {
     set((state) => {
+      if (contexts.every((c) => state.sessionProjectMap.get(c.id) === c.projectId)) return state
       const next = new Map(state.sessionProjectMap)
-      for (const s of sessions) {
-        next.set(s.id, s.projectId)
-      }
+      for (const c of contexts) next.set(c.id, c.projectId)
       return { sessionProjectMap: next }
     })
   },

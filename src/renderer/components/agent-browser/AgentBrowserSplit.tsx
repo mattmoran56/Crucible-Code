@@ -21,9 +21,9 @@ import {
   type AgentBrowserPage,
 } from '../../stores/agentBrowserStore'
 import { canEmbedWebview } from '../cloud/CloudWebView'
-import { CLOUD_WEB_LAYER_Z } from '../cloud/CloudWebPool'
-import { ExternalIcon } from '../cloud/icons'
-import { ChevronLeft, ChevronRight, Close, Restart, StopSquare } from '../visual-agent/icons'
+import { DragShield } from '../cloud/webviewLayer'
+import { EmptyState, IconButton, SplitDivider, TextInput } from '../ui'
+import { ArrowLeftIcon, ArrowRightIcon, BrowserIcon, CloseIcon, ExternalLinkIcon, RestartIcon, StopIcon } from '../ui/icons'
 
 /** How long the panel takes to slide in or out. */
 export const SLIDE_MS = 200
@@ -103,6 +103,8 @@ export function AgentBrowserSplit({ sessionId, visible, children, embed }: Agent
 
   const onClickCapture = (e: React.MouseEvent): void => routeLinkClick(e, sessionId)
 
+  const setRatio = (next: number): void => useAgentBrowserStore.getState().setRatio(sessionId, next)
+
   const ratio = page && shown ? page.ratio : 0
 
   return (
@@ -110,7 +112,7 @@ export function AgentBrowserSplit({ sessionId, visible, children, embed }: Agent
       <div
         className={cn(
           'flex min-h-0 min-w-0 flex-col',
-          !dragging && 'transition-[width] ease-out motion-reduce:transition-none',
+          !dragging && 'transition-[width] ease-out',
         )}
         style={{ width: `${(1 - ratio) * 100}%`, transitionDuration: `${SLIDE_MS}ms` }}
         onClickCapture={onClickCapture}
@@ -120,16 +122,23 @@ export function AgentBrowserSplit({ sessionId, visible, children, embed }: Agent
 
       {page ? (
         <>
-          <Divider
-            sessionId={sessionId}
-            ratio={page.ratio}
+          <SplitDivider
+            label="Resize the link browser"
+            title="Drag to resize, double-click for half and half"
+            testId="agent-browser-divider"
+            value={(1 - clampRatio(page.ratio)) * 100}
+            min={0}
+            max={100}
             container={container}
+            onResize={(width, total) => setRatio(width / total)}
+            onStep={(direction) => setRatio(page.ratio + direction * RATIO_STEP)}
+            onReset={() => setRatio(DEFAULT_BROWSER_RATIO)}
             onDragging={setDragging}
           />
           <div
             className={cn(
               'flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-border bg-bg',
-              !dragging && 'transition-[width] ease-out motion-reduce:transition-none',
+              !dragging && 'transition-[width] ease-out',
             )}
             style={{ width: `${ratio * 100}%`, transitionDuration: `${SLIDE_MS}ms` }}
             role="region"
@@ -142,143 +151,76 @@ export function AgentBrowserSplit({ sessionId, visible, children, embed }: Agent
         </>
       ) : null}
 
-      {dragging ? (
-        // Webviews swallow pointer events: cover everything while dragging.
-        <div className="fixed inset-0 cursor-col-resize" style={{ zIndex: CLOUD_WEB_LAYER_Z + 3 }} aria-hidden="true" />
-      ) : null}
-    </div>
-  )
-}
-
-/* --- divider ---------------------------------------------------------------- */
-
-function Divider({
-  sessionId,
-  ratio,
-  container,
-  onDragging,
-}: {
-  sessionId: string
-  ratio: number
-  container: React.RefObject<HTMLDivElement | null>
-  onDragging: (dragging: boolean) => void
-}) {
-  const setRatio = (next: number): void => useAgentBrowserStore.getState().setRatio(sessionId, next)
-
-  const onPointerDown = (e: React.PointerEvent): void => {
-    if (e.button !== 0) return
-    const box = container.current?.getBoundingClientRect()
-    if (!box || box.width <= 0) return
-    e.preventDefault()
-    onDragging(true)
-    const move = (ev: PointerEvent): void => setRatio((box.right - ev.clientX) / box.width)
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      onDragging(false)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-  }
-
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    // The browser is on the right: moving the divider left widens it.
-    if (e.key === 'ArrowLeft') setRatio(ratio + RATIO_STEP)
-    else if (e.key === 'ArrowRight') setRatio(ratio - RATIO_STEP)
-    else if (e.key === 'Home' || e.key === 'Enter') setRatio(DEFAULT_BROWSER_RATIO)
-    else return
-    e.preventDefault()
-  }
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize the link browser"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round((1 - clampRatio(ratio)) * 100)}
-      tabIndex={0}
-      title="Drag to resize · double-click for half and half"
-      onPointerDown={onPointerDown}
-      onDoubleClick={() => setRatio(DEFAULT_BROWSER_RATIO)}
-      onKeyDown={onKeyDown}
-      className="group relative z-10 -mx-[3px]! w-[6px] shrink-0 cursor-col-resize focus:outline-none"
-      data-testid="agent-browser-divider"
-    >
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-transparent transition-colors group-hover:bg-accent/60 group-focus-visible:bg-accent"
-      />
+      {dragging ? <DragShield /> : null}
     </div>
   )
 }
 
 /* --- toolbar ---------------------------------------------------------------- */
 
-const TOOL_BTN =
-  'grid size-6 shrink-0 place-items-center rounded-md text-text-muted transition-colors hover:bg-bg-tertiary hover:text-text disabled:pointer-events-none disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-
 /** `https://github.com/acme/repo/pull/12` → `github.com/acme/repo/pull/12`. */
 export const displayUrl = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+/** What was typed in the address field as a web address, or null: `github.com/acme` gets its https. */
+export function typedUrl(text: string): string | null {
+  const typed = text.trim()
+  const url = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`
+  if (/\s/.test(typed) || !isWebUrl(url)) return null
+  const { hostname } = new URL(url)
+  return hostname.includes('.') || hostname === 'localhost' ? url : null
+}
 
 function Toolbar({ page, onClose }: { page: AgentBrowserPage; onClose: () => void }) {
   const { nav, sessionId } = page
   const controls = (): ReturnType<typeof agentBrowserControls> => agentBrowserControls(sessionId)
   const current = nav.url || page.url
+  // What is being typed; null while the field just shows where the page is.
+  const [typed, setTyped] = useState<string | null>(null)
+
+  const go = (): void => {
+    const url = typed === null ? null : typedUrl(typed)
+    if (!url) return
+    setTyped(null)
+    useAgentBrowserStore.getState().open(sessionId, url)
+  }
 
   return (
-    <div className="relative flex h-8 shrink-0 items-center gap-1 border-b border-border bg-bg-secondary px-1.5! text-[11px]">
-      <button type="button" className={TOOL_BTN} disabled={!nav.canGoBack} onClick={() => controls()?.back()} title="Back" aria-label="Back">
-        <ChevronLeft size={12} />
-      </button>
-      <button
-        type="button"
-        className={TOOL_BTN}
-        disabled={!nav.canGoForward}
-        onClick={() => controls()?.forward()}
-        title="Forward"
-        aria-label="Forward"
+    <div className="relative flex h-9 shrink-0 items-center gap-0.5 border-b border-border bg-bg-secondary px-2">
+      <IconButton label="Back" disabled={!nav.canGoBack} onClick={() => controls()?.back()}>
+        <ArrowLeftIcon />
+      </IconButton>
+      <IconButton label="Forward" disabled={!nav.canGoForward} onClick={() => controls()?.forward()}>
+        <ArrowRightIcon />
+      </IconButton>
+      <IconButton
+        label={nav.loading ? 'Stop loading' : 'Reload'}
+        onClick={() => (nav.loading ? controls()?.stop() : controls()?.reload())}
       >
-        <ChevronRight size={12} />
-      </button>
-      {nav.loading ? (
-        <button type="button" className={TOOL_BTN} onClick={() => controls()?.stop()} title="Stop loading" aria-label="Stop loading">
-          <StopSquare size={9} />
-        </button>
-      ) : (
-        <button type="button" className={TOOL_BTN} onClick={() => controls()?.reload()} title="Reload" aria-label="Reload">
-          <Restart size={11} />
-        </button>
-      )}
-
-      <div className="mx-1! flex min-w-0 flex-1 items-baseline gap-2 truncate" title={current}>
-        {nav.title ? <span className="truncate font-medium text-text">{nav.title}</span> : null}
-        <span className="truncate font-mono text-[10.5px] text-text-muted" data-testid="agent-browser-url">
-          {displayUrl(current)}
-        </span>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => openInDefaultBrowser(current)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5! py-[2px]! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        title="Open this page in your default browser"
-      >
-        <ExternalIcon size={11} /> Open in browser
-      </button>
-      <button type="button" className={TOOL_BTN} onClick={onClose} title="Close the browser" aria-label="Close the browser">
-        <Close size={10} />
-      </button>
-
-      {nav.loading ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-[-1px] h-[2px] origin-left animate-pulse bg-accent motion-reduce:animate-none"
-        />
-      ) : null}
+        {nav.loading ? <StopIcon size={12} /> : <RestartIcon />}
+      </IconButton>
+      <TextInput
+        aria-label="Address"
+        aria-invalid={typed !== null && typed.trim() !== '' && !typedUrl(typed) ? true : undefined}
+        title={nav.title ? `${nav.title}\n${current}` : current}
+        className="mx-1.5 h-6 min-w-0 flex-1 text-xs"
+        spellCheck={false}
+        value={typed ?? displayUrl(current)}
+        onChange={(e) => setTyped(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onBlur={() => setTyped(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') go()
+          else if (e.key === 'Escape') setTyped(null)
+        }}
+        data-testid="agent-browser-url"
+      />
+      <IconButton label="Open in browser" onClick={() => openInDefaultBrowser(current)}>
+        <ExternalLinkIcon />
+      </IconButton>
+      <IconButton label="Close the browser" onClick={onClose}>
+        <CloseIcon />
+      </IconButton>
+      {nav.loading ? <span aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 animate-pulse bg-accent" /> : null}
     </div>
   )
 }
@@ -289,9 +231,8 @@ function PageSlot({ page, visible, embed }: { page: AgentBrowserPage; visible: b
   return (embed ?? canEmbedWebview()) ? (
     <Placeholder sessionId={page.sessionId} visible={visible} />
   ) : (
-    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-bg-secondary px-6! text-center" data-testid="agent-browser-stub">
-      <p className="text-[12.5px] text-text">The page opens here in the app.</p>
-      <code className="max-w-full break-all font-mono text-[10.5px] text-text-muted">{page.url}</code>
+    <div className="flex min-h-0 flex-1" data-testid="agent-browser-stub">
+      <EmptyState icon={BrowserIcon} title="The page opens here in the app" description={<code className="break-all font-mono">{page.url}</code>} />
     </div>
   )
 }

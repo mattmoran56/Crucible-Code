@@ -1,10 +1,9 @@
 import React from 'react'
-import { Dialog } from '../ui/Dialog'
-import { Button } from '../ui/Button'
+import { Button, Dialog } from '../ui'
 
 interface DirtyCheckoutDialogProps {
   open: boolean
-  /** Branch the user is switching to (for the message). */
+  /** Branch the user is switching to. */
   targetBranch: string
   /** Branch the user is switching from. */
   fromBranch: string
@@ -23,34 +22,41 @@ export function DirtyCheckoutDialog({
   onCarry,
   busy,
 }: DirtyCheckoutDialogProps) {
+  const from = <span className="break-all font-mono">{fromBranch}</span>
+  const target = <span className="break-all font-mono">{targetBranch}</span>
   return (
-    <Dialog open={open} onClose={busy ? () => {} : onCancel} title="Switch branch with uncommitted changes" width="30rem">
-      <p className="text-text text-xs" style={{ marginBottom: 8 }}>
-        You have uncommitted changes on{' '}
-        <span className="font-mono text-accent">{fromBranch}</span>. Switching to{' '}
-        <span className="font-mono text-accent">{targetBranch}</span> — what should happen to them?
+    <Dialog
+      open={open}
+      onClose={busy ? () => {} : onCancel}
+      title="Switch branch with uncommitted changes"
+      width="30rem"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="secondary" onClick={onLeave} loading={busy}>
+            Leave changes here
+          </Button>
+          <Button onClick={onCarry} loading={busy}>
+            Bring them with me
+          </Button>
+        </>
+      }
+    >
+      <p>
+        You have uncommitted changes on {from}. What should happen to them when you switch to {target}?
       </p>
-      <ul className="text-text-muted text-[11px]" style={{ marginBottom: 16, paddingLeft: 14, listStyle: 'disc' }}>
+      <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-4 text-text-muted">
         <li>
-          <strong className="text-text">Leave them here</strong> stashes your changes on{' '}
-          <span className="font-mono">{fromBranch}</span> — restore later with <code>git stash pop</code>.
+          <span className="font-medium text-text">Leave changes here</span> stashes them on {from}. Get them back with{' '}
+          <code className="font-mono">git stash pop</code>.
         </li>
         <li>
-          <strong className="text-text">Bring them with me</strong> carries your changes onto{' '}
-          <span className="font-mono">{targetBranch}</span>. Git will refuse if they would overwrite tracked files there.
+          <span className="font-medium text-text">Bring them with me</span> carries them onto {target}. Git refuses if
+          they would overwrite files there.
         </li>
       </ul>
-      <div className="flex justify-end gap-2 flex-wrap">
-        <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onLeave} loading={busy}>
-          Leave changes here
-        </Button>
-        <Button variant="primary" size="sm" onClick={onCarry} loading={busy}>
-          Bring them with me
-        </Button>
-      </div>
     </Dialog>
   )
 }

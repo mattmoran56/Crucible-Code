@@ -23,10 +23,10 @@ describe('ResizeHandle', () => {
     expect(onMouseDown).toHaveBeenCalled()
   })
 
-  it('is keyboard-focusable', async () => {
+  it('is not a tab stop: there is nothing a key press would do', async () => {
     const user = userEvent.setup()
     render(<ResizeHandle direction="horizontal" onMouseDown={() => {}} />)
     await user.tab()
-    expect(document.activeElement).toBe(screen.getByRole('separator'))
+    expect(document.body).toHaveFocus()
   })
 })

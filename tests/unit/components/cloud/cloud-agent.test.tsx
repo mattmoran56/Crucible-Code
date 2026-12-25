@@ -6,7 +6,7 @@
 // change made by the teleport is followed (and cleanup only offered), and a
 // session teleported in an earlier run resumes its discovered conversation.
 import React from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VisualAgentStartOptions } from '../../../../src/shared/visual-agent'
 
@@ -129,6 +129,8 @@ beforeEach(() => {
 })
 
 const panel = () => screen.queryByTestId('cloud-agent-panel')
+const confirmDialog = (action: string) =>
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: action }))
 
 describe('cloud session Agent tab', () => {
   it('shows the cloud panel with the claude.ai page instead of a visual agent or terminal', () => {
@@ -140,7 +142,7 @@ describe('cloud session Agent tab', () => {
     expect(screen.getByTestId('cloud-web-stub').textContent).toMatch('https://claude.ai/code/session_01abcdefgh')
     expect(terminalSpawn).not.toHaveBeenCalled()
     expect(screen.getByText('Cloud')).toBeTruthy()
-    expect(screen.getByText('01abcdef')).toBeTruthy()
+    expect(screen.getByTitle('Cloud session session_01abcdefgh')).toBeTruthy()
     expect(screen.getByTestId('cloud-branch').textContent).toBe('session/feat')
     // No attach terminal, no follow-up box, no Reattach any more.
     expect(screen.queryByRole('button', { name: 'Reattach' })).toBeNull()
@@ -172,7 +174,8 @@ describe('cloud session Agent tab', () => {
 
   it('opens the session URL in the browser', async () => {
     render(<SessionWorkspace />)
-    fireEvent.click(screen.getByRole('button', { name: /Open in browser/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud session actions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in browser' }))
     expect(api.openUrl).toHaveBeenCalledWith('https://claude.ai/code/session_01abcdefgh')
   })
 
@@ -180,11 +183,11 @@ describe('cloud session Agent tab', () => {
     api.teleport.mockResolvedValue({ ok: false, reason: 'dirty', files: ['src/a.ts', 'README.md'] })
     render(<SessionWorkspace />)
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    expect(screen.getByRole('group', { name: 'Confirm teleport' }).textContent).toMatch(
-      /Bring this session down to your machine\? It will continue locally in \/wt\/feat/
+    expect(screen.getByRole('dialog', { name: 'Teleport session?' }).textContent).toMatch(
+      /It comes down to your machine and continues in \/wt\/feat/
     )
     expect(api.teleport).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Teleport' }))
+    confirmDialog('Teleport session')
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/uncommitted changes.*src\/a\.ts, README\.md/))
     expect(useSessionStore.getState().sessions[0].location).toBe('cloud')
     // Still showing the page.
@@ -211,7 +214,7 @@ describe('cloud session Agent tab', () => {
     api.teleport.mockResolvedValue({ ok: true, terminalId: 'term-teleport', state: teleportRun() })
     render(<Boot />)
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Teleport' }))
+    confirmDialog('Teleport session')
     await waitFor(() => expect(screen.getByTestId('teleport-progress')).toBeTruthy())
   }
 
@@ -226,7 +229,7 @@ describe('cloud session Agent tab', () => {
     expect(s.location).toBe('local')
     expect(s.cloud?.teleportedAt).toBe('2026-10-21T10:00:00.000Z')
     expect(s.cloud?.sessionId).toBe('session_01abcdefgh')
-    expect(screen.getByText('Teleported · Local')).toBeTruthy()
+    expect(screen.getByText('Teleporting…')).toBeTruthy()
     // The terminal is there but collapsed behind the step list.
     expect(screen.getByTestId('teleport-terminal-toggle').getAttribute('aria-expanded')).toBe('false')
 
@@ -269,16 +272,16 @@ describe('cloud session Agent tab', () => {
     // terminal, put the cursor there, and the panel header follows the run.
     expect(screen.getByTestId('teleport-send-message').textContent).toMatch(/Send any message below to finish bringing this session down/)
     await waitFor(() => expect(focusTerminal).toHaveBeenCalled())
-    expect(screen.getByText(/waiting for your message/)).toBeTruthy()
-    expect(screen.queryByText(/teleporting…/)).toBeNull()
+    expect(screen.getByText('Waiting for your message')).toBeTruthy()
+    expect(screen.queryByText('Teleporting…')).toBeNull()
     // Regression: "Open in Agent view" here closed the CLI with nothing saved,
     // which read as the teleport terminating on its way to the Agent view.
     expect(screen.queryByTestId('teleport-finish')).toBeNull()
     expect(screen.getByTestId('teleport-cancel').getAttribute('title')).toMatch(/stays in the cloud/)
     // After the first message Claude saved it: now it can open in the Agent view.
     emitTeleport({ status: 'needs-input', waiting: 'first-message', claudeSessionId: 'local-claude-5', steps: ['Session resumed'] })
-    expect(screen.getByText(/Saved locally — open it/)).toBeTruthy()
-    expect(screen.getByText(/saved locally — open in Agent view/)).toBeTruthy()
+    expect(screen.getByText(/Saved locally\. Open it in the Agent view/)).toBeTruthy()
+    expect(screen.getByText('Saved locally')).toBeTruthy()
     expect(screen.queryByTestId('teleport-send-message')).toBeNull()
     expect(screen.queryByTestId('teleport-cancel')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open in Agent view' }))
@@ -307,7 +310,7 @@ describe('cloud session Agent tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel teleport' }))
     emitTeleport({ status: 'done', steps: ['Session resumed'] })
     await waitFor(() => expect(screen.getByTestId('teleport-incomplete').textContent).toMatch(
-      /Teleport didn't finish — nothing was saved locally/
+      /Teleport didn't finish, and nothing was saved locally/
     ))
     expect(screen.queryByTestId('teleport-progress')).toBeNull()
     expect(screen.queryByTestId('visual-agent')).toBeNull()
@@ -327,7 +330,7 @@ describe('cloud session Agent tab', () => {
     // Retry: same confirm and clean-tree check; the notice goes away.
     api.teleport.mockResolvedValue({ ok: true, terminalId: 'term-teleport-2', state: teleportRun({ terminalId: 'term-teleport-2', startedAt: '2026-10-21T11:00:00.000Z' }) })
     fireEvent.click(screen.getByRole('button', { name: /Teleport again/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Teleport' }))
+    confirmDialog('Teleport session')
     await waitFor(() => expect(screen.getByTestId('teleport-progress')).toBeTruthy())
     expect(api.teleport).toHaveBeenCalledTimes(2)
     const retried = useSessionStore.getState().sessions[0]
@@ -367,7 +370,7 @@ describe('cloud session Agent tab', () => {
     worktree.currentBranch.mockResolvedValue('claude/feat-xyz')
     render(<SessionWorkspace />)
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Teleport' }))
+    confirmDialog('Teleport session')
     await waitFor(() => expect(screen.getByTestId('terminal')).toBeTruthy())
     act(() => {
       for (const cb of exitListeners) cb('term-teleport', 0)
@@ -380,7 +383,7 @@ describe('cloud session Agent tab', () => {
     expect(worktree.deleteLocalBranch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Delete unused branch…' }))
     expect(worktree.deleteLocalBranch).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    confirmDialog('Delete branch')
     await waitFor(() => expect(worktree.deleteRemoteBranch).toHaveBeenCalledWith('/repo', 'session/feat'))
     expect(worktree.deleteLocalBranch).toHaveBeenCalledWith('/repo', 'session/feat')
   })
@@ -389,7 +392,7 @@ describe('cloud session Agent tab', () => {
     api.teleport.mockRejectedValue(new Error('boom'))
     render(<SessionWorkspace />)
     fireEvent.click(screen.getByRole('button', { name: /Teleport/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Teleport' }))
+    confirmDialog('Teleport session')
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Teleport failed: boom/))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).toBeNull()
@@ -608,7 +611,7 @@ describe('creating a cloud session in the Agent tab', () => {
 
     emit({ ...running, status: 'failed', attached: false, error: 'boom' })
     fireEvent.click(await screen.findByRole('button', { name: 'Delete session…' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    confirmDialog('Delete session')
     await waitFor(() => expect(removeSession).toHaveBeenCalledWith('p1', '/repo', 's2', { deleteRemoteBranch: true }))
   })
 

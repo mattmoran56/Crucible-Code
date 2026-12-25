@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultSessionBranch,
-  isDefaultSessionBranch,
   placeholderSessionBranch,
   placeholderSessionName,
   toTypedBranchName,
@@ -17,12 +16,6 @@ describe('defaultSessionBranch', () => {
   it('uses session/<name> for local and cloud', () => {
     expect(defaultSessionBranch('fix-login', 'local')).toBe('session/fix-login')
     expect(defaultSessionBranch('fix-login', 'cloud')).toBe('session/fix-login')
-  })
-
-  it('recognises the default branch for a name', () => {
-    expect(isDefaultSessionBranch('session/a', 'a')).toBe(true)
-    expect(isDefaultSessionBranch('feature/a', 'a')).toBe(false)
-    expect(isDefaultSessionBranch('session/fix-auth', 'Fix Auth')).toBe(true)
   })
 
   it('lowercases a human-readable name and hyphenates its spaces', () => {

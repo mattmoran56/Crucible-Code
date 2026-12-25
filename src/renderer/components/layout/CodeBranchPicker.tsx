@@ -1,7 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PullRequest } from '../../../shared/types'
+import { cn } from '../../lib/cn'
 import { usePRStore } from '../../stores/prStore'
+import { Button, Popover, SearchInput, Spinner } from '../ui'
+import {
+  BranchIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  MergeIcon,
+  PullRequestDraftIcon,
+  PullRequestIcon,
+  type IconComponent,
+} from '../ui/icons'
 
 interface CodeBranchPickerProps {
   repoPath: string
@@ -10,270 +20,160 @@ interface CodeBranchPickerProps {
   onSelect: (branch: string) => void
 }
 
-const PR_DOT_COLOR: Record<string, string> = {
-  open: 'bg-success',
-  draft: 'bg-text-muted',
-  merged: 'bg-accent',
+function prState(pr: PullRequest): { word: string; Icon: IconComponent; tone: string } {
+  if (pr.state === 'MERGED') return { word: 'merged', Icon: MergeIcon, tone: 'text-merged' }
+  if (pr.isDraft) return { word: 'draft', Icon: PullRequestDraftIcon, tone: 'text-text-muted' }
+  return { word: 'open', Icon: PullRequestIcon, tone: 'text-success' }
 }
 
-function prStateLabel(pr: PullRequest): 'open' | 'draft' | 'merged' {
-  if (pr.state === 'MERGED') return 'merged'
-  if (pr.isDraft) return 'draft'
-  return 'open'
-}
-
+/** Which branch the main repo is on, and a list to switch it. */
 export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBranchPickerProps) {
+  const { pullRequests, loadPRs } = usePRStore()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [branches, setBranches] = useState<string[]>([])
   const [defaultBranch, setDefaultBranch] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 })
-
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const { pullRequests, loadPRs } = usePRStore()
+  const [highlight, setHighlight] = useState(0)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const listId = useId()
 
   const prByBranch = useMemo(() => {
     const map = new Map<string, PullRequest>()
     for (const pr of pullRequests) {
-      // Prefer non-merged PRs when a branch has multiple
+      // A branch can have had several: the live one matters.
       const existing = map.get(pr.headRefName)
-      if (!existing || (existing.state === 'MERGED' && pr.state !== 'MERGED')) {
-        map.set(pr.headRefName, pr)
-      }
+      if (!existing || (existing.state === 'MERGED' && pr.state !== 'MERGED')) map.set(pr.headRefName, pr)
     }
     return map
   }, [pullRequests])
 
-  const currentPR = prByBranch.get(currentBranch)
-
-  // Load branches + default + refresh PRs when opened
   useEffect(() => {
     if (!open) return
+    let stale = false
     setLoading(true)
     setQuery('')
-    Promise.all([
-      window.api.git.listBranches(repoPath),
+    void Promise.all([
+      window.api.git.listBranches(repoPath).catch(() => []),
       window.api.git.defaultBranch(repoPath).catch(() => null),
       loadPRs(repoPath).catch(() => undefined),
-    ])
-      .then(([branchList, defBranch]) => {
-        setBranches(branchList)
-        setDefaultBranch(defBranch ?? null)
-      })
-      .catch(() => {
-        setBranches([])
-        setDefaultBranch(null)
-      })
-      .finally(() => {
-        setLoading(false)
-        setTimeout(() => inputRef.current?.focus(), 0)
-      })
+    ]).then(([all, main]) => {
+      if (stale) return
+      setBranches(all)
+      setDefaultBranch(main ?? null)
+      setLoading(false)
+    })
+    return () => {
+      stale = true
+    }
   }, [open, repoPath, loadPRs])
 
-  // Position the dropdown beneath the trigger
-  useEffect(() => {
-    if (!open || !triggerRef.current) return
-    const update = () => {
-      const rect = triggerRef.current!.getBoundingClientRect()
-      const width = Math.max(rect.width, 280)
-      let top = rect.bottom + 4
-      const left = Math.min(rect.left, window.innerWidth - width - 8)
-      // Flip up if would overflow
-      if (dropdownRef.current) {
-        const dh = dropdownRef.current.getBoundingClientRect().height
-        if (top + dh > window.innerHeight - 8) {
-          top = rect.top - dh - 4
-        }
-      }
-      setPos({ top, left, width })
-    }
-    update()
-    window.addEventListener('scroll', update, true)
-    window.addEventListener('resize', update)
-    return () => {
-      window.removeEventListener('scroll', update, true)
-      window.removeEventListener('resize', update)
-    }
-  }, [open])
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (
-        triggerRef.current && !triggerRef.current.contains(t) &&
-        dropdownRef.current && !dropdownRef.current.contains(t)
-      ) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [open])
-
-  // Build the ordered list: default (pinned) → current → rest, all filtered
-  const items = useMemo(() => {
-    const q = query.toLowerCase()
-    const matches = (b: string) => b.toLowerCase().includes(q)
-
-    const pinned: { branch: string; pinLabel?: string }[] = []
-    const seen = new Set<string>()
-    if (defaultBranch && branches.includes(defaultBranch) && matches(defaultBranch)) {
-      pinned.push({ branch: defaultBranch, pinLabel: 'default' })
-      seen.add(defaultBranch)
-    }
-    if (currentBranch && branches.includes(currentBranch) && !seen.has(currentBranch) && matches(currentBranch)) {
-      pinned.push({ branch: currentBranch })
-      seen.add(currentBranch)
-    }
-
-    const rest = branches.filter((b) => !seen.has(b) && matches(b))
-    return { pinned, rest }
+  // The default branch and the current one lead, then the rest as git lists them.
+  const shown = useMemo(() => {
+    const leading = [defaultBranch, currentBranch].filter((b): b is string => !!b && branches.includes(b))
+    return [...new Set([...leading, ...branches])].filter((b) => b.toLowerCase().includes(query.toLowerCase()))
   }, [branches, defaultBranch, currentBranch, query])
 
-  const handleSelect = (branch: string) => {
+  // Until something is typed, Enter stays on the current branch.
+  useEffect(() => setHighlight(query ? 0 : Math.max(0, shown.indexOf(currentBranch))), [query, shown, currentBranch])
+  useEffect(() => {
+    list.current?.querySelector('[data-highlighted]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [highlight])
+
+  const pick = (branch: string | undefined) => {
+    if (!branch) return
     setOpen(false)
-    if (branch === currentBranch) return
-    onSelect(branch)
+    if (branch !== currentBranch) onSelect(branch)
   }
 
-  const renderRow = (branch: string, pinLabel?: string) => {
-    const pr = prByBranch.get(branch)
-    const isCurrent = branch === currentBranch
-    const stateKey = pr ? prStateLabel(pr) : null
-    return (
-      <div
-        key={branch}
-        role="option"
-        aria-selected={isCurrent}
-        onClick={() => handleSelect(branch)}
-        className={`flex items-center gap-2 text-xs cursor-pointer transition-colors ${
-          isCurrent ? 'bg-accent/15 text-text' : 'text-text-muted hover:bg-bg-tertiary hover:text-text'
-        }`}
-        style={{ padding: '6px 10px', minHeight: 28 }}
-      >
-        {/* Check for current branch (or spacer to keep alignment) */}
-        <span className="flex-shrink-0 w-3 text-accent">
-          {isCurrent ? (
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          ) : null}
-        </span>
-        <span className="flex-1 truncate font-mono">
-          {branch}
-          {pinLabel && (
-            <span className="ml-1.5 text-[10px] text-text-muted">({pinLabel})</span>
-          )}
-        </span>
-        {pr && stateKey && (
-          <span className="flex-shrink-0 flex items-center gap-1 text-[10px] text-text-muted">
-            <span>#{pr.number}</span>
-            <span
-              aria-label={stateKey}
-              className={`inline-block w-1.5 h-1.5 rounded-full ${PR_DOT_COLOR[stateKey] ?? 'bg-text-muted'}`}
-            />
-          </span>
-        )}
-      </div>
-    )
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') setHighlight((i) => Math.min(i + 1, shown.length - 1))
+    else if (e.key === 'ArrowUp') setHighlight((i) => Math.max(i - 1, 0))
+    else if (e.key === 'Enter') pick(shown[highlight])
+    else return
+    e.preventDefault()
   }
 
-  const triggerStateKey = currentPR ? prStateLabel(currentPR) : null
+  const currentPR = prByBranch.get(currentBranch)
+  const CurrentIcon = currentPR ? prState(currentPR).Icon : BranchIcon
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
+      <Button
+        ref={trigger}
+        variant="ghost"
+        size="sm"
+        // Inside a clickable row, which handles Enter and Space itself.
         onClick={(e) => {
           e.stopPropagation()
-          setOpen((v) => !v)
+          setOpen((was) => !was)
         }}
-        title={currentBranch}
+        onKeyDown={(e) => e.stopPropagation()}
+        title={currentPR ? `${currentBranch} (#${currentPR.number}, ${prState(currentPR).word})` : currentBranch}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="ml-auto flex items-center gap-1 text-text-muted hover:text-text hover:bg-bg-tertiary rounded transition-colors"
-        style={{ padding: '2px 6px', maxWidth: 140 }}
+        className="ml-auto min-w-0 shrink gap-1 px-1.5 font-normal"
       >
-        <span className="text-[10px] truncate" style={{ maxWidth: 80 }}>
-          {currentBranch}
-        </span>
-        {triggerStateKey && (
-          <span
-            aria-label={`PR ${triggerStateKey}`}
-            className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${PR_DOT_COLOR[triggerStateKey] ?? 'bg-text-muted'}`}
+        <CurrentIcon size={12} className={currentPR ? prState(currentPR).tone : undefined} />
+        <span className="truncate font-mono">{currentBranch}</span>
+        <ChevronDownIcon size={12} />
+      </Button>
+
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={trigger} className="flex w-80 flex-col overflow-hidden">
+        <div className="shrink-0 border-b border-border p-2">
+          <SearchInput
+            autoFocus
+            role="combobox"
+            aria-expanded
+            aria-controls={listId}
+            aria-activedescendant={shown.length > 0 ? `${listId}-${highlight}` : undefined}
+            aria-label="Search branches"
+            placeholder="Search branches..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onKeyDown}
           />
-        )}
-        <svg width="8" height="8" viewBox="0 0 8 8" className={`transition-transform flex-shrink-0 ${open ? 'rotate-180' : ''}`}>
-          <path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      </button>
-
-      {open && createPortal(
-        <div
-          ref={dropdownRef}
-          role="listbox"
-          aria-label="Switch branch"
-          style={{
-            position: 'fixed',
-            top: pos.top,
-            left: pos.left,
-            width: pos.width,
-            zIndex: 9999,
-          }}
-          className="rounded border border-border bg-bg-secondary shadow-lg overflow-hidden"
-        >
-          {/* Search */}
-          <div style={{ padding: '6px' }} className="border-b border-border">
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search branches…"
-              className="w-full bg-bg border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
-              style={{ padding: '5px 8px' }}
-            />
-          </div>
-
-          {/* List */}
-          <div className="overflow-y-auto" style={{ maxHeight: 320 }}>
-            {loading ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '12px' }}>
-                Loading branches…
-              </div>
-            ) : items.pinned.length === 0 && items.rest.length === 0 ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '12px' }}>
-                No matching branches
-              </div>
-            ) : (
-              <>
-                {items.pinned.map((p) => renderRow(p.branch, p.pinLabel))}
-                {items.pinned.length > 0 && items.rest.length > 0 && (
-                  <div className="border-t border-border my-0.5" />
-                )}
-                {items.rest.map((b) => renderRow(b))}
-              </>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+        </div>
+        <div ref={list} id={listId} role="listbox" aria-label="Switch branch" className="max-h-80 overflow-y-auto p-1">
+          {loading && branches.length === 0 ? (
+            <div className="flex justify-center py-4 text-text-muted">
+              <Spinner label="Loading branches" />
+            </div>
+          ) : shown.length === 0 ? (
+            <p className="py-4 text-center text-xs text-text-muted">No branch matches</p>
+          ) : (
+            shown.map((branch, i) => {
+              const pr = prByBranch.get(branch)
+              const state = pr ? prState(pr) : null
+              const current = branch === currentBranch
+              return (
+                <div
+                  key={branch}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={current}
+                  data-highlighted={i === highlight || undefined}
+                  title={branch}
+                  onClick={() => pick(branch)}
+                  onMouseMove={() => setHighlight(i)}
+                  className={cn('flex h-7 items-center gap-2 rounded-sm px-2', i === highlight && 'bg-hover')}
+                >
+                  <CheckIcon size={12} className={cn('text-accent', !current && 'invisible')} />
+                  <span className="min-w-0 flex-1 truncate font-mono">{branch}</span>
+                  {branch === defaultBranch ? <span className="text-xs text-text-muted">default</span> : null}
+                  {pr && state ? (
+                    <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-text-muted">
+                      #{pr.number}
+                      <state.Icon size={12} className={state.tone} aria-label={state.word} />
+                    </span>
+                  ) : null}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </Popover>
     </>
   )
 }

@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * E2E coverage for the smart-scroll behaviour in workspace terminals. The
- * Agent tab is a visual agent now, so this drives a "New Terminal" tab.
+ * Agent tab is a visual agent now, so this drives a "New terminal" tab.
  *
  * Bug: while a session's pty streams output, the xterm viewport followed the
  * cursor on every write — so a user who scrolled up to read past content was
@@ -22,11 +22,13 @@ async function bootApp(page: Page) {
 }
 
 async function openTerminalSession(page: Page) {
+  // Short enough for the mock's output to need scrolling.
+  await page.setViewportSize({ width: 1280, height: 600 })
   const card = page.getByText('fix-terminal-resize').first()
   await card.click()
   // Opening a terminal tab spawns a shell, which the mock streams output into.
   await page.getByRole('button', { name: 'Add tab' }).first().click()
-  await page.getByText('New Terminal').click()
+  await page.getByText('New terminal').click()
 }
 
 async function viewport(page: Page) {

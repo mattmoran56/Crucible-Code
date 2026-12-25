@@ -1,232 +1,151 @@
 import React, { useState } from 'react'
 import type { CustomButton, CustomButtonGroup } from '../../../shared/types'
 import { useButtonStore } from '../../stores/buttonStore'
+import { cn } from '../../lib/cn'
+import { Button, Dialog, DropdownMenu, IconButton, Spinner, Tooltip, type MenuItem } from '../ui'
+import { ChevronDownIcon } from '../ui/icons'
 import { renderButtonIcon } from './IconPicker'
-import { DropdownMenu } from '../ui/DropdownMenu'
-import { Dialog } from '../ui/Dialog'
-import { Button } from '../ui/Button'
-import { Tooltip } from '../ui/Tooltip'
 
-const SpinnerIcon = ({ size = 14 }: { size?: number }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="animate-spin"
-  >
-    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-  </svg>
-)
+type Orientation = 'horizontal' | 'vertical'
 
-interface CustomButtonRendererProps {
-  button: CustomButton
-  orientation?: 'horizontal' | 'vertical'
+/** Running custom buttons, with the confirmation some of them ask for first. */
+export function useCustomButtonRunner() {
+  const { executeButton, cancelButton, viewButtonOutput, runningButtons } = useButtonStore()
+  const [asking, setAsking] = useState<CustomButton | null>(null)
+
+  const run = (button: CustomButton) => {
+    if (button.confirmMessage) setAsking(button)
+    else void executeButton(button.id)
+  }
+
+  const isRunning = (button: CustomButton) => !!runningButtons[button.id]?.running
+  /** Running where nobody can see it, so its button offers the output and a way to stop. */
+  const inBackground = (button: CustomButton) => isRunning(button) && button.executionMode === 'background'
+
+  /** The button as menu entries. `named` puts its label on them, for menus that hold several. */
+  const menuItems = (button: CustomButton, named: boolean): MenuItem[] => {
+    if (!inBackground(button)) return [{ label: button.label, hint: button.shortcut, onClick: () => run(button) }]
+    const suffix = named ? `: ${button.label}` : ''
+    const cancel: MenuItem = {
+      label: `Cancel${suffix}`,
+      variant: 'danger',
+      onClick: () => cancelButton(button.id),
+    }
+    return runningButtons[button.id]?.terminalId
+      ? [{ label: `View output${suffix}`, onClick: () => viewButtonOutput(button.id) }, cancel]
+      : [cancel]
+  }
+
+  const dialog = (
+    <Dialog
+      open={asking !== null}
+      title={`Run "${asking?.label}"?`}
+      onClose={() => setAsking(null)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setAsking(null)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              if (asking) void executeButton(asking.id)
+              setAsking(null)
+            }}
+          >
+            Run
+          </Button>
+        </>
+      }
+    >
+      <p>{asking?.confirmMessage}</p>
+    </Dialog>
+  )
+
+  return { run, isRunning, inBackground, menuItems, dialog }
+}
+
+interface FaceProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  label: string
+  tooltip?: string
+  icon: string | undefined
+  running: boolean
+  orientation: Orientation
+  /** Opens a menu made of these instead of acting. */
+  menu?: MenuItem[]
+}
+
+/** How a custom button or a group of them looks; the label drops out when its row is tight. */
+function Face({ label, tooltip = label, icon, running, orientation, menu, ...rest }: FaceProps) {
+  const vertical = orientation === 'vertical'
+  const glyph = running ? <Spinner size={vertical ? 16 : 14} /> : renderButtonIcon(icon, vertical ? 16 : 14)
+  const className = running ? 'text-accent' : undefined
+
+  const button = vertical ? (
+    <IconButton label={label} size="md" tooltipSide="left" className={className} {...rest}>
+      {glyph}
+    </IconButton>
+  ) : (
+    <Button variant="ghost" aria-label={label} className={cn('px-2 font-normal', className)} {...rest}>
+      {glyph}
+      <span className="group-data-[fit~=labels]/fit:hidden">{label.replace(/ \(running\)$/, '')}</span>
+      {menu ? <ChevronDownIcon size={12} /> : null}
+    </Button>
+  )
+  const opener = menu ? <DropdownMenu items={menu}>{button}</DropdownMenu> : button
+  return vertical ? opener : <Tooltip content={tooltip}>{opener}</Tooltip>
 }
 
 export function CustomButtonRenderer({
   button,
   orientation = 'horizontal',
-}: CustomButtonRendererProps) {
-  const { executeButton, cancelButton, viewButtonOutput, runningButtons } = useButtonStore()
-  const [showConfirm, setShowConfirm] = useState(false)
-  const runState = runningButtons[button.id]
-  const isRunning = runState?.running ?? false
-
-  const handleClick = () => {
-    if (button.confirmMessage) {
-      setShowConfirm(true)
-    } else {
-      executeButton(button.id)
-    }
-  }
-
-  const handleConfirm = () => {
-    setShowConfirm(false)
-    executeButton(button.id)
-  }
-
-  const isVertical = orientation === 'vertical'
-  const shortcutLabel = button.shortcut ? ` (${button.shortcut})` : ''
-
-  const buttonClassName = `${
-    isVertical ? 'w-8 h-8' : 'h-7 px-2 gap-1.5'
-  } rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
-    isRunning ? 'text-accent' : ''
-  }`
-
-  const buttonContent = (
-    <>
-      {isRunning ? (
-        <SpinnerIcon size={isVertical ? 16 : 14} />
-      ) : (
-        renderButtonIcon(button.icon, isVertical ? 16 : 14)
-      )}
-      {!isVertical && (
-        <span className="text-xs whitespace-nowrap">{button.label}</span>
-      )}
-    </>
-  )
-
-  // When running in background mode, show a dropdown with View Output / Cancel
-  if (isRunning && button.executionMode === 'background') {
-    const runningItems = [
-      ...(runState?.terminalId
-        ? [{
-            label: 'View Output',
-            onClick: () => viewButtonOutput(button.id),
-          }]
-        : []),
-      {
-        label: 'Cancel',
-        variant: 'danger' as const,
-        onClick: () => cancelButton(button.id),
-      },
-    ]
-
-    return (
-      <>
-        <DropdownMenu items={runningItems}>
-          <Tooltip content={`${button.label} (running) — click for options`} side={isVertical ? 'left' : 'bottom'}>
-            <button
-              aria-label={`${button.label} (running)`}
-              className={buttonClassName}
-              style={isVertical ? { marginTop: 4 } : undefined}
-            >
-              <SpinnerIcon size={isVertical ? 16 : 14} />
-              {!isVertical && (
-                <span className="text-xs whitespace-nowrap">{button.label}</span>
-              )}
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0 opacity-60">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-          </Tooltip>
-        </DropdownMenu>
-      </>
-    )
-  }
+}: {
+  button: CustomButton
+  orientation?: Orientation
+}) {
+  const { run, isRunning, inBackground, menuItems, dialog } = useCustomButtonRunner()
+  const background = inBackground(button)
 
   return (
     <>
-      <Tooltip content={`${button.label}${shortcutLabel}`} side={isVertical ? 'left' : 'bottom'}>
-        <button
-          aria-label={button.label}
-          onClick={handleClick}
-          className={buttonClassName}
-          style={isVertical ? { marginTop: 4 } : undefined}
-        >
-          {buttonContent}
-        </button>
-      </Tooltip>
-
-      <Dialog
-        open={showConfirm}
-        title="Confirm Action"
-        onClose={() => setShowConfirm(false)}
-      >
-        <p className="text-sm text-text" style={{ marginBottom: 16 }}>
-          {button.confirmMessage}
-        </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setShowConfirm(false)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleConfirm}>
-            Confirm
-          </Button>
-        </div>
-      </Dialog>
+      <Face
+        label={background ? `${button.label} (running)` : button.label}
+        tooltip={
+          background
+            ? `${button.label} is running`
+            : `${button.label}${button.shortcut ? ` (${button.shortcut})` : ''}`
+        }
+        icon={button.icon}
+        running={isRunning(button)}
+        orientation={orientation}
+        menu={background ? menuItems(button, false) : undefined}
+        onClick={background ? undefined : () => run(button)}
+      />
+      {dialog}
     </>
   )
-}
-
-interface ButtonGroupRendererProps {
-  group: CustomButtonGroup
-  buttons: CustomButton[]
-  orientation?: 'horizontal' | 'vertical'
 }
 
 export function ButtonGroupRenderer({
   group,
   buttons,
   orientation = 'horizontal',
-}: ButtonGroupRendererProps) {
-  const { executeButton, runningButtons } = useButtonStore()
-  const [confirmButton, setConfirmButton] = useState<CustomButton | null>(null)
-
-  const anyRunning = buttons.some((b) => runningButtons[b.id]?.running)
-  const isVertical = orientation === 'vertical'
-
-  const items = buttons.map((b) => ({
-    label: b.label,
-    onClick: () => {
-      if (b.confirmMessage) {
-        setConfirmButton(b)
-      } else {
-        executeButton(b.id)
-      }
-    },
-  }))
-
-  const handleConfirm = () => {
-    if (confirmButton) {
-      executeButton(confirmButton.id)
-      setConfirmButton(null)
-    }
-  }
+}: {
+  group: CustomButtonGroup
+  buttons: CustomButton[]
+  orientation?: Orientation
+}) {
+  const { isRunning, menuItems, dialog } = useCustomButtonRunner()
 
   return (
     <>
-      <DropdownMenu items={items}>
-        <Tooltip content={group.label} side={isVertical ? 'left' : 'bottom'}>
-          <button
-            aria-label={group.label}
-            className={`${
-              isVertical ? 'w-8 h-8' : 'h-7 px-2 gap-1.5'
-            } rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
-              anyRunning ? 'text-accent' : ''
-            }`}
-            style={isVertical ? { marginTop: 4 } : undefined}
-          >
-            {anyRunning ? (
-              <SpinnerIcon size={isVertical ? 16 : 14} />
-            ) : (
-              renderButtonIcon(group.icon, isVertical ? 16 : 14)
-            )}
-            {!isVertical && (
-              <>
-                <span className="text-xs whitespace-nowrap">{group.label}</span>
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </>
-            )}
-          </button>
-        </Tooltip>
-      </DropdownMenu>
-
-      <Dialog
-        open={confirmButton !== null}
-        title="Confirm Action"
-        onClose={() => setConfirmButton(null)}
-      >
-        <p className="text-sm text-text" style={{ marginBottom: 16 }}>
-          {confirmButton?.confirmMessage}
-        </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirmButton(null)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleConfirm}>
-            Confirm
-          </Button>
-        </div>
-      </Dialog>
+      <Face
+        label={group.label}
+        icon={group.icon}
+        running={buttons.some(isRunning)}
+        orientation={orientation}
+        menu={buttons.flatMap((b) => menuItems(b, true))}
+      />
+      {dialog}
     </>
   )
 }

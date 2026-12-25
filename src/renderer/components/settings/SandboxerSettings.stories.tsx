@@ -16,7 +16,7 @@ function Wrapper({ project, check }: { project: Project; check: SandboxerConfigC
   }, [check])
   if (!ready) return null
   return (
-    <div className="bg-bg" style={{ padding: 24, width: 640 }}>
+    <div className="max-w-180 bg-bg p-6">
       <SandboxerSettings project={project} />
     </div>
   )

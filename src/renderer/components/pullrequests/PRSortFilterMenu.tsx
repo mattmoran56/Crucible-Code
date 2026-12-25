@@ -1,425 +1,248 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { IconButton } from '../ui/IconButton'
+import React, { useEffect, useRef, useState } from 'react'
 import { usePRStore } from '../../stores/prStore'
 import {
-  usePRViewStore,
-  isDefaultView,
   DEFAULT_PR_VIEW,
-  type PRSortKey,
+  isDefaultView,
+  usePRViewStore,
   type PersonFilter,
   type PRRepoView,
+  type PRSortKey,
 } from '../../stores/prViewStore'
-import type { GitHubCollaborator } from '../../../shared/types'
+import { cn } from '../../lib/cn'
+import { Button, Checkbox, IconButton, ListBox, ListItem, Popover, Pressable, SearchInput, SectionLabel, ToggleGroup } from '../ui'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FilterIcon } from '../ui/icons'
 
-interface Props {
-  repoPath: string
+type PersonKey = 'assignee' | 'author' | 'reviewer'
+
+const SORT_OPTIONS: Array<{ value: PRSortKey; label: string }> = [
+  { value: 'number', label: 'Number' },
+  { value: 'updated', label: 'Updated' },
+  { value: 'created', label: 'Created' },
+]
+
+const PEOPLE: Record<PersonKey, string> = {
+  assignee: 'Assigned to',
+  author: 'Created by',
+  reviewer: 'Review requested',
 }
 
-type View = 'main' | 'assignee' | 'author' | 'reviewer'
-
-const SORT_OPTIONS: { key: PRSortKey; label: string }[] = [
-  { key: 'number', label: 'PR number' },
-  { key: 'updated', label: 'Recently updated' },
-  { key: 'created', label: 'Recently created' },
-]
-
-const PEOPLE_FILTERS: { key: 'assignee' | 'author' | 'reviewer'; label: string }[] = [
-  { key: 'assignee', label: 'Assigned to' },
-  { key: 'author', label: 'Created by' },
-  { key: 'reviewer', label: 'Review requested' },
-]
-
-const CI_OPTIONS: { key: keyof PRRepoView['ci']; label: string }[] = [
+const CI_OPTIONS: Array<{ key: keyof PRRepoView['ci']; label: string }> = [
   { key: 'success', label: 'Passing' },
   { key: 'failure', label: 'Failing' },
-  { key: 'pending', label: 'Pending' },
+  { key: 'pending', label: 'Running' },
   { key: 'none', label: 'No checks' },
 ]
 
-function personFilterLabel(filter: PersonFilter, currentUser: string | null): string {
-  if (filter.kind === 'anyone') return 'Anyone'
-  if (filter.kind === 'me') return currentUser ? `Me (${currentUser})` : 'Me'
-  return filter.login
-}
+const personLabel = (filter: PersonFilter) =>
+  filter.kind === 'anyone' ? 'Anyone' : filter.kind === 'me' ? 'Me' : filter.login
 
-export function PRSortFilterMenu({ repoPath }: Props) {
+const samePerson = (a: PersonFilter, b: PersonFilter) =>
+  a.kind === b.kind && (a.kind !== 'login' || (b.kind === 'login' && a.login === b.login))
+
+/** How the sidebar's pull requests are ordered, and which of them show. */
+export function PRSortFilterMenu({ repoPath }: { repoPath: string }) {
   const view = usePRViewStore((s) => s.byRepo[repoPath] ?? DEFAULT_PR_VIEW)
-  const patch = usePRViewStore((s) => s.patch)
-  const reset = usePRViewStore((s) => s.reset)
-
-  const currentUser = usePRStore((s) => s.currentUser)
-  const collaboratorsCache = usePRStore((s) => s.collaboratorsCache[repoPath])
-  const loadCollaborators = usePRStore((s) => s.loadCollaborators)
-
+  const { patch, reset } = usePRViewStore.getState()
   const [open, setOpen] = useState(false)
-  const [subView, setSubView] = useState<View>('main')
-  const [query, setQuery] = useState('')
+  const [picking, setPicking] = useState<PersonKey | null>(null)
+  const trigger = useRef<HTMLSpanElement>(null)
+  const changed = !isDefaultView(view)
 
-  const triggerRef = useRef<HTMLDivElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ top: 0, left: 0 })
-
-  useEffect(() => {
-    if (!open) return
-
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect()
-      let top = rect.bottom + 2
-      let left = rect.right
-
-      if (menuRef.current) {
-        const menuRect = menuRef.current.getBoundingClientRect()
-        const vw = window.innerWidth
-        const vh = window.innerHeight
-        const menuLeft = left - menuRect.width
-        if (menuLeft < 4) left = menuRect.width + 4
-        if (left > vw - 4) left = vw - 4
-        if (top + menuRect.height > vh - 4) top = rect.top - menuRect.height - 2
-      }
-
-      setPos({ top, left })
-    }
-
-    function handleClick(e: MouseEvent) {
-      if (
-        menuRef.current && !menuRef.current.contains(e.target as Node) &&
-        triggerRef.current && !triggerRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        if (subView !== 'main') {
-          setSubView('main')
-          setQuery('')
-        } else {
-          setOpen(false)
-        }
-      }
-    }
-    document.addEventListener('mousedown', handleClick)
-    document.addEventListener('keydown', handleKey)
-    return () => {
-      document.removeEventListener('mousedown', handleClick)
-      document.removeEventListener('keydown', handleKey)
-    }
-  }, [open, subView])
-
-  // Reset to main view whenever the menu closes.
-  useEffect(() => {
-    if (!open) {
-      setSubView('main')
-      setQuery('')
-    }
-  }, [open])
-
-  // Lazy-fetch collaborators the first time a person sub-view is opened.
-  useEffect(() => {
-    if (subView !== 'main' && !collaboratorsCache) {
-      loadCollaborators(repoPath).catch(() => { /* ignore */ })
-    }
-  }, [subView, collaboratorsCache, loadCollaborators, repoPath])
-
-  const isNonDefault = !isDefaultView(view)
-
-  const setSort = (key: PRSortKey) => patch(repoPath, { sortBy: key })
-  const setStatus = (key: keyof PRRepoView['status'], value: boolean) =>
-    patch(repoPath, { status: { ...view.status, [key]: value } })
-  const setCI = (key: keyof PRRepoView['ci'], value: boolean) =>
-    patch(repoPath, { ci: { ...view.ci, [key]: value } })
-  const setPerson = (key: 'assignee' | 'author' | 'reviewer', filter: PersonFilter) =>
-    patch(repoPath, { [key]: filter } as Partial<PRRepoView>)
-
-  return (
-    <>
-      <div ref={triggerRef} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }}>
-        <IconButton
-          label="Sort & filter pull requests"
-          className={`text-sm ${isNonDefault ? 'text-accent' : 'text-text-muted hover:text-text'}`}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="4" y1="6" x2="16" y2="6" />
-            <line x1="4" y1="12" x2="12" y2="12" />
-            <line x1="4" y1="18" x2="8" y2="18" />
-          </svg>
-        </IconButton>
-      </div>
-      {open && createPortal(
-        <div
-          ref={menuRef}
-          style={{ position: 'fixed', top: pos.top, left: pos.left, transform: 'translateX(-100%)', zIndex: 9998, padding: '6px 4px', minWidth: 200 }}
-          className="rounded border border-border bg-bg-secondary shadow-lg"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {subView === 'main' ? (
-            <MainView
-              view={view}
-              currentUser={currentUser}
-              onSort={setSort}
-              onStatus={setStatus}
-              onCI={setCI}
-              onUnseen={(v) => patch(repoPath, { unseenOnly: v })}
-              onOpenPerson={(key) => setSubView(key)}
-              isNonDefault={isNonDefault}
-              onReset={() => reset(repoPath)}
-            />
-          ) : (
-            <PersonView
-              kind={subView}
-              current={view[subView]}
-              currentUser={currentUser}
-              collaborators={collaboratorsCache ?? []}
-              query={query}
-              setQuery={setQuery}
-              onPick={(filter) => {
-                setPerson(subView, filter)
-                setSubView('main')
-                setQuery('')
-              }}
-              onBack={() => { setSubView('main'); setQuery('') }}
-            />
-          )}
-        </div>,
-        document.body
-      )}
-    </>
-  )
-}
-
-interface MainViewProps {
-  view: PRRepoView
-  currentUser: string | null
-  onSort: (key: PRSortKey) => void
-  onStatus: (key: keyof PRRepoView['status'], value: boolean) => void
-  onCI: (key: keyof PRRepoView['ci'], value: boolean) => void
-  onUnseen: (value: boolean) => void
-  onOpenPerson: (key: 'assignee' | 'author' | 'reviewer') => void
-  isNonDefault: boolean
-  onReset: () => void
-}
-
-function MainView({ view, currentUser, onSort, onStatus, onCI, onUnseen, onOpenPerson, isNonDefault, onReset }: MainViewProps) {
-  return (
-    <>
-      <SectionHeader>Sort by</SectionHeader>
-      {SORT_OPTIONS.map((opt) => (
-        <Row
-          key={opt.key}
-          checked={view.sortBy === opt.key}
-          onClick={() => onSort(opt.key)}
-        >
-          {opt.label}
-        </Row>
-      ))}
-
-      <Divider />
-      <SectionHeader>Status</SectionHeader>
-      <Checkbox checked={view.status.ready} onChange={(v) => onStatus('ready', v)}>Ready</Checkbox>
-      <Checkbox checked={view.status.draft} onChange={(v) => onStatus('draft', v)}>Draft</Checkbox>
-
-      <Divider />
-      <SectionHeader>People</SectionHeader>
-      {PEOPLE_FILTERS.map((p) => (
-        <PersonRow
-          key={p.key}
-          label={p.label}
-          value={personFilterLabel(view[p.key], currentUser)}
-          active={view[p.key].kind !== 'anyone'}
-          onClick={() => onOpenPerson(p.key)}
-        />
-      ))}
-
-      <Divider />
-      <SectionHeader>CI status</SectionHeader>
-      {CI_OPTIONS.map((opt) => (
-        <Checkbox key={opt.key} checked={view.ci[opt.key]} onChange={(v) => onCI(opt.key, v)}>
-          {opt.label}
-        </Checkbox>
-      ))}
-
-      <Divider />
-      <Checkbox checked={view.unseenOnly} onChange={onUnseen}>Unseen only</Checkbox>
-
-      {isNonDefault && (
-        <>
-          <Divider />
-          <button
-            style={{ padding: '5px 10px' }}
-            className="w-full text-left text-xs rounded text-text-muted hover:bg-bg-tertiary hover:text-text transition-colors"
-            onClick={onReset}
-          >
-            Reset
-          </button>
-        </>
-      )}
-    </>
-  )
-}
-
-interface PersonViewProps {
-  kind: 'assignee' | 'author' | 'reviewer'
-  current: PersonFilter
-  currentUser: string | null
-  collaborators: GitHubCollaborator[]
-  query: string
-  setQuery: (q: string) => void
-  onPick: (filter: PersonFilter) => void
-  onBack: () => void
-}
-
-function PersonView({ kind, current, currentUser, collaborators, query, setQuery, onPick, onBack }: PersonViewProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  useEffect(() => { inputRef.current?.focus() }, [])
-
-  const title =
-    kind === 'assignee' ? 'Assigned to'
-    : kind === 'author' ? 'Created by'
-    : 'Review requested'
-
-  const filtered = useMemo(() => {
-    const lower = query.trim().toLowerCase()
-    const list = collaborators.filter((c) => !lower || c.login.toLowerCase().includes(lower))
-    return list.slice(0, 50)
-  }, [collaborators, query])
-
-  const isCurrent = (filter: PersonFilter): boolean => {
-    if (current.kind !== filter.kind) return false
-    if (current.kind === 'login' && filter.kind === 'login') return current.login === filter.login
-    return true
+  const close = () => {
+    setOpen(false)
+    setPicking(null)
   }
 
   return (
     <>
-      <button
-        style={{ padding: '5px 10px' }}
-        className="w-full text-left text-xs rounded text-text-muted hover:bg-bg-tertiary hover:text-text flex items-center gap-1.5"
-        onClick={onBack}
+      <span ref={trigger} className="inline-flex">
+        <IconButton
+          label="Sort & filter pull requests"
+          active={changed}
+          aria-expanded={open}
+          onClick={() => (open ? close() : setOpen(true))}
+        >
+          <FilterIcon />
+        </IconButton>
+      </span>
+      <Popover
+        open={open}
+        onClose={close}
+        anchorRef={trigger}
+        align="end"
+        role="dialog"
+        aria-label="Sort & filter pull requests"
+        className="max-h-90 w-60"
       >
-        <span>‹</span>
-        <span className="font-medium">{title}</span>
-      </button>
-      <Divider />
-      <Row checked={isCurrent({ kind: 'anyone' })} onClick={() => onPick({ kind: 'anyone' })}>
-        Anyone
-      </Row>
-      {currentUser && (
-        <Row checked={isCurrent({ kind: 'me' })} onClick={() => onPick({ kind: 'me' })}>
-          Me ({currentUser})
-        </Row>
-      )}
-      {collaborators.length > 0 && (
-        <>
-          <Divider />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter…"
-            className="w-full bg-bg text-text text-xs border-b border-border focus:outline-none"
-            style={{ padding: '6px 10px' }}
+        {picking ? (
+          <PersonPicker
+            label={PEOPLE[picking]}
+            repoPath={repoPath}
+            current={view[picking]}
+            onPick={(filter) => {
+              patch(repoPath, { [picking]: filter })
+              setPicking(null)
+            }}
+            onBack={() => setPicking(null)}
           />
-          <div style={{ maxHeight: 220, overflowY: 'auto' }}>
-            {filtered.length === 0 ? (
-              <div className="text-[10px] text-text-muted" style={{ padding: '6px 10px' }}>
-                No matching collaborators
+        ) : (
+          <div className="flex flex-col divide-y divide-border">
+            <Group label="Sort by">
+              <ToggleGroup
+                label="Sort by"
+                options={SORT_OPTIONS}
+                value={view.sortBy}
+                onChange={(sortBy) => patch(repoPath, { sortBy })}
+                className="self-start"
+              />
+            </Group>
+            <Group label="Show">
+              <div className="grid grid-cols-2 gap-1.5">
+                <Checkbox
+                  label="Ready"
+                  checked={view.status.ready}
+                  onChange={(ready) => patch(repoPath, { status: { ...view.status, ready } })}
+                />
+                <Checkbox
+                  label="Draft"
+                  checked={view.status.draft}
+                  onChange={(draft) => patch(repoPath, { status: { ...view.status, draft } })}
+                />
               </div>
-            ) : (
-              filtered.map((c) => (
-                <Row
-                  key={c.login}
-                  checked={isCurrent({ kind: 'login', login: c.login })}
-                  onClick={() => onPick({ kind: 'login', login: c.login })}
+              <Checkbox
+                label="Unseen only"
+                checked={view.unseenOnly}
+                onChange={(unseenOnly) => patch(repoPath, { unseenOnly })}
+              />
+            </Group>
+            <Group label="CI">
+              <div className="grid grid-cols-2 gap-1.5">
+                {CI_OPTIONS.map(({ key, label }) => (
+                  <Checkbox
+                    key={key}
+                    label={label}
+                    checked={view.ci[key]}
+                    onChange={(on) => patch(repoPath, { ci: { ...view.ci, [key]: on } })}
+                  />
+                ))}
+              </div>
+            </Group>
+            <div className="p-1">
+              {(Object.keys(PEOPLE) as PersonKey[]).map((key) => (
+                <Pressable
+                  key={key}
+                  className="flex h-7 w-full items-center gap-2 px-2 hover:bg-hover"
+                  onClick={() => setPicking(key)}
                 >
-                  {c.login}
-                </Row>
-              ))
-            )}
+                  <span className="shrink-0">{PEOPLE[key]}</span>
+                  <span
+                    className={cn(
+                      'ml-auto min-w-0 truncate text-xs',
+                      view[key].kind === 'anyone' ? 'text-text-muted' : 'font-medium text-accent'
+                    )}
+                  >
+                    {personLabel(view[key])}
+                  </span>
+                  <ChevronRightIcon size={12} className="text-text-muted" />
+                </Pressable>
+              ))}
+            </div>
+            {changed ? (
+              <div className="sticky bottom-0 flex bg-bg-secondary p-1">
+                <Button variant="ghost" className="flex-1" onClick={() => reset(repoPath)}>
+                  Reset
+                </Button>
+              </div>
+            ) : null}
           </div>
-        </>
-      )}
+        )}
+      </Popover>
     </>
   )
 }
 
-function SectionHeader({ children }: { children: React.ReactNode }) {
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="text-[10px] text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
+    <div className="flex flex-col gap-1.5 px-3 py-2">
+      <SectionLabel>{label}</SectionLabel>
       {children}
     </div>
   )
 }
 
-function Divider() {
-  return <div className="border-t border-border my-1" />
-}
+const MAX_SHOWN = 50
 
-interface RowProps {
-  checked: boolean
-  onClick: () => void
-  children: React.ReactNode
-}
-
-function Row({ checked, onClick, children }: RowProps) {
-  return (
-    <button
-      style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className={`w-full text-left text-xs rounded transition-colors flex items-center gap-2 ${
-        checked ? 'text-accent' : 'text-text hover:bg-bg-tertiary'
-      }`}
-      onClick={onClick}
-    >
-      <span className="w-3 text-center">{checked ? '✓' : ''}</span>
-      {children}
-    </button>
-  )
-}
-
-interface CheckboxProps {
-  checked: boolean
-  onChange: (value: boolean) => void
-  children: React.ReactNode
-}
-
-function Checkbox({ checked, onChange, children }: CheckboxProps) {
-  return (
-    <button
-      style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className="w-full text-left text-xs rounded transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
-      onClick={() => onChange(!checked)}
-    >
-      <span
-        className={`shrink-0 w-3 h-3 rounded-sm border flex items-center justify-center text-[9px] ${
-          checked ? 'bg-accent border-accent text-bg' : 'border-border'
-        }`}
-      >
-        {checked ? '✓' : ''}
-      </span>
-      {children}
-    </button>
-  )
-}
-
-interface PersonRowProps {
+function PersonPicker({
+  label,
+  repoPath,
+  current,
+  onPick,
+  onBack,
+}: {
   label: string
-  value: string
-  active: boolean
-  onClick: () => void
-}
+  repoPath: string
+  current: PersonFilter
+  onPick: (filter: PersonFilter) => void
+  onBack: () => void
+}) {
+  const me = usePRStore((s) => s.currentUser)
+  const collaborators = usePRStore((s) => s.collaboratorsCache[repoPath])
+  const loadCollaborators = usePRStore((s) => s.loadCollaborators)
+  const [query, setQuery] = useState('')
 
-function PersonRow({ label, value, active, onClick }: PersonRowProps) {
+  useEffect(() => {
+    // Without the list there is still "Anyone" and "Me".
+    if (!collaborators) loadCollaborators(repoPath).catch(() => {})
+  }, [collaborators, loadCollaborators, repoPath])
+
+  const typed = query.trim().toLowerCase()
+  const people: PersonFilter[] = [
+    { kind: 'anyone' },
+    ...(me ? [{ kind: 'me' } as const] : []),
+    ...(collaborators ?? []).filter((c) => c.login !== me).map((c) => ({ kind: 'login', login: c.login }) as const),
+  ]
+  const options = people
+    .map((filter) => ({ filter, text: filter.kind === 'me' ? `Me (${me})` : personLabel(filter) }))
+    .filter((o) => o.text.toLowerCase().includes(typed))
+    .slice(0, MAX_SHOWN)
+
   return (
-    <button
-      style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className="w-full text-left text-xs rounded transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
-      onClick={onClick}
-    >
-      <span className="w-3 text-center" />
-      <span className="flex-1">{label}</span>
-      <span className={`text-[10px] ${active ? 'text-accent' : 'text-text-muted'}`}>{value}</span>
-      <span className="text-text-muted">›</span>
-    </button>
+    <>
+      <div className="sticky top-0 flex flex-col gap-1.5 border-b border-border bg-bg-secondary p-1.5">
+        <div className="flex items-center gap-1">
+          <IconButton label="Back" onClick={onBack}>
+            <ChevronLeftIcon />
+          </IconButton>
+          <span className="font-medium">{label}</span>
+        </div>
+        <SearchInput
+          autoFocus
+          aria-label="Filter people"
+          placeholder="Filter people"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && options[0]) onPick(options[0].filter)
+          }}
+        />
+      </div>
+      {options.length === 0 ? (
+        <p className="px-3 py-2 text-xs text-text-muted">No matching collaborators</p>
+      ) : (
+        <ListBox label={label} className="p-1" onSelect={(i) => onPick(options[i].filter)}>
+          {options.map(({ text, filter }) => (
+            <ListItem
+              key={text}
+              selected={samePerson(current, filter)}
+              className="flex h-7 items-center gap-2 rounded-sm px-2"
+              onClick={() => onPick(filter)}
+            >
+              <span className="min-w-0 flex-1 truncate">{text}</span>
+              {samePerson(current, filter) ? <CheckIcon size={12} className="text-accent" /> : null}
+            </ListItem>
+          ))}
+        </ListBox>
+      )}
+    </>
   )
 }
