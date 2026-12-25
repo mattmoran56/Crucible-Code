@@ -3,16 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   START_VOICE_SCRIPT,
   STOP_VOICE_SCRIPT,
+  TOGGLE_MIC_SCRIPT,
+  VOICE_STATE_SCRIPT,
+  voiceTurnEvents,
   VOICE_START_MAX_TRIES,
   VOICE_START_RETRY_MS,
   isVoiceLive,
+  refreshVoiceCall,
   setSessionVoice,
   startVoice,
   useCloudVoiceBootstrap,
   voiceLiveScript,
   wantsVoice,
 } from '../../../src/renderer/lib/cloudVoice'
-import { defaultCloudView } from '../../../src/renderer/lib/cloudView'
+import { mergeTurns, useCloudVoiceStore } from '../../../src/renderer/stores/cloudVoiceStore'
+import { withExtraEvents } from '../../../src/renderer/components/visual-agent/VisualAgentPanel'
 import { CLOUD_WEB_IDLE_MS, MAX_CLOUD_WEB_ENTRIES, useCloudWebPoolStore } from '../../../src/renderer/stores/cloudWebPoolStore'
 import { useSessionStore } from '../../../src/renderer/stores/sessionStore'
 import type { Session } from '../../../src/shared/types'
@@ -235,12 +240,6 @@ describe('rules', () => {
     expect(wantsVoice(session({ cloud: { sessionId: 's', url: 'u', teleportedAt: '2026-12-25T00:00:00Z' } }))).toBe(false)
     expect(wantsVoice(session({ location: 'local' }))).toBe(false)
     expect(wantsVoice(undefined)).toBe(false)
-  })
-
-  it('a voice session opens on the page unless its toggle says otherwise', () => {
-    expect(defaultCloudView('native', true)).toBe('web')
-    expect(defaultCloudView('native', false)).toBe('native')
-    expect(defaultCloudView('web', undefined)).toBe('web')
   })
 })
 
@@ -465,5 +464,122 @@ describe('setSessionVoice', () => {
     await setSessionVoice(session(), false)
     expect(patchSession).toHaveBeenLastCalledWith('p1', 'v1', { cloudVoice: undefined })
     expect(String(v.executeJavaScript.mock.calls[0][0])).toContain('Voice mode')
+  })
+})
+
+describe('voice transcript (shim tap + state script, run in a stand-in page)', () => {
+  let sockets: EventTarget[]
+  beforeEach(() => {
+    delete (window as any).__crucibleVoice
+    sockets = []
+    ;(window as any).MediaStreamTrack = FakeTrack
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
+    // A WebSocket stand-in: the shim subclasses whatever the page has.
+    ;(window as any).WebSocket = class extends EventTarget {
+      constructor() {
+        super()
+        sockets.push(this)
+      }
+    }
+  })
+  afterEach(() => {
+    delete (window as any).MediaStreamTrack
+    delete (window as any).__crucibleVoice
+    document.body.innerHTML = ''
+  })
+
+  const say = (ws: EventTarget, m: unknown) => ws.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(m) }))
+  const complete = (sender: string, id: string, text: string, at: string) => ({
+    type: 'message_complete',
+    data: { message_uuid: id, sender, content: [{ type: 'text', text }], created_at: at },
+  })
+
+  it('records both sides of each spoken turn, and what is being said right now', () => {
+    runInPage(voiceLiveScript(true))
+    const ws = new (window as any).WebSocket('wss://claude.ai/voice')
+    say(ws, { type: 'transcript_interim', text: 'Hi Claude, this', utterance_seq: 1 })
+    let t = (window as any).__crucibleVoice.transcript()
+    expect(t).toMatchObject({ turns: [], heard: 'Hi Claude, this', saying: null })
+    say(ws, { type: 'user_input_end' })
+    say(ws, complete('human', 'u1', 'Hi Claude, this is a test.', '2026-12-25T10:39:07Z'))
+    say(ws, { type: 'message_sse', event: { type: 'content_block_delta', data: { delta: { type: 'text_delta', text: 'Bana' } } } })
+    t = (window as any).__crucibleVoice.transcript()
+    expect(t.heard).toBeNull()
+    expect(t.saying).toBe('Bana')
+    say(ws, complete('assistant', 'a1', 'Banana.', '2026-12-25T10:39:09Z'))
+    // Repeats are ignored; anything that isn't a voice message is too.
+    say(ws, complete('assistant', 'a1', 'Banana.', '2026-12-25T10:39:09Z'))
+    ws.dispatchEvent(new MessageEvent('message', { data: 'not json "type"' }))
+    t = (window as any).__crucibleVoice.transcript()
+    expect(t.saying).toBeNull()
+    expect(t.turns).toEqual([
+      { id: 'voice-u1', role: 'user', text: 'Hi Claude, this is a test.', at: '2026-12-25T10:39:07Z' },
+      { id: 'voice-a1', role: 'assistant', text: 'Banana.', at: '2026-12-25T10:39:09Z' },
+    ])
+  })
+
+  it('the state script reads the call, its status line and the transcript', () => {
+    runInPage(voiceLiveScript(true))
+    const ws = new (window as any).WebSocket('wss://claude.ai/voice')
+    say(ws, complete('assistant', 'a1', 'Hello.', '2026-12-25T10:00:00Z'))
+    expect(runInPage(VOICE_STATE_SCRIPT)).toMatchObject({ inCall: false, micOn: null, turns: [{ id: 'voice-a1' }] })
+    document.body.innerHTML = `<main><p>Your microphone may be muted in this message, but it's the transcript</p></main>
+      <form><div class="composer"><div class="editor"><div contenteditable="true"></div><span data-composer-placeholder>Listening...</span></div>
+      <div class="row"><div role="group" aria-label="Voice mode"><button aria-label="Turn on microphone"></button><button>End call</button></div></div></div></form>`
+    expect(runInPage(VOICE_STATE_SCRIPT)).toMatchObject({ inCall: true, micOn: false, status: 'Listening...', hint: null })
+  })
+
+  it('the mic switch presses the page\'s own microphone button', () => {
+    document.body.innerHTML = '<div role="group" aria-label="Voice mode"><button aria-label="Turn off microphone" id="m"></button></div>'
+    const click = vi.fn()
+    document.getElementById('m')!.addEventListener('click', click)
+    expect(runInPage(TOGGLE_MIC_SCRIPT)).toBe('toggled')
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('voice turns in the native view', () => {
+  it('keeps turns from earlier page loads, once each, in time order', () => {
+    const a = { id: 'voice-1', role: 'user' as const, text: 'one', at: '2026-12-25T10:00:00Z' }
+    const b = { id: 'voice-2', role: 'assistant' as const, text: 'two', at: '2026-12-25T10:00:05Z' }
+    const c = { id: 'voice-3', role: 'user' as const, text: 'three', at: '2026-12-25T10:01:00Z' }
+    const fresh = [c]
+    expect(mergeTurns([a, b], fresh)).toEqual([a, b, c])
+    const all = [a, b, c]
+    expect(mergeTurns([a], all)).toBe(all)
+  })
+
+  it('turns them into voice text events', () => {
+    expect(voiceTurnEvents([{ id: 'voice-1', role: 'assistant', text: 'Hi', at: '2026-12-25T10:00:00Z' }])).toEqual([
+      { uuid: 'voice-1', seq: 0, threadId: 'main', at: '2026-12-25T10:00:00Z', kind: 'text', role: 'assistant', text: 'Hi', voice: true },
+    ])
+  })
+
+  it('slots them into the agent transcript by time', () => {
+    const ev = (uuid: string, at: string) => ({ uuid, seq: 0, threadId: 'main', at, kind: 'text' as const, role: 'assistant' as const, text: uuid })
+    const agent = [ev('a', '2026-12-25T10:00:00Z'), ev('b', '2026-12-25T10:02:00Z')]
+    const voice = [ev('v2', '2026-12-25T10:03:00Z'), ev('v1', '2026-12-25T10:01:00Z')]
+    expect(withExtraEvents(agent, voice).map((e) => e.uuid)).toEqual(['a', 'v1', 'b', 'v2'])
+    expect(withExtraEvents(agent, undefined)).toBe(agent)
+  })
+})
+
+describe('refreshVoiceCall', () => {
+  it("reads the page's call into the store and keeps turns a reload dropped", async () => {
+    useCloudVoiceStore.setState({ calls: {} })
+    const turn = (id: string, at: string) => ({ id, role: 'user' as const, text: id, at })
+    let reply: unknown = { inCall: true, micOn: true, status: 'Listening...', hint: null, turns: [turn('voice-1', '2026-12-25T10:00:00Z')], heard: null, saying: null }
+    const el = { executeJavaScript: vi.fn(async () => reply) }
+    useCloudWebPoolStore.setState({ entries: { s: ready('s') }, webviews: { s: el } } as any)
+    await refreshVoiceCall('s')
+    expect(useCloudVoiceStore.getState().calls.s.status).toBe('Listening...')
+    // The page reloaded: its list starts again.
+    reply = { inCall: true, micOn: true, status: 'Listening...', hint: null, turns: [turn('voice-2', '2026-12-25T10:05:00Z')], heard: null, saying: null }
+    await refreshVoiceCall('s')
+    expect(useCloudVoiceStore.getState().calls.s.turns.map((t) => t.id)).toEqual(['voice-1', 'voice-2'])
+    // An unreadable answer changes nothing.
+    reply = null
+    await refreshVoiceCall('s')
+    expect(useCloudVoiceStore.getState().calls.s.turns).toHaveLength(2)
   })
 })

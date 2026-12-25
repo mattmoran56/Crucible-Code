@@ -57,15 +57,8 @@ export type CloudViewBanner =
   | { kind: 'challenge-open' }
   | { kind: 'reconnecting'; message: string }
 
-/**
- * The view a session follows when its toolbar toggle isn't set: the setting,
- * except that a voice chat session opens on the claude.ai page, where voice
- * mode's controls are.
- */
-export const defaultCloudView = (mode: CloudViewMode, voice: boolean | undefined): CloudViewMode => (voice ? 'web' : mode)
-
 export interface CloudViewInput {
-  /** Settings → Cloud sessions, or the page for a voice session (defaultCloudView). */
+  /** Settings → Cloud sessions. */
   mode: CloudViewMode
   /** This session's toolbar toggle (runtime only); null follows the setting. */
   override: CloudViewMode | null

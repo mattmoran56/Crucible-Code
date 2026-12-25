@@ -6,7 +6,7 @@ import React, { useState } from 'react'
 import { cn } from '../../lib/cn'
 import { AskCard, type AskDecide } from './AskCard'
 import { splitAttachmentLines } from '../../../shared/visual-agent'
-import { ChevronRight, FileIcon, Fold, ImageIcon, Sparkle, Spinner } from './icons'
+import { ChevronRight, FileIcon, Fold, ImageIcon, Sparkle, Spinner, VoiceWave } from './icons'
 import { Markdown } from './Markdown'
 import { ToolCard, ToolGroup } from './ToolCard'
 import {
@@ -60,6 +60,7 @@ const attachmentName = (path: string): string => {
 
 /** Prose from either side. Only the assistant's is markdown; the person's is what they typed. */
 export function TextBubble({ event }: { event: EventOf<'text'> }) {
+  if (event.voice) return <VoiceBubble event={event} />
   if (event.role === 'user') {
     const { text, files } = splitAttachmentLines(event.text)
     return (
@@ -87,6 +88,25 @@ export function TextBubble({ event }: { event: EventOf<'text'> }) {
     )
   }
   return <Markdown text={event.text} />
+}
+
+/** A turn said in a voice call: the words as heard or spoken, marked as voice. */
+function VoiceBubble({ event }: { event: EventOf<'text'> }) {
+  const mine = event.role === 'user'
+  return (
+    <div className={mine ? 'flex flex-col items-end' : 'flex flex-col items-start'} data-testid="voice-turn" data-role={event.role}>
+      <div
+        className={
+          mine
+            ? 'flex max-w-[85%] items-start gap-2 rounded-[12px] rounded-br-[4px] border border-accent/25 bg-accent/12 px-3! py-2! text-[13px] leading-relaxed text-text'
+            : 'flex max-w-[85%] items-start gap-2 text-[13px] leading-relaxed text-text'
+        }
+      >
+        <VoiceWave size={12} className="mt-[4px] shrink-0 text-accent" />
+        <span className="whitespace-pre-wrap break-words">{event.text}</span>
+      </div>
+    </div>
+  )
 }
 
 /** The assistant's message as it streams. The caret rides at the end of the last block. */

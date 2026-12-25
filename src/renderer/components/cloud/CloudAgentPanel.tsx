@@ -9,12 +9,13 @@
 import React, { useState } from 'react'
 import type { CloudViewMode } from '../../../shared/cloud-native'
 import type { CloudTeleportState, Session } from '../../../shared/types'
-import type { VisualAgentStartOptions } from '../../../shared/visual-agent'
+import type { VisualAgentEvent, VisualAgentStartOptions } from '../../../shared/visual-agent'
 import { shortCloudId, type CloudNotice } from '../../../shared/cloud-session'
 import { cn } from '../../lib/cn'
 import type { CloudViewBanner, CloudViewDecision } from '../../lib/cloudView'
 import { TerminalView } from '../terminal/TerminalView'
-import { Spinner, VoiceWave } from '../visual-agent/icons'
+import { Mic, Spinner, VoiceWave } from '../visual-agent/icons'
+import type { VoiceCallState } from '../../stores/cloudVoiceStore'
 import { VisualAgentPanel } from '../visual-agent/VisualAgentPanel'
 import { CloudWebView } from './CloudWebView'
 import { TeleportProgress } from './TeleportProgress'
@@ -128,6 +129,18 @@ export interface CloudAgentPanelProps {
   native?: CloudNativeView | null
   /** Turn voice chat on or off for this session (Session.cloudVoice). */
   onToggleVoice?: () => void
+  /** The voice bar above the native view of a voice session; the call runs in the hidden page. */
+  voice?: CloudVoiceBarProps | null
+}
+
+export interface CloudVoiceBarProps {
+  /** The call as last read from the page; null until it has been read. */
+  call: VoiceCallState | null
+  /** The call's spoken turns as transcript events, for the native view. */
+  turns?: readonly VisualAgentEvent[]
+  onStart: () => void
+  onEnd: () => void
+  onToggleMic: () => void
 }
 
 const formatNoticeTime = (at: number): string =>
@@ -163,6 +176,7 @@ export function CloudAgentPanel({
   onDismissNotice,
   native,
   onToggleVoice,
+  voice,
 }: CloudAgentPanelProps) {
   const [confirming, setConfirming] = useState(false)
   const cloud = session.cloud
@@ -342,14 +356,79 @@ export function CloudAgentPanel({
           <TerminalView terminalId={terminalId} sessionId={session.id} sessionName={session.name} visible={visible} />
         </div>
       ) : cloud && !teleported && native?.decision.view === 'native' ? (
-        // The composer is the only writer while it is shown; the page is unmounted.
-        <VisualAgentPanel agentId={native.agentId} startOptions={native.startOptions} visible={visible} />
+        // The composer is the only writer while it is shown; the page is hidden
+        // (a voice session's page stays loaded behind it and carries the call).
+        <>
+          {voice && session.cloudVoice ? <VoiceBar {...voice} /> : null}
+          <VisualAgentPanel
+            agentId={native.agentId}
+            startOptions={native.startOptions}
+            visible={visible}
+            extraEvents={session.cloudVoice ? voice?.turns : undefined}
+          />
+        </>
       ) : cloud && !teleported ? (
         // The page goes away (and its guest is torn down) once teleported.
         <CloudWebView sessionId={session.id} url={cloud.url} visible={visible} embed={embedWebview} />
       ) : (
         <div className="relative min-h-0 flex-1" />
       )}
+    </div>
+  )
+}
+
+/**
+ * The native view's voice call controls: claude.ai's voice mode runs in the
+ * session's hidden page, so its state and buttons are mirrored here.
+ */
+export function VoiceBar({ call, onStart, onEnd, onToggleMic }: Omit<CloudVoiceBarProps, 'turns'>) {
+  const inCall = !!call?.inCall
+  const muted = call?.micOn === false
+  const status = !call ? 'Connecting to voice…' : inCall ? (muted ? 'Microphone off' : call.status ?? 'In call') : 'Not in a call'
+  return (
+    <div
+      role="status"
+      aria-label="Voice call"
+      className="flex shrink-0 items-center gap-2 border-b border-border bg-bg-secondary px-3! py-1! text-[11px]"
+      data-testid="cloud-voice-bar"
+      data-in-call={inCall ? 'true' : 'false'}
+    >
+      <VoiceWave size={12} className={cn(inCall && !muted ? 'animate-pulse text-accent' : 'text-text-muted')} />
+      <span className="font-medium text-text">Voice</span>
+      <span className="text-text-muted" data-testid="cloud-voice-status">
+        {status}
+      </span>
+      {inCall && (call?.heard || call?.saying) ? (
+        <span className="min-w-0 truncate text-text" data-testid="cloud-voice-live" title={(call.heard ?? call.saying) ?? undefined}>
+          · {call.heard ? `You: ${call.heard}` : `Claude: ${call.saying}`}
+        </span>
+      ) : null}
+      {inCall && call?.hint ? (
+        <span className="min-w-0 truncate text-warning" title={call.hint}>
+          · {call.hint}
+        </span>
+      ) : null}
+      <span className="flex-1" />
+      {inCall ? (
+        <>
+          <button
+            type="button"
+            onClick={onToggleMic}
+            aria-pressed={muted}
+            className={cn(BAR_BTN, muted && 'border-warning/60 text-warning')}
+            title={muted ? 'Turn the microphone back on' : 'Turn the microphone off (the call stays up)'}
+          >
+            <Mic size={11} /> {muted ? 'Unmute' : 'Mute'}
+          </button>
+          <button type="button" onClick={onEnd} className={BAR_BTN} title="End the voice call (the session keeps running)">
+            End call
+          </button>
+        </>
+      ) : call ? (
+        <button type="button" onClick={onStart} className={BAR_BTN} title="Start talking to this session">
+          <VoiceWave size={11} /> Start call
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -364,7 +443,7 @@ function VoiceToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       aria-label="Voice chat"
       title={
         on
-          ? 'Voice chat on: talk to this session on its claude.ai page. It goes quiet and stops listening while you are in another session; read what you missed when you come back. Click to end it'
+          ? 'Voice chat on: talk to this session. It goes quiet and stops listening while you are in another session; read what you missed when you come back. Click to turn voice chat off'
           : 'Voice chat off. Click to talk to this session by voice'
       }
       onClick={onToggle}

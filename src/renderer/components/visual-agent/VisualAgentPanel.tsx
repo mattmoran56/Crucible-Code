@@ -19,7 +19,7 @@ import type {
   VisualAgentSnapshot,
   VisualAgentStartOptions,
 } from '../../../shared/visual-agent'
-import { isInlineImage, modelsOf, subagentRelayText } from '../../../shared/visual-agent'
+import { isInlineImage, modelsOf, subagentRelayText, type VisualAgentEvent } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
 import { useDictationStore } from '../../stores/dictationStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -44,6 +44,26 @@ export interface VisualAgentPanelProps {
   agentId: string
   startOptions: VisualAgentStartOptions
   visible: boolean
+  /**
+   * Events from outside the agent, shown in the transcript at their time (a
+   * cloud session's voice turns). Never stored with the agent's own.
+   */
+  extraEvents?: readonly VisualAgentEvent[]
+}
+
+/** The agent's events with `extra` slotted in by time (stable: ties keep the agent's first). */
+export function withExtraEvents(events: VisualAgentEvent[], extra: readonly VisualAgentEvent[] | undefined): VisualAgentEvent[] {
+  if (!extra || extra.length === 0) return events
+  const out: VisualAgentEvent[] = []
+  const pending = [...extra].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  let i = 0
+  for (const event of events) {
+    const at = Date.parse(event.at)
+    while (i < pending.length && Date.parse(pending[i].at) < at) out.push(pending[i++])
+    out.push(event)
+  }
+  while (i < pending.length) out.push(pending[i++])
+  return out
 }
 
 const STATE: Record<VisualAgentRunState, { word: string; dot: string; pulse?: boolean }> = {
@@ -217,7 +237,7 @@ const STICK_PX = 40
 /** How long after a wheel/touch/key/pointer on the log a scroll counts as the reader's. */
 const USER_INTENT_MS = 1000
 
-export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgentPanelProps) {
+export function VisualAgentPanel({ agentId, startOptions, visible, extraEvents }: VisualAgentPanelProps) {
   const stored = useVisualAgentStore((s) => s.agents[agentId])
   const ui = useVisualAgentStore((s) => s.ui[agentId]) ?? EMPTY_VISUAL_AGENT_UI
   const error = useVisualAgentStore((s) => s.errors[agentId] ?? null)
@@ -237,7 +257,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
   }, [agentId])
 
   const cloud = !!startOptions.cloud
-  const transcript = useMemo(() => buildTranscript(snap.events), [snap.events])
+  const transcript = useMemo(() => buildTranscript(withExtraEvents(snap.events, extraEvents)), [snap.events, extraEvents])
   const asides = useMemo(() => snap.forks.map(asideOf), [snap.forks])
   const commands = useMemo(() => {
     const all = sessionCommands(snap.commands)
@@ -282,7 +302,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
     if (!el) return
     if (stick.current) el.scrollTop = el.scrollHeight
     else setBehind(true)
-  }, [snap.events.length, partialText, asides.length])
+  }, [snap.events.length, extraEvents?.length, partialText, asides.length])
 
   useLayoutEffect(() => {
     if (!visible) return
