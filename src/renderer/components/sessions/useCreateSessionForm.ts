@@ -40,6 +40,8 @@ interface Values {
   cloudAutoMode: boolean
   /** '' is the account's default. */
   cloudEffort: ClaudeEffort | ''
+  /** Cloud only: talk to the session by voice once it starts (Session.cloudVoice). */
+  cloudVoice: boolean
   localEffort: ClaudeEffort | ''
 }
 
@@ -56,6 +58,7 @@ const initialValues = (project: Project): Values => ({
   runAt: '',
   cloudAutoMode: true,
   cloudEffort: '',
+  cloudVoice: false,
   localEffort: project.defaultLocalEffort ?? '',
 })
 
@@ -235,6 +238,7 @@ export function useCreateSessionForm({ open, project, onClose, onNeedsAdvanced }
               location: 'cloud' as const,
               ...(values.cloudAutoMode ? {} : { cloudAutoMode: false }),
               ...(values.cloudEffort ? { cloudEffort: values.cloudEffort } : {}),
+              ...(values.cloudVoice ? { cloudVoice: true } : {}),
             }
           : { localEffort: values.localEffort || null }),
       },
@@ -251,6 +255,7 @@ export function useCreateSessionForm({ open, project, onClose, onNeedsAdvanced }
         mode === 'orchestrator' ? 'Orchestrator' : 'Single branch',
         baseBranch && `from ${baseBranch}`,
         cloud && (!values.cloudAutoMode || values.cloudEffort) && cloudSummary,
+        cloud && values.cloudVoice && 'Voice chat',
         !cloud && values.localEffort && `${EFFORT_LABELS[values.localEffort]} effort`,
       ]
         .filter(Boolean)

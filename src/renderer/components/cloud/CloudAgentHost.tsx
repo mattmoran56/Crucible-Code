@@ -3,8 +3,10 @@
 // embedded claude.ai/code page (useCloudNativeView), and teleports it down to
 // the worktree on request (useCloudTeleport).
 
-import React, { useCallback } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { wantsCloudAgent } from '../../lib/cloudView'
+import { setSessionVoice, voiceAction, voiceTurnEvents } from '../../lib/cloudVoice'
+import { useCloudVoiceStore } from '../../stores/cloudVoiceStore'
 import { useCloudNoticeStore } from '../../stores/cloudNoticeStore'
 import { useCloudSessionStore } from '../../stores/cloudSessionStore'
 import { useProjectStore } from '../../stores/projectStore'
@@ -35,6 +37,9 @@ export function CloudAgentHost({
   const session = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId))
   const project = useProjectStore((s) => s.projects.find((p) => p.id === session?.projectId))
   const notice = useCloudNoticeStore((s) => s.notices[sessionId] ?? null)
+  const voiceCall = useCloudVoiceStore((s) => s.calls[sessionId] ?? null)
+  const voiceTurnList = voiceCall?.turns
+  const voiceTurns = useMemo(() => (voiceTurnList ? voiceTurnEvents(voiceTurnList) : undefined), [voiceTurnList])
   const branchNotice = useCloudSessionStore((s) => s.branchNotices[sessionId] ?? null)
   const cloud = session?.cloud
 
@@ -94,6 +99,18 @@ export function CloudAgentHost({
       error={pending ? create.error : teleport.error}
       terminalId={teleport.terminalId ?? create.terminalId}
       native={native}
+      onToggleVoice={cloud ? () => void setSessionVoice(session, !session.cloudVoice) : undefined}
+      voice={
+        cloud && session.cloudVoice
+          ? {
+              call: voiceCall,
+              turns: voiceTurns,
+              onStart: () => void voiceAction(session.id, 'start'),
+              onEnd: () => void voiceAction(session.id, 'end'),
+              onToggleMic: () => void voiceAction(session.id, 'mic'),
+            }
+          : null
+      }
       onOpenInBrowser={openInBrowser}
       mayExist={create.mayExist}
       onRetryCreate={pending ? () => void create.start() : undefined}

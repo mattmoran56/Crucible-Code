@@ -14,13 +14,18 @@ const h = vi.hoisted(() => {
     on: vi.fn((event: string, fn: (...args: any[]) => void) => appListeners.set(event, fn)),
     emit: (event: string, ...args: any[]) => appListeners.get(event)?.(...args),
   }
-  return { ses, app, fromPartition: vi.fn(() => ses), openExternal: vi.fn(async () => {}) }
+  const systemPreferences = {
+    getMediaAccessStatus: vi.fn(() => 'not-determined'),
+    askForMediaAccess: vi.fn(async () => true),
+  }
+  return { ses, app, systemPreferences, fromPartition: vi.fn(() => ses), openExternal: vi.fn(async () => {}) }
 })
 
 vi.mock('electron', () => ({
   app: h.app,
   session: { fromPartition: h.fromPartition },
   shell: { openExternal: h.openExternal },
+  systemPreferences: h.systemPreferences,
 }))
 
 import {
@@ -34,6 +39,8 @@ import {
   isAllowedAgentBrowserNavigation,
   isAllowedClaudeWebNavigation,
   isAllowedClaudeWebPermission,
+  isClaudeWebMicrophone,
+  hasSystemMicrophoneAccess,
   isClaudeWebEntryUrl,
 } from '../../../src/main/services/claude-web.service'
 import { CLAUDE_WEB_PARTITION } from '../../../src/shared/cloud-session'
@@ -249,7 +256,7 @@ it('the app window opens no windows of its own: web links go to the system brows
 })
 
 describe('partition + attach wiring', () => {
-  it('configures the persistent claude-web partition once', () => {
+  it('configures the persistent claude-web partition once', async () => {
     configureClaudeWebPartition()
     configureClaudeWebPartition()
     expect(h.fromPartition).toHaveBeenCalledTimes(1)
@@ -261,6 +268,16 @@ describe('partition + attach wiring', () => {
     expect(cb).toHaveBeenCalledWith(false)
     request(null, 'clipboard-sanitized-write', cb)
     expect(cb).toHaveBeenLastCalledWith(true)
+    // Voice chat: the microphone, for claude.ai only.
+    const mic = vi.fn()
+    request(null, 'media', mic, { mediaTypes: ['audio'], securityOrigin: 'https://claude.ai/' })
+    await vi.waitFor(() => expect(mic).toHaveBeenCalledWith(true))
+    const denied = vi.fn()
+    request(null, 'media', denied, { mediaTypes: ['audio'], securityOrigin: 'https://example.com/' })
+    expect(denied).toHaveBeenCalledWith(false)
+    const check = h.ses.setPermissionCheckHandler.mock.calls[0][0]
+    expect(check(null, 'media', 'https://claude.ai', { mediaType: 'audio' })).toBe(true)
+    expect(check(null, 'media', 'https://example.com', { mediaType: 'audio' })).toBe(false)
   })
 
   it('blocks a bad webview at will-attach-webview and guards attached guests', () => {
@@ -313,4 +330,39 @@ describe('partition + attach wiring', () => {
     installClaudeWebGuards(host as any)
     expect(host.setWindowOpenHandler).toHaveBeenCalled()
   })
+})
+
+describe('voice chat microphone', () => {
+  it('allows audio-only getUserMedia for claude.ai and nothing else', () => {
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio'], securityOrigin: 'https://claude.ai/' })).toBe(true)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio', 'video'], securityOrigin: 'https://claude.ai/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['video'], securityOrigin: 'https://claude.ai/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: [], securityOrigin: 'https://claude.ai/' })).toBe(false)
+    // The link browser shares the partition and can show any site.
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio'], securityOrigin: 'https://example.com/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio'], securityOrigin: 'https://evil.claude.ai.example/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio'], securityOrigin: 'http://claude.ai/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaTypes: ['audio'] })).toBe(false)
+    expect(isClaudeWebMicrophone('geolocation', { mediaTypes: ['audio'], securityOrigin: 'https://claude.ai/' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', undefined)).toBe(false)
+  })
+
+  it('checks: audio for claude.ai only', () => {
+    expect(isClaudeWebMicrophone('media', { mediaType: 'audio', requestingOrigin: 'https://claude.ai' })).toBe(true)
+    expect(isClaudeWebMicrophone('media', { mediaType: 'video', requestingOrigin: 'https://claude.ai' })).toBe(false)
+    expect(isClaudeWebMicrophone('media', { mediaType: 'audio', requestingOrigin: 'https://example.com' })).toBe(false)
+  })
+
+  it('asks macOS for the microphone only when not yet granted', async () => {
+    expect(await hasSystemMicrophoneAccess('linux')).toBe(true)
+    expect(h.systemPreferences.askForMediaAccess).not.toHaveBeenCalled()
+    h.systemPreferences.getMediaAccessStatus.mockReturnValueOnce('granted')
+    expect(await hasSystemMicrophoneAccess('darwin')).toBe(true)
+    expect(h.systemPreferences.askForMediaAccess).not.toHaveBeenCalled()
+    h.systemPreferences.askForMediaAccess.mockResolvedValueOnce(false)
+    expect(await hasSystemMicrophoneAccess('darwin')).toBe(false)
+    h.systemPreferences.askForMediaAccess.mockRejectedValueOnce(new Error('no'))
+    expect(await hasSystemMicrophoneAccess('darwin')).toBe(false)
+  })
+
 })

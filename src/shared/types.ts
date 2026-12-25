@@ -333,6 +333,13 @@ export interface Session {
   /** Set while the cloud session is being created (location 'cloud', no `cloud` yet). */
   cloudPending?: CloudSessionPending
   /**
+   * Cloud only: talk to this session by voice (claude.ai's "Talk to Claude").
+   * Its Agent tab opens on the claude.ai page and starts voice mode there; the
+   * page keeps the call while you work in other sessions, muted and with its
+   * microphone off until you come back (lib/cloudVoice). Missing means off.
+   */
+  cloudVoice?: boolean
+  /**
    * A local session's branch mode. Missing means 'single-branch' (every
    * session before local orchestrators). An orchestrator's local agents start
    * with an appended system prompt saying they may work across branches. A

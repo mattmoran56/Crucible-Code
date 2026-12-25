@@ -23,6 +23,7 @@ import { useSettingsShortcut } from './hooks/useSettingsShortcut'
 import { useWindowSync } from './hooks/useWindowSync'
 import { useCloudAgentsBootstrap } from './lib/cloudAgents'
 import { useCloudCreateBootstrap } from './lib/cloudCreate'
+import { useCloudVoiceBootstrap } from './lib/cloudVoice'
 import { useSessionDispatchBootstrap } from './lib/sessionDispatch'
 import { useButtonStore } from './stores/buttonStore'
 import { useEditorStore } from './stores/editorStore'
@@ -48,6 +49,7 @@ export default function App() {
   useSchedulerBootstrap()
   useNotionBootstrap()
   useCloudCreateBootstrap()
+  useCloudVoiceBootstrap()
   useCloudAgentsBootstrap()
   useSessionDispatchBootstrap()
   useWindowSync()

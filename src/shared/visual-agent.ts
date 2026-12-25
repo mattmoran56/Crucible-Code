@@ -54,7 +54,8 @@ interface EventBase {
 
 export type VisualAgentEvent = EventBase & (
   | { kind: 'session'; claudeSessionId: string; model: string; cwd: string; tools: string[]; mcpFailed: string[] }
-  | { kind: 'text'; role: 'assistant' | 'user'; text: string }
+  /** `voice`: said in a cloud session's voice call, not typed (lib/cloudVoice). */
+  | { kind: 'text'; role: 'assistant' | 'user'; text: string; voice?: boolean }
   | { kind: 'note'; source: 'skill' | 'command' | 'command-output' | 'hook' | 'reminder' | 'interrupt' | 'meta'; label: string; text: string }
   | { kind: 'thinking'; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; spawnsThread: boolean }

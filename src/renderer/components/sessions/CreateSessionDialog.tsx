@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useState } from 'react'
 import type { Project, SessionLocation } from '../../../shared/types'
-import { Button, Dialog, Field, Input, Select, ToggleGroup } from '../ui'
+import { Button, Dialog, Field, Input, Pressable, Select, ToggleGroup } from '../ui'
+import { VoiceIcon } from '../ui/icons'
+import { cn } from '../../lib/cn'
 import { CreateSessionAdvanced, Disclosure } from './CreateSessionAdvanced'
 import { TaskField } from './TaskField'
 import { useCreateSessionForm } from './useCreateSessionForm'
@@ -91,6 +93,7 @@ export function CreateSessionDialog({
               <span className="min-w-0 truncate text-xs text-text-muted">
                 {cloud ? 'Claude Code on the web' : 'A worktree on this machine'}
               </span>
+              {cloud ? <VoiceChatToggle on={values.cloudVoice} onChange={(cloudVoice) => set({ cloudVoice })} /> : null}
             </>
           )}
         </div>
@@ -158,5 +161,30 @@ export function CreateSessionDialog({
         ) : null}
       </form>
     </Dialog>
+  )
+}
+
+/** Cloud only: talk to the session by voice once it starts (claude.ai's voice mode). */
+function VoiceChatToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Pressable
+      role="switch"
+      aria-checked={on}
+      aria-label="Voice chat"
+      data-testid="voice-chat-toggle"
+      title={
+        on
+          ? 'Voice chat on: once the session starts, talk to it and hear it reply. It goes quiet (and stops listening) while you are in another session'
+          : 'Voice chat off: chat by text. Click to talk to the session by voice instead'
+      }
+      onClick={() => onChange(!on)}
+      className={cn(
+        'ml-auto flex h-5 shrink-0 items-center gap-1 px-1.5 text-xs',
+        on ? 'bg-accent-subtle text-accent' : 'text-text-muted hover:bg-hover hover:text-text'
+      )}
+    >
+      <VoiceIcon size={12} />
+      Voice chat {on ? 'on' : 'off'}
+    </Pressable>
   )
 }

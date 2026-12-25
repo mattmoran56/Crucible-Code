@@ -7,11 +7,13 @@
 
 import React, { useState } from 'react'
 import type { CloudTeleportState, Session } from '../../../shared/types'
+import type { VisualAgentEvent } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
 import { TerminalView } from '../terminal/TerminalView'
 import { VisualAgentPanel } from '../visual-agent/VisualAgentPanel'
 import { ConfirmDialog } from '../ui'
 import { CloudBar } from './CloudBar'
+import { CloudVoiceBar, type CloudVoiceBarProps } from './CloudVoiceBar'
 import { CloudNotices, type CloudNoticesProps } from './CloudNotices'
 import { CloudWebView } from './CloudWebView'
 import { TeleportProgress } from './TeleportProgress'
@@ -34,6 +36,10 @@ export interface CloudAgentPanelProps extends Omit<CloudNoticesProps, 'onTelepor
   onTeleport: () => void
   /** Force the real <webview> (tests) or its stub (stories). */
   embedWebview?: boolean
+  /** Turn voice chat on or off for this session (Session.cloudVoice). */
+  onToggleVoice?: () => void
+  /** A voice session's call, mirrored over its native view; the call runs in the hidden page. */
+  voice?: (CloudVoiceBarProps & { turns?: readonly VisualAgentEvent[] }) | null
 }
 
 export function CloudAgentPanel({
@@ -45,6 +51,8 @@ export function CloudAgentPanel({
   onOpenInBrowser,
   onTeleport,
   embedWebview,
+  onToggleVoice,
+  voice,
   native,
   notice,
   teleportIncomplete,
@@ -71,6 +79,7 @@ export function CloudAgentPanel({
         native={view ?? null}
         onOpenInBrowser={onOpenInBrowser}
         onTeleport={askTeleport}
+        onToggleVoice={inCloud && !terminalId ? onToggleVoice : undefined}
       />
       <CloudNotices
         {...notices}
@@ -95,8 +104,17 @@ export function CloudAgentPanel({
           <TerminalView terminalId={terminalId} sessionId={session.id} sessionName={session.name} visible={visible} />
         </div>
       ) : inCloud && view?.decision.view === 'native' ? (
-        // The composer is the only writer while it is shown; the page is unmounted.
-        <VisualAgentPanel agentId={view.agentId} startOptions={view.startOptions} visible={visible} />
+        // The composer is the only writer while it is shown; the page is hidden
+        // (a voice session's page stays loaded behind it and carries the call).
+        <>
+          {voice && session.cloudVoice ? <CloudVoiceBar {...voice} /> : null}
+          <VisualAgentPanel
+            agentId={view.agentId}
+            startOptions={view.startOptions}
+            visible={visible}
+            extraEvents={session.cloudVoice ? voice?.turns : undefined}
+          />
+        </>
       ) : inCloud ? (
         // The page goes away (and its guest is torn down) once teleported.
         <CloudWebView sessionId={session.id} url={cloud.url} visible={visible} embed={embedWebview} />

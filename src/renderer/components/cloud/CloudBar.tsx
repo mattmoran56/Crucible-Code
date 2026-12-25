@@ -2,7 +2,7 @@ import React from 'react'
 import type { CloudViewMode } from '../../../shared/cloud-native'
 import type { CloudTeleportState, Session } from '../../../shared/types'
 import { Badge, Button, DropdownMenu, IconButton, ToggleGroup } from '../ui'
-import { BranchIcon, CloudIcon, CopyIcon, ExternalLinkIcon, MoreIcon, TeleportIcon } from '../ui/icons'
+import { BranchIcon, CloudIcon, CopyIcon, ExternalLinkIcon, MoreIcon, TeleportIcon, VoiceIcon } from '../ui/icons'
 import { StoredAgentStatus, agentBar, copyId } from '../visual-agent/SessionBar'
 import type { CloudAgentPhase, CloudNativeView } from './types'
 
@@ -42,10 +42,12 @@ interface CloudBarProps {
   onOpenInBrowser: () => void
   /** Asks first. */
   onTeleport: () => void
+  /** Turn voice chat on or off (Session.cloudVoice); shown only when given. */
+  onToggleVoice?: () => void
 }
 
 /** The cloud tab's one bar: where the session runs, how it is doing, and what to do with it. */
-export function CloudBar({ session, phase, run, native, onOpenInBrowser, onTeleport }: CloudBarProps) {
+export function CloudBar({ session, phase, run, native, onOpenInBrowser, onTeleport, onToggleVoice }: CloudBarProps) {
   const { cloud } = session
   const teleported = phase === 'teleported' || phase === 'teleport-ended'
   const label = phase === 'teleported' ? teleportPhaseLabel(run) : PHASE_LABEL[phase]
@@ -73,6 +75,26 @@ export function CloudBar({ session, phase, run, native, onOpenInBrowser, onTelep
       ) : null}
 
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        {onToggleVoice ? (
+          <Button
+            variant={session.cloudVoice ? 'secondary' : 'ghost'}
+            size="sm"
+            icon={VoiceIcon}
+            role="switch"
+            aria-checked={!!session.cloudVoice}
+            aria-label="Voice chat"
+            onClick={onToggleVoice}
+            className={session.cloudVoice ? 'text-accent' : undefined}
+            data-testid="cloud-voice-toggle"
+            title={
+              session.cloudVoice
+                ? 'Voice chat on: talk to this session. It goes quiet and stops listening while you are in another session; read what you missed when you come back. Click to turn voice chat off'
+                : 'Voice chat off. Click to talk to this session by voice'
+            }
+          >
+            Voice
+          </Button>
+        ) : null}
         {native ? <ToggleGroup label="Cloud session view" options={VIEWS} value={native.wanted} onChange={native.onWanted} /> : null}
         {cloud && !teleported ? (
           <Button

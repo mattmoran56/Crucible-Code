@@ -6,7 +6,7 @@ import React, { useState } from 'react'
 import { splitAttachmentLines } from '../../../shared/visual-agent'
 import { cn } from '../../lib/cn'
 import { Badge, Banner, Pressable, Spinner } from '../ui'
-import { ChevronRightIcon, CommentIcon, FileIcon, FoldIcon, ImageIcon, SparkleIcon, type IconComponent } from '../ui/icons'
+import { ChevronRightIcon, CommentIcon, FileIcon, FoldIcon, ImageIcon, SparkleIcon, VoiceIcon, type IconComponent } from '../ui/icons'
 import { AskCard, type AskDecide } from './AskCard'
 import { Markdown } from './Markdown'
 import { THREAD_STATUS, ThreadStatusLabel } from './status'
@@ -40,6 +40,7 @@ const attachmentName = (path: string): string => {
 
 /** Prose from either side. Only the assistant's is markdown; the person's is what they typed. */
 function TextBubble({ event }: { event: EventOf<'text'> }) {
+  if (event.voice) return <VoiceBubble event={event} />
   if (event.role !== 'user') return <Markdown text={event.text} />
   const { text, files } = splitAttachmentLines(event.text)
   return (
@@ -64,6 +65,24 @@ function TextBubble({ event }: { event: EventOf<'text'> }) {
       {text.trim() ? (
         <div className="border border-border whitespace-pre-wrap break-words rounded-lg bg-bg-tertiary px-3 py-2 text-base text-text">{text}</div>
       ) : null}
+    </div>
+  )
+}
+
+/** A turn said in a cloud session's voice call: the words as heard or spoken, marked as voice. */
+function VoiceBubble({ event }: { event: EventOf<'text'> }) {
+  const mine = event.role === 'user'
+  return (
+    <div
+      className={cn(
+        'flex w-fit max-w-[85%] items-start gap-2 text-base text-text',
+        mine && 'ml-auto rounded-lg border border-border bg-bg-tertiary px-3 py-2',
+      )}
+      data-testid="voice-turn"
+      data-role={event.role}
+    >
+      <VoiceIcon size={14} className="mt-0.5 text-accent" aria-label={mine ? 'You said' : 'Claude said'} />
+      <span className="whitespace-pre-wrap break-words">{event.text}</span>
     </div>
   )
 }
