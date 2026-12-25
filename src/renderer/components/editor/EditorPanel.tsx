@@ -40,7 +40,7 @@ export function EditorPanel({ repoPath }: EditorPanelProps) {
         onClose={dismissLargeFile}
         title="Large File"
       >
-        <p className="text-text text-xs" style={{ marginBottom: 12 }}>
+        <p className="text-text text-sm" style={{ marginBottom: 12 }}>
           This file is{' '}
           <strong>
             {pendingLargeFile

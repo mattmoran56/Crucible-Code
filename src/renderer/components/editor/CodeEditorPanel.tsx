@@ -42,8 +42,8 @@ export function CodeEditorPanel({ repoPath }: CodeEditorPanelProps) {
           trailingAction={showMarkdownToggle ? (
             <button
               onClick={() => setMarkdownPreview((v) => !v)}
-              className={`flex items-center justify-center rounded transition-colors flex-shrink-0
-                ${markdownPreview ? 'text-accent bg-accent/15' : 'text-text-muted hover:text-text'}`}
+              className={`flex items-center justify-center rounded-sm transition-colors flex-shrink-0
+                ${markdownPreview ? 'text-accent bg-accent-subtle' : 'text-text-muted hover:text-text'}`}
               style={{ width: 28, height: 28, marginRight: 4 }}
               title={markdownPreview ? 'Hide markdown preview' : 'Preview markdown'}
               aria-label="Toggle markdown preview"
@@ -78,7 +78,7 @@ export function CodeEditorPanel({ repoPath }: CodeEditorPanelProps) {
             )}
           </div>
         ) : (
-          <div className="h-full flex items-center justify-center text-text-muted text-xs">
+          <div className="h-full flex items-center justify-center text-text-muted text-sm">
             Select a file to edit
           </div>
         )}
@@ -117,7 +117,7 @@ function FileTabs({
             key={file.path}
             role="tab"
             aria-selected={isActive}
-            className={`flex items-center gap-1.5 text-xs transition-colors relative group flex-shrink-0
+            className={`flex items-center gap-1.5 text-sm transition-colors relative group flex-shrink-0
               focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset
               ${isActive ? 'text-text' : 'text-text-muted hover:text-text'}`}
             style={{ padding: '8px 10px' }}
@@ -135,7 +135,7 @@ function FileTabs({
                 e.stopPropagation()
                 onClose(file.path)
               }}
-              className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity rounded"
+              className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity rounded-sm"
               role="button"
               aria-label={`Close ${file.name}`}
               tabIndex={-1}
@@ -349,7 +349,7 @@ function ImagePreview({ filePath, repoPath }: { filePath: string; repoPath: stri
 
   if (error) {
     return (
-      <div className="h-full flex items-center justify-center text-text-muted text-xs">
+      <div className="h-full flex items-center justify-center text-text-muted text-sm">
         Unable to load image
       </div>
     )
@@ -357,7 +357,7 @@ function ImagePreview({ filePath, repoPath }: { filePath: string; repoPath: stri
 
   if (!src) {
     return (
-      <div className="h-full flex items-center justify-center text-text-muted text-xs">
+      <div className="h-full flex items-center justify-center text-text-muted text-sm">
         Loading image...
       </div>
     )

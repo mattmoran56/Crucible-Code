@@ -70,7 +70,7 @@ const headline = (run: CloudTeleportState | null): string => {
 }
 
 const BTN =
-  'inline-flex items-center gap-1 rounded-md border border-border px-2! py-[2px]! text-[11px] text-text-muted transition-colors hover:border-accent hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'inline-flex items-center gap-1 rounded-md border border-border px-2 py-[2px] text-xs text-text-muted transition-colors hover:border-accent hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface TeleportProgressProps {
   run: CloudTeleportState | null
@@ -115,11 +115,11 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
       <div
         role="status"
         className={cn(
-          'flex shrink-0 items-center gap-2 border-b px-3! py-1.5! text-[11.5px]',
+          'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-sm',
           status === 'needs-input'
-            ? 'border-accent/50 bg-accent/10 text-text'
+            ? 'border-accent-border bg-accent-subtle text-text'
             : status === 'failed'
-              ? 'border-danger/40 bg-danger/10 text-text'
+              ? 'border-danger-border bg-danger-subtle text-text'
               : 'border-border bg-bg-secondary text-text-muted'
         )}
       >
@@ -161,7 +161,7 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
       {needsMessage && showTerminal ? (
         <div
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-accent bg-accent/20 px-3! py-2! text-[13px] font-medium text-text"
+          className="flex shrink-0 items-center gap-2 border-b border-accent bg-accent-subtle px-3 py-2 text-base font-medium text-text"
           data-testid="teleport-send-message"
         >
           <TeleportIcon size={14} className="shrink-0 text-accent" />
@@ -178,7 +178,7 @@ export function TeleportProgress({ run, terminalId, sessionId, sessionName, visi
         <TerminalView terminalId={terminalId} sessionId={sessionId} sessionName={sessionName} visible={visible && showTerminal} />
         {!showTerminal ? (
           <div className="absolute inset-0 flex items-center justify-center bg-bg">
-            <ol className="flex flex-col gap-2 text-[12.5px]" aria-label="Teleport progress">
+            <ol className="flex flex-col gap-2 text-sm" aria-label="Teleport progress">
               {teleportStepStates(run).map((step) => (
                 <li
                   key={step.label}

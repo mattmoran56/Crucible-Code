@@ -290,7 +290,7 @@ export const NativeReconnecting: Story = {
 /** Settings → Cloud Sessions: native view or the claude.ai page. */
 export const SettingsControl: StoryObj = {
   render: () => (
-    <div className="max-w-[640px] bg-bg p-6!">
+    <div className="max-w-[640px] bg-bg p-6">
       <CloudViewSetting />
     </div>
   ),

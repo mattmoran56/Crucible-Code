@@ -71,7 +71,7 @@ export function SessionSortMenu() {
       <div ref={triggerRef} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }}>
         <IconButton
           label="Sort & group sessions"
-          className={`text-sm ${isNonDefault ? 'text-accent' : 'text-text-muted hover:text-text'}`}
+          className={`text-base ${isNonDefault ? 'text-accent' : 'text-text-muted hover:text-text'}`}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="4" y1="6" x2="16" y2="6" />
@@ -84,16 +84,16 @@ export function SessionSortMenu() {
         <div
           ref={menuRef}
           style={{ position: 'fixed', top: pos.top, left: pos.left, transform: 'translateX(-100%)', zIndex: 9998, padding: '6px 4px', minWidth: 140 }}
-          className="rounded border border-border bg-bg-secondary shadow-lg"
+          className="rounded-sm border border-border bg-bg-secondary shadow-popover"
         >
-          <div className="text-[10px] text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
+          <div className="text-xs text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
             Sort by
           </div>
           {SORT_OPTIONS.map((opt) => (
             <button
               key={opt.key}
               style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-              className={`w-full text-left text-xs rounded transition-colors flex items-center gap-2 ${
+              className={`w-full text-left text-sm rounded-sm transition-colors flex items-center gap-2 ${
                 sortBy === opt.key ? 'text-accent' : 'text-text hover:bg-bg-tertiary'
               }`}
               onClick={(e) => { e.stopPropagation(); setSortBy(opt.key) }}
@@ -103,14 +103,14 @@ export function SessionSortMenu() {
             </button>
           ))}
           <div className="border-t border-border my-1" />
-          <div className="text-[10px] text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
+          <div className="text-xs text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
             Group by
           </div>
           {GROUP_OPTIONS.map((opt) => (
             <button
               key={opt.key}
               style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-              className={`w-full text-left text-xs rounded transition-colors flex items-center gap-2 ${
+              className={`w-full text-left text-sm rounded-sm transition-colors flex items-center gap-2 ${
                 groupBy === opt.key ? 'text-accent' : 'text-text hover:bg-bg-tertiary'
               }`}
               onClick={(e) => { e.stopPropagation(); setGroupBy(opt.key) }}

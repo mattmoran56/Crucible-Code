@@ -83,13 +83,13 @@ export function HandlePage({
           <div className="inline-flex items-center gap-2 mb-3">
             <span className="text-lg font-semibold">Crucible Code</span>
             <span
-              className="rounded text-[10px] uppercase tracking-wider bg-accent text-bg font-bold"
+              className="rounded-sm text-xs uppercase tracking-wider bg-accent text-bg font-bold"
               style={{ padding: '2px 6px' }}
             >
               Cloud
             </span>
           </div>
-          <p className="text-sm text-text-muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
+          <p className="text-base text-text-muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
             Scan the QR shown in the Remote popover, or type the handle + code below.
           </p>
           <Button
@@ -135,7 +135,7 @@ export function HandlePage({
           >
             Connect
           </Button>
-          {error && <div className="text-xs text-danger">{error}</div>}
+          {error && <div className="text-sm text-danger">{error}</div>}
         </form>
       </div>
     </div>

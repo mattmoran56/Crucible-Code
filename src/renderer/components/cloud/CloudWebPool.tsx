@@ -254,27 +254,27 @@ function PooledPage({ entry, slot }: { entry: CloudWebEntry; slot: Slot }) {
 
       {load.kind === 'loading' ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg" role="status">
-          <span className="flex items-center gap-2 text-[12.5px] text-text-muted">
+          <span className="flex items-center gap-2 text-sm text-text-muted">
             <Spinner className="text-accent" /> Loading claude.ai…
           </span>
         </div>
       ) : null}
 
       {load.kind === 'failed' ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6! text-center" role="alert">
-          <p className="text-[12.5px] text-text">Couldn't load the cloud session page ({load.reason}).</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center" role="alert">
+          <p className="text-sm text-text">Couldn't load the cloud session page ({load.reason}).</p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => useCloudWebPoolStore.getState().retry(sessionId)}
-              className="rounded-md border border-border px-2! py-[3px]! text-[11.5px] text-text hover:border-accent"
+              className="rounded-md border border-border px-2 py-[3px] text-sm text-text hover:border-accent"
             >
               Retry
             </button>
             <button
               type="button"
               onClick={() => void window.api.cloudSession.openUrl(url)}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2! py-[3px]! text-[11.5px] text-text hover:border-accent"
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-[3px] text-sm text-text hover:border-accent"
             >
               <ExternalIcon size={11} /> Open in browser
             </button>

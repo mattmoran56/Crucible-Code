@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Button } from '../../../src/renderer/components/ui/Button'
+import { Button } from '../../../../src/renderer/components/ui/Button'
 
 describe('Button', () => {
   it('renders its children', () => {

@@ -22,9 +22,9 @@ export function RightActivityBar({ activePanel, onToggle }: RightActivityBarProp
         <button
           aria-label="Notes"
           onClick={() => onToggle('notes')}
-          className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`w-8 h-8 rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             activePanel === 'notes'
-              ? 'bg-accent/15 text-accent'
+              ? 'bg-accent-subtle text-accent'
               : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
           }`}
         >
@@ -40,9 +40,9 @@ export function RightActivityBar({ activePanel, onToggle }: RightActivityBarProp
         <button
           aria-label="Usage"
           onClick={() => onToggle('usage')}
-          className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`w-8 h-8 rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             activePanel === 'usage'
-              ? 'bg-accent/15 text-accent'
+              ? 'bg-accent-subtle text-accent'
               : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
           }`}
           style={{ marginTop: 4 }}
@@ -63,9 +63,9 @@ export function RightActivityBar({ activePanel, onToggle }: RightActivityBarProp
           <button
             aria-label="Sandbox"
             onClick={() => onToggle('sandbox')}
-            className={`w-8 h-8 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`w-8 h-8 rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               activePanel === 'sandbox'
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-accent-subtle text-accent'
                 : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
             }`}
             style={{ marginTop: 4 }}

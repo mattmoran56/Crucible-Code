@@ -22,7 +22,7 @@ function Demo({ items }: { items: { label: string; variant?: 'default' | 'danger
         justifyContent: 'center',
         userSelect: 'none',
       }}
-      className="bg-bg-secondary border border-border rounded text-text-muted text-xs"
+      className="bg-bg-secondary border border-border rounded-sm text-text-muted text-sm"
     >
       Right-click anywhere
       {menu}

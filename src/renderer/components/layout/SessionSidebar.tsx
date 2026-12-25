@@ -476,7 +476,7 @@ export function SessionSidebar() {
     return (
       <Sidebar>
         <div className="flex-1 flex items-center justify-center p-6">
-          <p className="text-text-muted text-xs text-center">Add a project to get started</p>
+          <p className="text-text-muted text-sm text-center">Add a project to get started</p>
         </div>
       </Sidebar>
     )
@@ -532,9 +532,9 @@ export function SessionSidebar() {
       <div
         role="button"
         tabIndex={0}
-        className={`flex-shrink-0 flex items-center gap-2 w-full text-left text-xs transition-colors border-b border-border cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-accent
+        className={`flex-shrink-0 flex items-center gap-2 w-full text-left text-sm transition-colors border-b border-border cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-accent
           ${editorMode
-            ? 'bg-accent/15 text-accent'
+            ? 'bg-accent-subtle text-accent'
             : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
           }`}
         style={{ padding: '10px 12px' }}
@@ -594,7 +594,7 @@ export function SessionSidebar() {
                 <IconButton
                   label="New session"
                   onClick={() => setShowCreate(true)}
-                  className="text-accent hover:text-accent-hover text-sm"
+                  className="text-accent hover:text-accent-hover text-base"
                 >
                   +
                 </IconButton>
@@ -613,7 +613,7 @@ export function SessionSidebar() {
                 >
                   <IconButton
                     label="Session options"
-                    className="text-text-muted hover:text-text text-sm"
+                    className="text-text-muted hover:text-text text-base"
                   >
                     ⋮
                   </IconButton>
@@ -641,7 +641,7 @@ export function SessionSidebar() {
                   {group.label && (
                     <button
                       onClick={() => toggleGroupCollapsed(group.label!)}
-                      className="w-full flex items-center gap-1.5 px-2.5 py-1.5 mt-1 rounded hover:bg-bg-tertiary transition-colors cursor-pointer select-none"
+                      className="w-full flex items-center gap-1.5 px-2.5 py-1.5 mt-1 rounded-sm hover:bg-bg-tertiary transition-colors cursor-pointer select-none"
                     >
                       <svg
                         width="10"
@@ -656,10 +656,10 @@ export function SessionSidebar() {
                       >
                         <polyline points="9 18 15 12 9 6" />
                       </svg>
-                      <span className="text-[10px] text-text-muted uppercase tracking-wide font-semibold">
+                      <span className="text-xs text-text-muted uppercase tracking-wide font-semibold">
                         {group.label}
                       </span>
-                      <span className="text-[10px] text-text-muted ml-auto tabular-nums">
+                      <span className="text-xs text-text-muted ml-auto tabular-nums">
                         {group.sessions.length}
                       </span>
                       {group.label === 'Merged PR' && (
@@ -668,7 +668,7 @@ export function SessionSidebar() {
                             e.stopPropagation()
                             cleanupMergedSessions()
                           }}
-                          className="text-[10px] text-danger hover:text-danger/80 ml-1.5 cursor-pointer"
+                          className="text-xs text-danger hover:text-danger/80 ml-1.5 cursor-pointer"
                         >
                           Clean up
                         </span>
@@ -705,7 +705,7 @@ export function SessionSidebar() {
               )
             })}
             {sessions.length === 0 && !(creatingSessions ?? []).some((c) => c.projectId === activeProject.id) && (
-              <p className="text-text-muted text-xs text-center py-4">No sessions yet</p>
+              <p className="text-text-muted text-sm text-center py-4">No sessions yet</p>
             )}
           </SidebarSection>
         </div>
@@ -748,11 +748,11 @@ export function SessionSidebar() {
             }
           >
             {prsLoading && nonMergedPullRequests.length === 0 ? (
-              <p className="text-text-muted text-xs text-center py-4">Loading...</p>
+              <p className="text-text-muted text-sm text-center py-4">Loading...</p>
             ) : nonMergedPullRequests.length === 0 ? (
-              <p className="text-text-muted text-xs text-center py-4">No open PRs</p>
+              <p className="text-text-muted text-sm text-center py-4">No open PRs</p>
             ) : openPullRequests.length === 0 ? (
-              <div className="text-text-muted text-xs text-center py-4">
+              <div className="text-text-muted text-sm text-center py-4">
                 <p>No PRs match filters</p>
                 {!isDefaultView(prRepoView) && (
                   <button

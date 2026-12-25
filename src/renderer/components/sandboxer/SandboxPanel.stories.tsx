@@ -67,7 +67,7 @@ function Wrapper({ setup }: { setup: Setup }) {
   return (
     <div className="h-screen flex flex-col bg-bg-secondary border-l border-border" style={{ width: 340 }}>
       <div className="border-b border-border" style={{ padding: '10px 12px' }}>
-        <span className="text-xs font-medium text-text-muted uppercase tracking-wide">Sandbox</span>
+        <span className="text-sm font-medium text-text-muted uppercase tracking-wide">Sandbox</span>
       </div>
       <SandboxPanel />
     </div>

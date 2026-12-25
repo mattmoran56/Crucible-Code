@@ -51,7 +51,7 @@ export function ReviewLoopPanel({ visible = true }: Props) {
 
   if (!session || !project) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Select a session to use the review loop
       </div>
     )
@@ -85,14 +85,14 @@ export function ReviewLoopPanel({ visible = true }: Props) {
         style={{ padding: '10px 14px' }}
       >
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-text">Review Loop</p>
-          <p className="text-[11px] text-text-muted truncate">
+          <p className="text-base font-medium text-text">Review Loop</p>
+          <p className="text-xs text-text-muted truncate">
             <code>{session.branchName}</code> → <code>{baseBranch}</code>
             {' · '}max {config.maxIterations} rounds · stop after {config.consecutiveCleanRounds} clean
           </p>
         </div>
         {!config.enabled ? (
-          <span className="text-[11px] text-warning">Disabled for this project</span>
+          <span className="text-xs text-warning">Disabled for this project</span>
         ) : isRunning ? (
           <Button variant="danger" size="sm" onClick={handleCancel}>
             Cancel
@@ -119,7 +119,7 @@ export function ReviewLoopPanel({ visible = true }: Props) {
 function EmptyState({ variant, headless }: { variant: ReviewLoopVariant; headless: boolean }) {
   if (variant === 'efficient') {
     return (
-      <div className="text-xs text-text-muted">
+      <div className="text-sm text-text-muted">
         <p>
           Press <strong>Start review loop</strong> to begin. The <strong>Efficient</strong> variant
           splits work across two panels:
@@ -137,7 +137,7 @@ function EmptyState({ variant, headless }: { variant: ReviewLoopVariant; headles
     )
   }
   return (
-    <div className="text-xs text-text-muted">
+    <div className="text-sm text-text-muted">
       <p>
         Press <strong>Start review loop</strong> to begin. Each round runs three phases{' '}
         {headless ? (
@@ -178,7 +178,7 @@ function LoopStateView({
       <div className="flex flex-col gap-3">
         <SummaryBar state={state} />
         {state.rounds.length === 0 && state.status === 'running' && (
-          <p className="text-xs text-text-muted">Starting first review…</p>
+          <p className="text-sm text-text-muted">Starting first review…</p>
         )}
         <EfficientLoopView state={state} sessionName={sessionName} panelVisible={panelVisible} />
       </div>
@@ -191,7 +191,7 @@ function LoopStateView({
     <div className="flex flex-col gap-3">
       <SummaryBar state={state} />
       {state.rounds.length === 0 && state.status === 'running' && (
-        <p className="text-xs text-text-muted">Starting first round…</p>
+        <p className="text-sm text-text-muted">Starting first round…</p>
       )}
       {reversed.map((round) => (
         <RoundRow
@@ -244,21 +244,21 @@ function EfficientLoopView({
   return (
     <div className="flex gap-2" style={{ minHeight: 460 }}>
       {/* Left: stacked fresh reviews */}
-      <div className="flex flex-col min-w-0 border border-border rounded overflow-hidden bg-bg-tertiary" style={{ width: '42%', minWidth: 240 }}>
+      <div className="flex flex-col min-w-0 border border-border rounded-sm overflow-hidden bg-bg-tertiary" style={{ width: '42%', minWidth: 240 }}>
         <div className="border-b border-border bg-bg-secondary" style={{ padding: '4px 8px' }}>
-          <span className="text-[11px] font-medium text-text">Reviews</span>
-          <span className="text-[10px] text-text-muted"> · fresh context each round</span>
+          <span className="text-xs font-medium text-text">Reviews</span>
+          <span className="text-xs text-text-muted"> · fresh context each round</span>
         </div>
         <div className="flex-1 overflow-y-auto flex flex-col gap-2" style={{ padding: 6, minHeight: 0 }}>
           {reversedRounds.length === 0 && (
-            <p className="text-[11px] text-text-muted" style={{ padding: 4 }}>No reviews yet.</p>
+            <p className="text-xs text-text-muted" style={{ padding: 4 }}>No reviews yet.</p>
           )}
           {reversedRounds.map((round) => {
             const review = round.phaseSlots.find((s) => s.phase === 'review')
             return (
-              <div key={round.index} className="border border-border rounded overflow-hidden flex flex-col" style={{ minHeight: 160 }}>
+              <div key={round.index} className="border border-border rounded-sm overflow-hidden flex flex-col" style={{ minHeight: 160 }}>
                 <div className="flex items-center justify-between gap-2 border-b border-border bg-bg-secondary" style={{ padding: '3px 8px' }}>
-                  <span className="text-[11px] font-medium text-text">Round {round.index} review</span>
+                  <span className="text-xs font-medium text-text">Round {round.index} review</span>
                   <PhasePill status={review?.status ?? 'pending'} />
                 </div>
                 <div className="relative flex-1" style={{ minHeight: 120 }}>
@@ -275,9 +275,9 @@ function EfficientLoopView({
       </div>
 
       {/* Right: the single persistent interactive worker */}
-      <div className="flex-1 flex flex-col min-w-0 border border-border rounded overflow-hidden bg-bg-tertiary" style={{ minWidth: 280 }}>
+      <div className="flex-1 flex flex-col min-w-0 border border-border rounded-sm overflow-hidden bg-bg-tertiary" style={{ minWidth: 280 }}>
         <div className="flex items-center justify-between gap-2 border-b border-border bg-bg-secondary" style={{ padding: '4px 8px' }}>
-          <span className="text-[11px] font-medium text-text">
+          <span className="text-xs font-medium text-text">
             Worker <span className="text-text-muted">· triage + implementation (context kept)</span>
           </span>
           {workerActive && <PhasePill status="running" />}
@@ -291,7 +291,7 @@ function EfficientLoopView({
               visible={panelVisible}
             />
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-[11px] text-text-muted">
+            <div className="absolute inset-0 flex items-center justify-center text-xs text-text-muted">
               {state.status === 'running' ? 'Waiting for the first review…' : 'Worker not started.'}
             </div>
           )}
@@ -310,23 +310,23 @@ function SummaryBar({ state }: { state: ReviewLoopState }) {
     <div className="border border-border rounded-md" style={{ padding: '10px 12px' }}>
       <div className="flex items-center gap-3 flex-wrap">
         <StatusPill status={status} phase={phase} />
-        <span className="text-[10px] uppercase tracking-wide text-text-muted border border-border rounded px-1.5">
+        <span className="text-xs uppercase tracking-wide text-text-muted border border-border rounded-sm px-1.5">
           {variant}
         </span>
-        <span className="text-[11px] text-text-muted">
+        <span className="text-xs text-text-muted">
           Round {state.iteration}
         </span>
         {state.stopReason && (
-          <span className="text-[11px] text-text-muted">
+          <span className="text-xs text-text-muted">
             Stopped: {stopReasonLabel(state.stopReason)}
           </span>
         )}
         {state.errorMessage && (
-          <span className="text-[11px] text-danger">{state.errorMessage}</span>
+          <span className="text-xs text-danger">{state.errorMessage}</span>
         )}
       </div>
       {variant === 'pro' && state.skippedIssues.length > 0 && (
-        <p className="text-[11px] text-text-muted" style={{ marginTop: 6 }}>
+        <p className="text-xs text-text-muted" style={{ marginTop: 6 }}>
           {state.skippedIssues.length} skipped/deferred {state.skippedIssues.length === 1 ? 'item' : 'items'} will be posted to the PR.
         </p>
       )}
@@ -344,18 +344,18 @@ function StatusPill({
   let color = 'text-text-muted bg-bg-tertiary'
   let label: string = status
   if (status === 'running') {
-    color = 'text-accent border border-accent/40 bg-accent/10'
+    color = 'text-accent border border-accent-border bg-accent-subtle'
     label = `running · ${phase}`
   } else if (status === 'completed') {
-    color = 'text-success border border-success/40 bg-success/10'
+    color = 'text-success border border-success-border bg-success-subtle'
   } else if (status === 'cancelled') {
-    color = 'text-warning border border-warning/40 bg-warning/10'
+    color = 'text-warning border border-warning-border bg-warning-subtle'
   } else if (status === 'error') {
-    color = 'text-danger border border-danger/40 bg-danger/10'
+    color = 'text-danger border border-danger-border bg-danger-subtle'
   }
   return (
     <span
-      className={`inline-flex items-center text-[11px] font-medium rounded-full uppercase tracking-wide ${color}`}
+      className={`inline-flex items-center text-xs font-medium rounded-full uppercase tracking-wide ${color}`}
       style={{ padding: '2px 8px' }}
     >
       {label}
@@ -395,18 +395,18 @@ function RoundRow({
   return (
     <div className="border border-border rounded-md" style={{ padding: '10px 12px' }}>
       <div className="flex items-center justify-between gap-2 flex-wrap" style={{ marginBottom: 8 }}>
-        <p className="text-xs font-medium text-text">
+        <p className="text-sm font-medium text-text">
           Round {round.index} <span className="text-text-muted">· {round.phase}</span>
         </p>
         {variant === 'pro' && (round.rawIssues.length > 0 || round.triaged.length > 0) && (
-          <span className="text-[11px] text-text-muted">
+          <span className="text-xs text-text-muted">
             {round.rawIssues.length} found · {fixCount} fixed · {skipCount} skipped
           </span>
         )}
       </div>
 
       {round.errorMessage && (
-        <p className="text-[11px] text-danger" style={{ marginBottom: 8 }}>
+        <p className="text-xs text-danger" style={{ marginBottom: 8 }}>
           {round.errorMessage}
         </p>
       )}
@@ -426,7 +426,7 @@ function RoundRow({
 
       {variant === 'pro' && round.triaged.length > 0 && (
         <details style={{ marginTop: 8 }}>
-          <summary className="text-[11px] text-text-muted cursor-pointer">
+          <summary className="text-xs text-text-muted cursor-pointer">
             Triaged issues ({round.triaged.length})
           </summary>
           <div className="flex flex-col gap-1" style={{ marginTop: 6 }}>
@@ -439,9 +439,9 @@ function RoundRow({
 
       {round.log.length > 0 && (
         <details style={{ marginTop: 8 }}>
-          <summary className="text-[11px] text-text-muted cursor-pointer">Log</summary>
+          <summary className="text-xs text-text-muted cursor-pointer">Log</summary>
           <pre
-            className="text-[11px] text-text-muted whitespace-pre-wrap"
+            className="text-xs text-text-muted whitespace-pre-wrap"
             style={{ marginTop: 4, maxHeight: 160, overflowY: 'auto' }}
           >
             {round.log.join('\n')}
@@ -484,11 +484,11 @@ function PhaseColumn({
 
   return (
     <div
-      className="flex-1 flex flex-col min-w-0 border border-border rounded overflow-hidden bg-bg-tertiary"
+      className="flex-1 flex flex-col min-w-0 border border-border rounded-sm overflow-hidden bg-bg-tertiary"
       style={{ minWidth: 240 }}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border bg-bg-secondary" style={{ padding: '4px 8px' }}>
-        <span className="text-[11px] font-medium text-text">{PHASE_LABEL[slot.phase]}</span>
+        <span className="text-xs font-medium text-text">{PHASE_LABEL[slot.phase]}</span>
         <PhasePill status={slot.status} />
       </div>
       <div className="flex-1 relative" style={{ minHeight: 0 }}>
@@ -523,7 +523,7 @@ function PhasePlaceholder({ slot }: { slot: ReviewLoopPhaseSlot }) {
   else if (slot.status === 'running') text = 'Starting terminal…'
   else if (slot.status === 'completed') text = '✓ Completed'
   return (
-    <div className="absolute inset-0 flex items-center justify-center text-[11px] text-text-muted">
+    <div className="absolute inset-0 flex items-center justify-center text-xs text-text-muted">
       {text}
     </div>
   )
@@ -556,7 +556,7 @@ function HeadlessTranscript({
     <div className="absolute inset-0 flex flex-col">
       <pre
         ref={ref}
-        className="flex-1 text-[11px] leading-[1.4] text-text-muted whitespace-pre-wrap break-words font-mono"
+        className="flex-1 text-xs leading-[1.4] text-text-muted whitespace-pre-wrap break-words font-mono"
         style={{ margin: 0, padding: '6px 8px', overflowY: 'auto' }}
       >
         {lines.length > 0 ? lines.join('\n') : 'Starting headless phase…'}
@@ -579,18 +579,18 @@ function FrozenOverlay({
   error?: string
 }) {
   let label = '✓ Completed — read-only'
-  let cls = 'text-success border-success/40 bg-success/10'
+  let cls = 'text-success border-success-border bg-success-subtle'
   if (status === 'error') {
     label = `✕ ${error ?? 'Error'}`
-    cls = 'text-danger border-danger/40 bg-danger/10'
+    cls = 'text-danger border-danger-border bg-danger-subtle'
   } else if (status === 'skipped') {
     label = '— Skipped'
-    cls = 'text-warning border-warning/40 bg-warning/10'
+    cls = 'text-warning border-warning-border bg-warning-subtle'
   }
   return (
     <div className="absolute inset-0" style={{ pointerEvents: 'none' }}>
       <div
-        className={`absolute top-0 left-0 right-0 flex items-center justify-center text-[10px] font-medium uppercase tracking-wide border-b ${cls}`}
+        className={`absolute top-0 left-0 right-0 flex items-center justify-center text-xs font-medium uppercase tracking-wide border-b ${cls}`}
         style={{ padding: '2px 6px', backdropFilter: 'blur(0.5px)' }}
       >
         {label}
@@ -601,13 +601,13 @@ function FrozenOverlay({
 
 function PhasePill({ status }: { status: ReviewLoopPhaseSlot['status'] }) {
   let color = 'text-text-muted bg-bg-tertiary'
-  if (status === 'running') color = 'text-accent border border-accent/40 bg-accent/10'
-  else if (status === 'completed') color = 'text-success border border-success/40 bg-success/10'
-  else if (status === 'error') color = 'text-danger border border-danger/40 bg-danger/10'
-  else if (status === 'skipped') color = 'text-warning border border-warning/40 bg-warning/10'
+  if (status === 'running') color = 'text-accent border border-accent-border bg-accent-subtle'
+  else if (status === 'completed') color = 'text-success border border-success-border bg-success-subtle'
+  else if (status === 'error') color = 'text-danger border border-danger-border bg-danger-subtle'
+  else if (status === 'skipped') color = 'text-warning border border-warning-border bg-warning-subtle'
   return (
     <span
-      className={`inline-flex items-center text-[9px] font-medium rounded uppercase tracking-wide ${color}`}
+      className={`inline-flex items-center text-2xs font-medium rounded-sm uppercase tracking-wide ${color}`}
       style={{ padding: '1px 5px' }}
     >
       {status}
@@ -623,22 +623,22 @@ function IssueRow({ issue }: { issue: ReviewLoopTriagedIssue }) {
 
   return (
     <div
-      className="border border-border rounded text-xs"
+      className="border border-border rounded-sm text-sm"
       style={{ padding: '6px 8px' }}
     >
       <div className="flex items-center gap-2">
-        <span className={`text-[10px] font-medium uppercase ${decisionColor}`}>
+        <span className={`text-xs font-medium uppercase ${decisionColor}`}>
           {issue.decision}
         </span>
         <span className="text-text truncate flex-1">{issue.title}</span>
         {issue.file && (
-          <code className="text-[10px] text-text-muted truncate">
+          <code className="text-xs text-text-muted truncate">
             {issue.file}{issue.line ? `:${issue.line}` : ''}
           </code>
         )}
       </div>
       {issue.justification && (
-        <p className="text-[11px] text-text-muted" style={{ marginTop: 4 }}>
+        <p className="text-xs text-text-muted" style={{ marginTop: 4 }}>
           {issue.justification}
         </p>
       )}

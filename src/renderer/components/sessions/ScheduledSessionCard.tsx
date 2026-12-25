@@ -65,19 +65,19 @@ export function ScheduledSessionCard({ session, onFireNow, onCancel, onReschedul
   return (
     <>
       <div
-        className="group w-full text-left text-xs relative text-text-muted hover:bg-bg-tertiary cursor-default"
+        className="group w-full text-left text-sm relative text-text-muted hover:bg-bg-tertiary cursor-default"
         style={{ padding: '8px 12px' }}
       >
         <div className="flex items-center gap-2">
           <div className="font-medium text-text truncate flex-1 pr-5">{session.name}</div>
         </div>
-        <div className="flex items-center gap-1 mt-1 text-text-muted text-[10px] pr-5">
+        <div className="flex items-center gap-1 mt-1 text-text-muted text-xs pr-5">
           <ClockIcon />
           <span>{relative}</span>
           <span className="opacity-60">· {clock}</span>
         </div>
         {session.startupPrompt && (
-          <div className="text-text-muted text-[10px] mt-1 truncate pr-5 italic opacity-80">
+          <div className="text-text-muted text-xs mt-1 truncate pr-5 italic opacity-80">
             {session.startupPrompt}
           </div>
         )}

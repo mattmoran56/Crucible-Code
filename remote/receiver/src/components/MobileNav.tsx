@@ -59,7 +59,7 @@ export function MobileNav({
       <div
         onClick={onClose}
         className={
-          'fixed inset-0 z-40 bg-black/50 transition-opacity md:hidden ' +
+          'fixed inset-0 z-40 bg-overlay transition-opacity md:hidden ' +
           (open ? 'opacity-100' : 'opacity-0 pointer-events-none')
         }
         aria-hidden={!open}
@@ -78,13 +78,13 @@ export function MobileNav({
       >
         {/* Project picker — stacked chunky buttons */}
         <div className="border-b border-border shrink-0" style={{ padding: '14px 16px 6px' }}>
-          <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
+          <h2 className="text-xs uppercase tracking-wider text-text-muted font-medium">
             Project
           </h2>
         </div>
         <div className="border-b border-border overflow-auto shrink-0" style={{ maxHeight: '35vh' }}>
           {projects.length === 0 && (
-            <div className="text-sm text-text-muted" style={{ padding: '12px 16px' }}>
+            <div className="text-base text-text-muted" style={{ padding: '12px 16px' }}>
               No projects
             </div>
           )}
@@ -110,18 +110,18 @@ export function MobileNav({
 
         {/* Sessions */}
         <div className="border-b border-border shrink-0" style={{ padding: '14px 16px 6px' }}>
-          <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
+          <h2 className="text-xs uppercase tracking-wider text-text-muted font-medium">
             Sessions
           </h2>
         </div>
         <div className="flex-1 overflow-auto">
           {!sessions && (
-            <div className="text-sm text-text-muted" style={{ padding: '12px 16px' }}>
+            <div className="text-base text-text-muted" style={{ padding: '12px 16px' }}>
               Loading…
             </div>
           )}
           {sessions && sessions.length === 0 && (
-            <div className="text-sm text-text-muted" style={{ padding: '12px 16px' }}>
+            <div className="text-base text-text-muted" style={{ padding: '12px 16px' }}>
               No sessions in this project.
             </div>
           )}
@@ -144,7 +144,7 @@ export function MobileNav({
                   </div>
                 </div>
                 {s.branchName && (
-                  <div className="text-xs text-text-muted truncate mt-1 pl-[18px]">{s.branchName}</div>
+                  <div className="text-sm text-text-muted truncate mt-1 pl-[18px]">{s.branchName}</div>
                 )}
               </button>
             )

@@ -239,7 +239,7 @@ export function App() {
 
   if (mode === null) {
     return (
-      <div className="min-h-screen bg-bg text-text flex items-center justify-center text-sm text-text-muted">
+      <div className="min-h-screen bg-bg text-text flex items-center justify-center text-base text-text-muted">
         Connecting…
       </div>
     )
@@ -282,9 +282,9 @@ export function App() {
         <HamburgerButton onClick={() => setMobileNavOpen(true)} />
         <div className="flex items-center gap-2 shrink-0" style={{ padding: '0 12px' }}>
           <img src="/icon.png" alt="" className="w-7 h-7 md:w-5 md:h-5 rounded-sm" />
-          <span className="text-base md:text-sm font-semibold">Crucible Code</span>
+          <span className="text-base md:text-base font-semibold">Crucible Code</span>
           <span
-            className="rounded text-[10px] uppercase tracking-wider bg-accent text-bg font-bold"
+            className="rounded-sm text-xs uppercase tracking-wider bg-accent text-bg font-bold"
             style={{ padding: '2px 6px' }}
             title="Viewing via remote relay"
           >
@@ -303,7 +303,7 @@ export function App() {
           <NotificationsButton />
           <button
             onClick={handleUnpair}
-            className="text-text-muted hover:text-text text-sm md:text-xs"
+            className="text-text-muted hover:text-text text-base md:text-sm"
             style={{ padding: '8px 12px' }}
           >
             Unpair
@@ -371,14 +371,14 @@ export function App() {
               ) : activeSession ? (
                 <SessionWorkspace session={activeSession} />
               ) : (
-                <div className="h-full flex items-center justify-center text-sm text-text-muted">
+                <div className="h-full flex items-center justify-center text-base text-text-muted">
                   Select a session from the sidebar.
                 </div>
               )}
             </section>
           </>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-sm text-text-muted">
+          <div className="flex-1 flex items-center justify-center text-base text-text-muted">
             {connected ? 'No projects on this instance.' : 'Connecting…'}
           </div>
         )}
@@ -401,7 +401,7 @@ function NotificationsButton() {
           )
         }
       }}
-      className="text-text-muted hover:text-text text-sm md:text-xs"
+      className="text-text-muted hover:text-text text-base md:text-sm"
       style={{ padding: '8px 12px' }}
     >
       {label}

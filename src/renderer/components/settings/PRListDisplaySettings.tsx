@@ -45,7 +45,7 @@ export function PRListDisplaySettings({ projects }: Props) {
       <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>
         Pull Request List
       </h1>
-      <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>
+      <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>
         Choose which details show on each PR in the sidebar. Set a default and override per project.
       </p>
 
@@ -142,22 +142,22 @@ function DisplayCard({
           onClick={() => setExpanded((v) => !v)}
         >
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-text truncate">{title}</span>
+            <span className="text-sm font-medium text-text truncate">{title}</span>
             {customized && (
-              <span className="text-[10px] uppercase tracking-wide text-accent border border-accent rounded px-1.5 py-0.5">
+              <span className="text-xs uppercase tracking-wide text-accent border border-accent rounded-sm px-1.5 py-0.5">
                 Customized
               </span>
             )}
           </div>
-          <p className="text-[10px] text-text-muted truncate">{description}</p>
+          <p className="text-xs text-text-muted truncate">{description}</p>
         </button>
         <div className="flex items-center gap-2 shrink-0">
           {onReset && (
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
               onClick={onReset}
-              className="border border-border"
+              
               style={{ padding: '4px 10px' }}
             >
               Reset to default
@@ -194,7 +194,7 @@ function DisplayCard({
               style={{ marginTop: 12, padding: '10px 12px' }}
             >
               <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
-                <p className="text-xs font-medium text-text">Labels to show</p>
+                <p className="text-sm font-medium text-text">Labels to show</p>
                 <ToggleGroup
                   options={[
                     { value: 'all', label: 'All' },
@@ -241,12 +241,12 @@ function FieldCheckbox({ checked, onChange, label, description }: FieldCheckboxP
   return (
     <button
       type="button"
-      className="text-left text-xs rounded transition-colors flex items-start gap-2 hover:bg-bg-tertiary"
+      className="text-left text-sm rounded-sm transition-colors flex items-start gap-2 hover:bg-bg-tertiary"
       style={{ padding: '6px 8px' }}
       onClick={() => onChange(!checked)}
     >
       <span
-        className={`shrink-0 w-3.5 h-3.5 rounded-sm border flex items-center justify-center text-[10px] ${
+        className={`shrink-0 w-3.5 h-3.5 rounded-sm border flex items-center justify-center text-xs ${
           checked ? 'bg-accent border-accent text-bg' : 'border-border'
         }`}
         style={{ marginTop: 1 }}
@@ -255,7 +255,7 @@ function FieldCheckbox({ checked, onChange, label, description }: FieldCheckboxP
       </span>
       <span className="min-w-0">
         <span className="block text-text">{label}</span>
-        <span className="block text-[10px] text-text-muted truncate">{description}</span>
+        <span className="block text-xs text-text-muted truncate">{description}</span>
       </span>
     </button>
   )
@@ -289,12 +289,12 @@ function LabelPicker({ selected, knownLabels, loading, onChange }: LabelPickerPr
   }
 
   if (loading && all.length === 0) {
-    return <p className="text-[11px] text-text-muted">Loading labels…</p>
+    return <p className="text-xs text-text-muted">Loading labels…</p>
   }
 
   if (all.length === 0) {
     return (
-      <p className="text-[11px] text-text-muted">
+      <p className="text-xs text-text-muted">
         No labels found in this repository.
       </p>
     )

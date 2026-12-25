@@ -63,11 +63,11 @@ export function PairingPage({
         <div className="mb-6 text-center">
           <div className="inline-flex items-center gap-2 mb-3">
             <span className="text-lg font-semibold">Crucible Code</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider bg-accent text-bg font-bold">
+            <span className="px-1.5 py-0.5 rounded-sm text-xs uppercase tracking-wider bg-accent text-bg font-bold">
               Remote
             </span>
           </div>
-          <p className="text-sm text-text-muted">
+          <p className="text-base text-text-muted">
             Scan the QR shown in the Remote popover, or type the pairing code below.
           </p>
           <Button
@@ -104,7 +104,7 @@ export function PairingPage({
           >
             Pair
           </Button>
-          {error && <div className="text-xs text-danger">{error}</div>}
+          {error && <div className="text-sm text-danger">{error}</div>}
         </form>
       </div>
     </div>

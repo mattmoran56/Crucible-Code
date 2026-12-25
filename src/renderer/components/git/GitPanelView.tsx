@@ -70,9 +70,9 @@ function BranchOption({
       role="option"
       aria-selected={selected}
       onClick={() => onSelect(branch)}
-      className={`text-xs cursor-pointer transition-colors truncate ${
+      className={`text-sm cursor-pointer transition-colors truncate ${
         selected
-          ? 'bg-accent/15 text-text'
+          ? 'bg-accent-subtle text-text'
           : 'text-text-muted hover:bg-bg-tertiary hover:text-text'
       }`}
       style={{ padding: '6px 10px' }}
@@ -184,7 +184,7 @@ function BranchPickerDropdown({
     <div ref={containerRef} className="relative flex items-center gap-0.5">
       <button
         onClick={() => setOpen(!open)}
-        className={`flex items-center gap-1.5 text-[11px] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded ${
+        className={`flex items-center gap-1.5 text-xs transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded-sm ${
           selectedBranch ? 'text-accent' : 'text-text-muted hover:text-text'
         }`}
         style={{ padding: '4px 8px' }}
@@ -200,7 +200,7 @@ function BranchPickerDropdown({
       {selectedBranch && (
         <button
           onClick={() => onSelect(null)}
-          className="flex items-center justify-center text-text-muted hover:text-text transition-colors rounded hover:bg-bg-tertiary"
+          className="flex items-center justify-center text-text-muted hover:text-text transition-colors rounded-sm hover:bg-bg-tertiary"
           style={{ width: '18px', height: '18px' }}
           title="Stop comparing"
         >
@@ -212,7 +212,7 @@ function BranchPickerDropdown({
 
       {open && (
         <div
-          className="absolute top-full left-0 mt-1 bg-bg-secondary border border-border rounded shadow-lg z-50"
+          className="absolute top-full left-0 mt-1 bg-bg-secondary border border-border rounded-sm shadow-popover z-50"
           style={{ width: '240px' }}
         >
           {/* Search input */}
@@ -222,7 +222,7 @@ function BranchPickerDropdown({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search branches…"
-              className="w-full bg-bg border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
+              className="w-full bg-bg border border-border rounded-sm text-sm text-text focus:outline-none focus:border-accent"
               style={{ padding: '5px 8px' }}
             />
           </div>
@@ -254,9 +254,9 @@ function BranchPickerDropdown({
             )}
 
             {loadingBranches ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '10px' }}>Loading…</div>
+              <div className="text-text-muted text-sm text-center" style={{ padding: '10px' }}>Loading…</div>
             ) : filtered.length === 0 && filteredPinned.length === 0 ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '10px' }}>No branches found</div>
+              <div className="text-text-muted text-sm text-center" style={{ padding: '10px' }}>No branches found</div>
             ) : (
               filtered.map((b) => (
                 <BranchOption
@@ -293,7 +293,7 @@ function ToolbarBtn({
     <button
       onClick={onClick}
       disabled={disabled || loading}
-      className="flex items-center gap-1.5 text-[11px] text-text-muted hover:text-text disabled:opacity-40 disabled:cursor-default transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
+      className="flex items-center gap-1.5 text-xs text-text-muted hover:text-text disabled:opacity-40 disabled:cursor-default transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded-sm"
       style={{ padding: '4px 8px' }}
     >
       {icon}
@@ -374,20 +374,20 @@ function MergeDialog({
           value={query}
           onChange={(e) => { setQuery(e.target.value); setSelected(null) }}
           placeholder="Search branches…"
-          className="w-full bg-bg border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
+          className="w-full bg-bg border border-border rounded-sm text-sm text-text focus:outline-none focus:border-accent"
           style={{ padding: '7px 12px' }}
         />
       </div>
 
       {/* Branch list */}
       <div
-        className="border border-border rounded overflow-y-auto mb-3"
+        className="border border-border rounded-sm overflow-y-auto mb-3"
         style={{ height: '180px' }}
         role="listbox"
         aria-label="Branches"
       >
         {filtered.length === 0 ? (
-          <div className="p-3 text-text-muted text-xs text-center">No branches found</div>
+          <div className="p-3 text-text-muted text-sm text-center">No branches found</div>
         ) : (
           filtered.map((b) => (
             <div
@@ -395,9 +395,9 @@ function MergeDialog({
               role="option"
               aria-selected={selected === b}
               onClick={() => setSelected(b)}
-              className={`px-3 py-1.5 text-xs cursor-pointer transition-colors ${
+              className={`px-3 py-1.5 text-sm cursor-pointer transition-colors ${
                 selected === b
-                  ? 'bg-accent/15 text-text'
+                  ? 'bg-accent-subtle text-text'
                   : 'text-text-muted hover:bg-bg-tertiary hover:text-text'
               }`}
             >
@@ -410,15 +410,15 @@ function MergeDialog({
       {/* Status area */}
       <div className="mb-4 min-h-[20px]">
         {selected && checking && (
-          <p className="text-text-muted text-xs">Checking for conflicts…</p>
+          <p className="text-text-muted text-sm">Checking for conflicts…</p>
         )}
         {selected && !checking && checkResult && (
           checkResult.hasConflicts ? (
-            <p className="text-danger text-xs">
+            <p className="text-danger text-sm">
               Merge conflicts detected — resolve manually before merging.
             </p>
           ) : (
-            <p className="text-success text-xs">No conflicts — safe to merge.</p>
+            <p className="text-success text-sm">No conflicts — safe to merge.</p>
           )
         )}
       </div>
@@ -541,7 +541,7 @@ export function GitPanelView({ repoPath, baseBranch, sessionId, visible }: GitPa
 
   if (!repoPath) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Select a session or project to view git history
       </div>
     )
@@ -573,7 +573,7 @@ export function GitPanelView({ repoPath, baseBranch, sessionId, visible }: GitPa
           <div className="flex-1 flex min-h-0 min-w-0">
             {/* Commit list */}
             <div style={{ width: commitCol.size }} className="flex-shrink-0 flex flex-col min-h-0">
-              <div className="px-3 py-1.5 bg-bg-tertiary border-b border-border text-xs text-text-muted">
+              <div className="px-3 py-1.5 bg-bg-tertiary border-b border-border text-sm text-text-muted">
                 Commits
               </div>
               <CommitList repoPath={repoPath} />
@@ -582,7 +582,7 @@ export function GitPanelView({ repoPath, baseBranch, sessionId, visible }: GitPa
 
             {/* Changed files */}
             <div style={{ width: filesCol.size }} className="flex-shrink-0 flex flex-col min-h-0">
-              <div className="px-3 py-1.5 bg-bg-tertiary border-b border-border text-xs text-text-muted">
+              <div className="px-3 py-1.5 bg-bg-tertiary border-b border-border text-sm text-text-muted">
                 Changed Files
               </div>
               <ChangedFiles repoPath={repoPath} />

@@ -19,7 +19,7 @@ export const RadioList: Story = {
 
 export const Dropdown: Story = {
   render: () => (
-    <div className="p-3 bg-bg-tertiary border border-border rounded inline-flex">
+    <div className="p-3 bg-bg-tertiary border border-border rounded-sm inline-flex">
       <ThemePicker />
     </div>
   ),

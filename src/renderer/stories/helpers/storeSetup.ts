@@ -46,7 +46,7 @@ import {
   mockPRComments,
   mockSessionUsage,
   mockUsageStats,
-  mockSubscription,
+  mockPlanUsage,
   mockNotes,
   mockFileContent,
   mockButtons,
@@ -283,7 +283,9 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
   useUsageStore.setState({
     sessionUsages: { 'sess-1': mockSessionUsage },
     stats: mockUsageStats,
-    subscription: mockSubscription,
+    planUsage: mockPlanUsage,
+    subscription: mockPlanUsage,
+    planUsageLoading: false,
     statsLoading: false,
   })
 
@@ -395,7 +397,7 @@ export function resetStores() {
   usePRListDisplayStore.setState({ default: DEFAULT_PR_LIST_DISPLAY, byRepo: {} })
   usePRReviewStore.setState({ prNumber: null, files: [], selectedFilePath: null, fullDiff: null, comments: [], detail: null, conversationComments: [], checks: [], commits: [] })
   useEditorStore.setState({ editorMode: false, openFiles: [], activeFilePath: null })
-  useUsageStore.setState({ sessionUsages: {}, stats: null, subscription: null })
+  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, subscription: null, planUsageLoading: false })
   useNotesStore.setState({ notes: [], selectedNoteId: null })
   useSettingsStore.setState({ isOpen: false })
   useButtonStore.setState({ buttons: [], groups: [], runningButtons: {} })

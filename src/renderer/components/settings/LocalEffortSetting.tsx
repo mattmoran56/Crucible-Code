@@ -26,10 +26,10 @@ export function LocalEffortSetting({ project }: { project: Project }) {
     <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
       <div className="flex items-center justify-between gap-3">
         <div>
-          <label htmlFor="default-local-effort" className="text-xs font-medium text-text">
+          <label htmlFor="default-local-effort" className="text-sm font-medium text-text">
             Default local effort
           </label>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-xs text-text-muted">
             {value
               ? `New local sessions start on ${EFFORT_LABELS[value].toLowerCase()} effort.`
               : "New local sessions use your Claude account's default effort."}{' '}
@@ -40,7 +40,7 @@ export function LocalEffortSetting({ project }: { project: Project }) {
           id="default-local-effort"
           value={value}
           onChange={(e) => void handleChange(e.target.value as ClaudeEffort | '')}
-          className="shrink-0 bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+          className="shrink-0 bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
           style={{ padding: '5px 8px' }}
         >
           <option value="">Account default</option>

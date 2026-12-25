@@ -59,8 +59,8 @@ export function SandboxerSettings({ project }: { project: Project }) {
     <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
       <div className="flex items-center justify-between gap-3" style={{ marginBottom: 6 }}>
         <div>
-          <p className="text-xs font-medium text-text">Sandboxer</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm font-medium text-text">Sandboxer</p>
+          <p className="text-xs text-text-muted">
             Run each session&apos;s worktree as its own sandbox: one container with its own
             database and storage.
           </p>
@@ -91,7 +91,7 @@ export function SandboxerSettings({ project }: { project: Project }) {
           />
 
           {check && (
-            <div className="text-[11px] flex flex-col gap-1" data-testid="sandboxer-config-check">
+            <div className="text-xs flex flex-col gap-1" data-testid="sandboxer-config-check">
               <p className={check.exists ? 'text-text-muted' : 'text-danger'}>
                 {check.exists ? 'Found ' : 'Not found: '}
                 <span className="font-mono">{check.path}</span>
@@ -107,7 +107,7 @@ export function SandboxerSettings({ project }: { project: Project }) {
             </div>
           )}
 
-          <p className="text-[11px] text-text-muted">
+          <p className="text-xs text-text-muted">
             Deleting a session — by hand or by cleanup — destroys its sandbox with its database and
             uploads, before the worktree is removed.
           </p>

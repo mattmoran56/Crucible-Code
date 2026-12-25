@@ -14,7 +14,7 @@ export function GitPanel() {
 
   if (!activeSession) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Select a session to view git history
       </div>
     )

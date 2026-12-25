@@ -19,7 +19,7 @@ import {
   mockPRCommits,
   mockSessionUsage,
   mockUsageStats,
-  mockSubscription,
+  mockPlanUsage,
   mockNotes,
   mockFileTree,
   mockFileTreeSrc,
@@ -388,7 +388,7 @@ export const mockApi = {
   usage: {
     getSession: async () => mockSessionUsage,
     getStats: async () => mockUsageStats,
-    getSubscription: async () => mockSubscription,
+    getPlan: async () => ({ ...mockPlanUsage, fetchedAt: Date.now() }),
     onSessionUpdate: () => noop(),
     onLimitReached: () => noop(),
   },

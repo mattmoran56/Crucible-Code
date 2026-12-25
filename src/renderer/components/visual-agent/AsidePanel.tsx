@@ -179,7 +179,7 @@ function AsideDivider({
       onPointerDown={onPointerDown}
       onDoubleClick={() => onWidth(DEFAULT_ASIDE_WIDTH)}
       onKeyDown={onKeyDown}
-      className="group relative z-10 -mr-[3px]! w-[6px] shrink-0 cursor-col-resize focus:outline-none"
+      className="group relative z-10 -mr-[3px] w-[6px] shrink-0 cursor-col-resize focus:outline-none"
       data-testid="aside-divider"
     >
       <span
@@ -193,7 +193,7 @@ function AsideDivider({
 /* --- the panel -------------------------------------------------------------- */
 
 const HEAD_BTN =
-  'inline-flex items-center gap-1 rounded-md border border-border px-2! py-0.5! text-[11px] text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function AsidePanel({
   agentId,
@@ -259,11 +259,11 @@ export function AsidePanel({
         event.stopPropagation()
         onClose()
       }}
-      className="flex h-full min-h-0 flex-col border-l-2 border-accent/50 bg-bg-secondary shadow-[-12px_0_32px_rgba(0,0,0,0.22)]"
+      className="flex h-full min-h-0 flex-col border-l-2 border-accent-border bg-bg-secondary shadow-[-12px_0_32px_rgba(0,0,0,0.22)]"
       style={{ width }}
       data-testid="aside-panel"
     >
-      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3! text-[11px]">
+      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
         <span className="text-accent" aria-hidden="true">
           ✦
         </span>
@@ -289,23 +289,23 @@ export function AsidePanel({
         </button>
       </header>
 
-      <p className="shrink-0 border-b border-border px-3.5! py-1.5! text-[11px] leading-relaxed text-text-muted">
+      <p className="shrink-0 border-b border-border px-3.5 py-1.5 text-xs leading-relaxed text-text-muted">
         Forked from the conversation as it stood. Nothing said here goes back into it, and the aside has no tools.
       </p>
 
-      <div ref={log} role="log" aria-label={`Aside: ${aside.question}`} aria-busy={running} className="min-h-0 flex-1 overflow-y-auto px-3.5! py-3!">
+      <div ref={log} role="log" aria-label={`Aside: ${aside.question}`} aria-busy={running} className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
         <div className="flex flex-col">
           <Rows rows={transcript.main.rows} ctx={{ threads: transcript.threads, onFocusChip: noop, running }} />
           {running ? (
-            <p className="mt-2! flex items-center gap-2 text-[12px] text-text-muted">
+            <p className="mt-2 flex items-center gap-2 text-sm text-text-muted">
               <Spinner /> Answering from the conversation so far…
             </p>
           ) : null}
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-border p-2!">
-        <div className="flex items-end gap-2 rounded-lg border border-border bg-bg px-2.5! py-1.5! focus-within:border-accent/60">
+      <div className="shrink-0 border-t border-border p-2">
+        <div className="flex items-end gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 focus-within:border-accent-border">
           <textarea
             ref={input}
             rows={1}
@@ -319,7 +319,7 @@ export function AsidePanel({
                 send()
               }
             }}
-            className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[12.5px] leading-relaxed text-text outline-none placeholder:text-text-muted"
+            className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-sm leading-relaxed text-text outline-none placeholder:text-text-muted"
           />
           <button
             type="button"
@@ -331,7 +331,7 @@ export function AsidePanel({
             <SendArrow size={11} />
           </button>
         </div>
-        <p className="mt-1! px-1! text-[10.5px] text-text-muted">Enter to send · Shift+Enter for a new line · Esc to go back to the main chat</p>
+        <p className="mt-1 px-1 text-xs text-text-muted">Enter to send · Shift+Enter for a new line · Esc to go back to the main chat</p>
       </div>
     </section>
   )

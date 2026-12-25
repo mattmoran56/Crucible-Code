@@ -150,7 +150,7 @@ export const IPC = {
   // Usage
   USAGE_GET_SESSION: 'usage:get-session',
   USAGE_GET_STATS: 'usage:get-stats',
-  USAGE_GET_SUBSCRIPTION: 'usage:get-subscription',
+  USAGE_GET_PLAN: 'usage:get-plan',
   USAGE_SESSION_UPDATE: 'usage:session-update',
 
   // File I/O

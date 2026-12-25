@@ -29,19 +29,19 @@ interface ReviewerRowProps {
 function ReviewerRow({ login, state, onRemove, removing }: ReviewerRowProps) {
   return (
     <div
-      className="flex items-center gap-2 text-xs"
+      className="flex items-center gap-2 text-sm"
       style={{ padding: '4px 0' }}
     >
       <Avatar login={login} />
       <span className="text-text">{login}</span>
       {state && (
-        <span className={`text-[10px] ${STATE_COLOR[state]}`}>
+        <span className={`text-xs ${STATE_COLOR[state]}`}>
           {STATE_LABEL[state]}
         </span>
       )}
       {onRemove && (
         <button
-          className="ml-auto text-text-muted hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded disabled:opacity-50"
+          className="ml-auto text-text-muted hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm disabled:opacity-50"
           style={{ padding: '2px 4px', fontSize: '12px' }}
           onClick={onRemove}
           disabled={removing}
@@ -92,14 +92,14 @@ export function ReviewersSection({
   }, [detail])
 
   return (
-    <div className="border border-border rounded" style={{ marginBottom: '12px', padding: '8px 12px' }}>
-      <div className="text-xs font-medium text-text mb-2">Reviewers</div>
+    <div className="border border-border rounded-sm" style={{ marginBottom: '12px', padding: '8px 12px' }}>
+      <div className="text-sm font-medium text-text mb-2">Reviewers</div>
 
       {grouped.approved.length === 0 &&
         grouped.changes.length === 0 &&
         grouped.commented.length === 0 &&
         grouped.pending.length === 0 && (
-          <div className="text-[10px] text-text-muted italic mb-2">
+          <div className="text-xs text-text-muted italic mb-2">
             No reviewers yet.
           </div>
         )}
@@ -159,7 +159,7 @@ export function ReviewersSection({
 function ReviewerGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: '6px' }}>
-      <div className="text-[10px] uppercase tracking-wide text-text-muted" style={{ marginBottom: '2px' }}>
+      <div className="text-xs uppercase tracking-wide text-text-muted" style={{ marginBottom: '2px' }}>
         {label}
       </div>
       {children}
@@ -251,7 +251,7 @@ function ReviewerPicker({ collaborators, existingLogins, prAuthor, onPick, disab
     <>
       <button
         ref={triggerRef}
-        className="text-[10px] text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded disabled:opacity-50"
+        className="text-xs text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm disabled:opacity-50"
         style={{ padding: '2px 0' }}
         onClick={() => setOpen((v) => !v)}
         disabled={disabled}
@@ -268,7 +268,7 @@ function ReviewerPicker({ collaborators, existingLogins, prAuthor, onPick, disab
             width: pos.width,
             zIndex: 9999,
           }}
-          className="rounded border border-border bg-bg-secondary shadow-lg"
+          className="rounded-sm border border-border bg-bg-secondary shadow-popover"
         >
           <input
             ref={inputRef}
@@ -288,12 +288,12 @@ function ReviewerPicker({ collaborators, existingLogins, prAuthor, onPick, disab
               }
             }}
             placeholder="Type a GitHub username..."
-            className="w-full bg-bg text-text text-xs border-b border-border focus:outline-none"
+            className="w-full bg-bg text-text text-sm border-b border-border focus:outline-none"
             style={{ padding: '6px 10px' }}
           />
           <div style={{ maxHeight: 200, overflowY: 'auto' }}>
             {candidates.length === 0 ? (
-              <div className="text-[10px] text-text-muted" style={{ padding: '6px 10px' }}>
+              <div className="text-xs text-text-muted" style={{ padding: '6px 10px' }}>
                 No matching collaborators
               </div>
             ) : (
@@ -302,8 +302,8 @@ function ReviewerPicker({ collaborators, existingLogins, prAuthor, onPick, disab
                   key={c.login}
                   role="option"
                   aria-selected={i === highlight}
-                  className={`text-xs cursor-pointer flex items-center gap-2 ${
-                    i === highlight ? 'bg-accent/15 text-accent' : 'text-text hover:bg-bg-tertiary'
+                  className={`text-sm cursor-pointer flex items-center gap-2 ${
+                    i === highlight ? 'bg-accent-subtle text-accent' : 'text-text hover:bg-bg-tertiary'
                   }`}
                   style={{ padding: '6px 10px' }}
                   onMouseEnter={() => setHighlight(i)}

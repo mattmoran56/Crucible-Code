@@ -59,9 +59,9 @@ export function ImportWorktreeDialog({ open, project, onClose }: Props) {
   return (
     <Dialog open={open} onClose={onClose} title="Import Existing Worktree">
       {loading ? (
-        <p className="text-text-muted text-xs text-center py-4">Loading worktrees...</p>
+        <p className="text-text-muted text-sm text-center py-4">Loading worktrees...</p>
       ) : worktrees.length === 0 ? (
-        <p className="text-text-muted text-xs text-center py-4">No untracked worktrees found</p>
+        <p className="text-text-muted text-sm text-center py-4">No untracked worktrees found</p>
       ) : (
         <ListBox label="Worktrees" className="max-h-60 overflow-y-auto mb-4">
           {worktrees.map((wt) => (
@@ -71,8 +71,8 @@ export function ImportWorktreeDialog({ open, project, onClose }: Props) {
               onClick={() => setSelectedPath(wt.path)}
               style={{ padding: '8px 10px' }}
             >
-              <div className="text-xs font-medium">{displayName(wt)}</div>
-              <div className="text-[10px] text-text-muted mt-0.5">{wt.branch}</div>
+              <div className="text-sm font-medium">{displayName(wt)}</div>
+              <div className="text-xs text-text-muted mt-0.5">{wt.branch}</div>
             </ListItem>
           ))}
         </ListBox>

@@ -101,6 +101,20 @@ export interface StreamRateLimitWindow {
 export interface StreamRateLimits {
   fiveHour?: StreamRateLimitWindow
   sevenDay?: StreamRateLimitWindow
+  sevenDayOpus?: StreamRateLimitWindow
+  sevenDaySonnet?: StreamRateLimitWindow
+}
+
+/**
+ * Windows we show. `seven_day_overage_included` is left out on purpose: it is a
+ * per-model weekly bucket but the event doesn't say which model, so it can't be
+ * labelled. `get_usage` (plan-usage.service) reports those by name.
+ */
+const RATE_LIMIT_KEYS: Record<string, keyof StreamRateLimits> = {
+  five_hour: 'fiveHour',
+  seven_day: 'sevenDay',
+  seven_day_opus: 'sevenDayOpus',
+  seven_day_sonnet: 'sevenDaySonnet',
 }
 
 const windowOf = (value: unknown): StreamRateLimitWindow | null => {
@@ -113,7 +127,7 @@ const windowOf = (value: unknown): StreamRateLimitWindow | null => {
 /**
  * The plan limits a `rate_limit_event` reports, or null. Print mode never runs
  * the `statusLine` command, so this is the only place an agent tab learns how
- * much of the 5-hour / 7-day allowance is used. Shape:
+ * much of the 5-hour / 7-day / per-model allowance is used. Shape:
  * `{ rate_limit_info: { unifiedWindows: { seven_day: { utilization: 0.47, resetsAt } } } }`
  * with an older single-window form (`rateLimitType` + `utilization`) as fallback.
  */
@@ -124,17 +138,16 @@ export const rateLimitsIn = (line: unknown): StreamRateLimits | null => {
   if (!info) return null
   const limits: StreamRateLimits = {}
   const windows = obj(info.unifiedWindows)
-  const five = windowOf(windows?.five_hour)
-  const seven = windowOf(windows?.seven_day)
-  if (five) limits.fiveHour = five
-  if (seven) limits.sevenDay = seven
-  if (!five && !seven) {
-    const single = windowOf(info)
-    const kind = str(info.rateLimitType)
-    if (single && kind === 'five_hour') limits.fiveHour = single
-    if (single && kind === 'seven_day') limits.sevenDay = single
+  for (const [kind, key] of Object.entries(RATE_LIMIT_KEYS)) {
+    const held = windowOf(windows?.[kind])
+    if (held) limits[key] = held
   }
-  return limits.fiveHour || limits.sevenDay ? limits : null
+  if (Object.keys(limits).length === 0) {
+    const single = windowOf(info)
+    const key = RATE_LIMIT_KEYS[str(info.rateLimitType) ?? '']
+    if (single && key) limits[key] = single
+  }
+  return Object.keys(limits).length > 0 ? limits : null
 }
 
 /**

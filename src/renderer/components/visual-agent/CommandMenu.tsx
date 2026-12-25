@@ -124,12 +124,12 @@ export function CommandMenu({ menu }: { menu: CommandMenuState }) {
     <div
       aria-hidden={!menu.open}
       className={cn(
-        'absolute inset-x-0 bottom-[calc(100%+6px)] z-30 overflow-hidden rounded-lg border border-border bg-bg-secondary shadow-2xl',
+        'absolute inset-x-0 bottom-[calc(100%+6px)] z-30 overflow-hidden rounded-lg border border-border bg-bg-secondary shadow-dialog',
         'origin-bottom transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none',
         menu.open ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-2 scale-[0.98] opacity-0',
       )}
     >
-      <ul id={menu.listId} ref={menu.listRef} role="listbox" aria-label="Slash commands" className="max-h-64 overflow-y-auto py-1!">
+      <ul id={menu.listId} ref={menu.listRef} role="listbox" aria-label="Slash commands" className="max-h-64 overflow-y-auto py-1">
         {items.map((command, index) => {
           const chosen = menu.open && index === menu.at
           return (
@@ -143,13 +143,13 @@ export function CommandMenu({ menu }: { menu: CommandMenuState }) {
                 event.preventDefault()
                 menu.choose(index)
               }}
-              className={cn('flex cursor-pointer items-baseline gap-2 px-3! py-1.5! text-[12.5px]', chosen && 'bg-accent/15')}
+              className={cn('flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-sm', chosen && 'bg-accent-subtle')}
             >
-              <span className="shrink-0 font-mono text-[12px] text-text">{command.name}</span>
-              {command.args ? <span className="shrink-0 font-mono text-[11px] text-text-muted">{command.args}</span> : null}
-              <span className="min-w-0 flex-1 truncate text-[11.5px] text-text-muted">{command.description}</span>
+              <span className="shrink-0 font-mono text-sm text-text">{command.name}</span>
+              {command.args ? <span className="shrink-0 font-mono text-xs text-text-muted">{command.args}</span> : null}
+              <span className="min-w-0 flex-1 truncate text-sm text-text-muted">{command.description}</span>
               {command.handledBy === 'panel' ? (
-                <span className="shrink-0 rounded border border-accent/40 px-1! text-[9.5px] uppercase tracking-wide text-accent">
+                <span className="shrink-0 rounded-sm border border-accent-border px-1 text-2xs uppercase tracking-wide text-accent">
                   here
                 </span>
               ) : null}
@@ -157,7 +157,7 @@ export function CommandMenu({ menu }: { menu: CommandMenuState }) {
           )
         })}
       </ul>
-      <p className="border-t border-border bg-bg-tertiary px-3! py-1.5! text-[10.5px] text-text-muted">
+      <p className="border-t border-border bg-bg-tertiary px-3 py-1.5 text-xs text-text-muted">
         ↑↓ to move · Enter to run · Tab to insert · Esc to close
       </p>
     </div>

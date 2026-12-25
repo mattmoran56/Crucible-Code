@@ -227,7 +227,7 @@ export function ButtonSettings() {
       <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
         <div>
           <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>Custom Buttons</h1>
-          <p className="text-xs text-text-muted">
+          <p className="text-sm text-text-muted">
             Add buttons that run scripts or Claude prompts. Place them in the session toolbar, top bar, or right sidebar.
           </p>
         </div>
@@ -243,7 +243,7 @@ export function ButtonSettings() {
 
       {buttons.length === 0 && groups.length === 0 ? (
         <div
-          className="border border-border rounded-md text-center text-xs text-text-muted"
+          className="border border-border rounded-md text-center text-sm text-text-muted"
           style={{ padding: '24px 16px' }}
         >
           No custom buttons yet. Click "Add Button" to create one.
@@ -259,7 +259,7 @@ export function ButtonSettings() {
 
           return (
             <div key={placement} style={{ marginBottom: 20 }}>
-              <h3 className="text-xs font-medium text-text-muted uppercase" style={{ marginBottom: 8 }}>
+              <h3 className="text-sm font-medium text-text-muted uppercase" style={{ marginBottom: 8 }}>
                 {placementLabel(placement)}
               </h3>
 
@@ -273,8 +273,8 @@ export function ButtonSettings() {
                   <div className="flex items-center justify-between" style={{ marginBottom: 4 }}>
                     <div className="flex items-center gap-2">
                       {renderButtonIcon(group.icon, 14)}
-                      <span className="text-xs font-medium text-text">{group.label}</span>
-                      <span className="text-[10px] text-text-muted">group</span>
+                      <span className="text-sm font-medium text-text">{group.label}</span>
+                      <span className="text-xs text-text-muted">group</span>
                     </div>
                     <IconButton label="Remove group" size="sm" variant="danger" onClick={() => removeGroup(group.id)}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -336,11 +336,11 @@ export function ButtonSettings() {
               />
             </div>
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">Icon</label>
+              <label className="block text-sm text-text-muted mb-1.5">Icon</label>
               <button
                 type="button"
                 onClick={() => setShowIconPicker(!showIconPicker)}
-                className="w-9 h-9 rounded border border-border flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-tertiary"
+                className="w-9 h-9 rounded-sm border border-border flex items-center justify-center text-text-muted hover:text-text hover:bg-bg-tertiary"
               >
                 {renderButtonIcon(form.icon, 16)}
               </button>
@@ -358,7 +358,7 @@ export function ButtonSettings() {
           )}
 
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">Placement</label>
+            <label className="block text-sm text-text-muted mb-1.5">Placement</label>
             <ToggleGroup
               options={form.actionType === 'app-action' && form.command
                 ? PLACEMENT_OPTIONS.filter((o) => {
@@ -374,7 +374,7 @@ export function ButtonSettings() {
 
           <div className="flex gap-3">
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">Action</label>
+              <label className="block text-sm text-text-muted mb-1.5">Action</label>
               <ToggleGroup
                 options={ACTION_OPTIONS}
                 value={form.actionType}
@@ -386,7 +386,7 @@ export function ButtonSettings() {
             </div>
             {form.actionType !== 'app-action' && (
               <div>
-                <label className="block text-xs text-text-muted mb-1.5">Execution</label>
+                <label className="block text-sm text-text-muted mb-1.5">Execution</label>
                 <ToggleGroup
                   options={EXEC_OPTIONS}
                   value={form.executionMode}
@@ -398,7 +398,7 @@ export function ButtonSettings() {
 
           {form.actionType === 'app-action' ? (
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">App Action</label>
+              <label className="block text-sm text-text-muted mb-1.5">App Action</label>
               <select
                 value={form.command}
                 onChange={(e) => {
@@ -413,7 +413,7 @@ export function ButtonSettings() {
                     }
                   }
                 }}
-                className="w-full bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                className="w-full bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
                 style={{ padding: '8px 14px' }}
               >
                 <option value="">Select an action...</option>
@@ -429,7 +429,7 @@ export function ButtonSettings() {
           ) : (
             <>
               <div>
-                <label className="block text-xs text-text-muted mb-1.5">
+                <label className="block text-sm text-text-muted mb-1.5">
                   {form.actionType === 'claude' ? 'Claude Prompt' : 'Command'}
                 </label>
                 <textarea
@@ -441,10 +441,10 @@ export function ButtonSettings() {
                       : 'npm test'
                   }
                   rows={3}
-                  className="w-full bg-bg border border-border rounded-md text-xs text-text font-mono focus:outline-none focus:border-accent"
+                  className="w-full bg-bg border border-border rounded-md text-sm text-text font-mono focus:outline-none focus:border-accent"
                   style={{ padding: '8px 14px', resize: 'vertical' }}
                 />
-                <p className="text-[10px] text-text-muted" style={{ marginTop: 2 }}>
+                <p className="text-xs text-text-muted" style={{ marginTop: 2 }}>
                   Variables: {'{{branch}}'}, {'{{worktreePath}}'}, {'{{sessionName}}'}, {'{{repoPath}}'}, {'{{projectName}}'}
                 </p>
               </div>
@@ -460,7 +460,7 @@ export function ButtonSettings() {
           )}
 
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">Scope</label>
+            <label className="block text-sm text-text-muted mb-1.5">Scope</label>
             <ToggleGroup
               options={SCOPE_TYPE_OPTIONS as any}
               value={form.scopeType}
@@ -470,10 +470,10 @@ export function ButtonSettings() {
 
           {form.scopeType === 'projects' && (
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">Projects</label>
+              <label className="block text-sm text-text-muted mb-1.5">Projects</label>
               <div className="flex flex-col gap-1">
                 {projects.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2 text-xs text-text cursor-pointer">
+                  <label key={p.id} className="flex items-center gap-2 text-sm text-text cursor-pointer">
                     <input
                       type="checkbox"
                       checked={form.projectIds.includes(p.id)}
@@ -483,7 +483,7 @@ export function ButtonSettings() {
                           : form.projectIds.filter((id) => id !== p.id)
                         updateFormField('projectIds', ids)
                       }}
-                      className="rounded border-border"
+                      className="rounded-sm border-border"
                     />
                     {p.name}
                   </label>
@@ -494,11 +494,11 @@ export function ButtonSettings() {
 
           {groups.length > 0 && (
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">Group (optional)</label>
+              <label className="block text-sm text-text-muted mb-1.5">Group (optional)</label>
               <select
                 value={form.groupId}
                 onChange={(e) => updateFormField('groupId', e.target.value)}
-                className="w-full bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                className="w-full bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
                 style={{ padding: '8px 14px' }}
               >
                 <option value="">None</option>
@@ -556,7 +556,7 @@ export function ButtonSettings() {
             placeholder="Deploy Actions"
           />
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">Placement</label>
+            <label className="block text-sm text-text-muted mb-1.5">Placement</label>
             <ToggleGroup
               options={PLACEMENT_OPTIONS}
               value={groupForm.placement}
@@ -601,23 +601,23 @@ function ButtonRow({
 }) {
   return (
     <div
-      className="flex items-center justify-between group hover:bg-bg-tertiary rounded"
+      className="flex items-center justify-between group hover:bg-bg-tertiary rounded-sm"
       style={{ padding: '6px 10px', marginLeft: indent ? 16 : 0 }}
     >
       <div className="flex items-center gap-2 min-w-0">
         <span className="text-text-muted flex-shrink-0">
           {renderButtonIcon(button.icon, 14)}
         </span>
-        <span className="text-xs text-text truncate">{button.label}</span>
-        <span className="text-[10px] text-text-muted px-1.5 py-0.5 rounded bg-bg-secondary border border-border">
+        <span className="text-sm text-text truncate">{button.label}</span>
+        <span className="text-xs text-text-muted px-1.5 py-0.5 rounded-sm bg-bg-secondary border border-border">
           {scopeLabel}
         </span>
         {button.shortcut && (
-          <span className="text-[10px] text-text-muted px-1.5 py-0.5 rounded bg-bg-secondary border border-border font-mono">
+          <span className="text-xs text-text-muted px-1.5 py-0.5 rounded-sm bg-bg-secondary border border-border font-mono">
             {button.shortcut}
           </span>
         )}
-        <span className="text-[10px] text-text-muted">
+        <span className="text-xs text-text-muted">
           {button.actionType === 'claude' ? 'Claude' : button.actionType === 'app-action' ? 'Action' : 'Shell'}
         </span>
       </div>

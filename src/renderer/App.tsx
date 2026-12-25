@@ -275,7 +275,7 @@ export default function App() {
                   className="flex items-center justify-between border-b border-border flex-shrink-0"
                   style={{ padding: '10px 12px' }}
                 >
-                  <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                  <span className="text-sm font-medium text-text-muted uppercase tracking-wide">
                     {RIGHT_PANEL_LABELS[activeRightPanel]}
                   </span>
                   <IconButton label="Close panel" onClick={() => setActiveRightPanel(null)}>

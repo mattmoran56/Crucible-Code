@@ -55,7 +55,7 @@ function formatDate(dateStr: string): string {
 function ChecksSection({ checks, polling }: { checks: PRCheck[]; polling: boolean }) {
   if (checks.length === 0) {
     return (
-      <div className="text-xs text-text-muted" style={{ padding: '8px 0' }}>
+      <div className="text-sm text-text-muted" style={{ padding: '8px 0' }}>
         No checks configured
       </div>
     )
@@ -68,16 +68,16 @@ function ChecksSection({ checks, polling }: { checks: PRCheck[]; polling: boolea
   return (
     <div>
       <div className="flex items-center gap-2 mb-2">
-        <span className="text-xs font-medium text-text">
+        <span className="text-sm font-medium text-text">
           Checks
         </span>
-        <span className="text-[10px] text-text-muted">
+        <span className="text-xs text-text-muted">
           {passed} passed
           {failed > 0 && <>, <span className="text-danger">{failed} failed</span></>}
           {pending > 0 && <>, <span className="text-warning">{pending} pending</span></>}
         </span>
         {polling && (
-          <span className="text-[10px] text-text-muted flex items-center gap-1">
+          <span className="text-xs text-text-muted flex items-center gap-1">
             <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor" className="animate-spin">
               <path d="M8 0a8 8 0 1 0 8 8h-1.5A6.5 6.5 0 1 1 8 1.5V0z" />
             </svg>
@@ -89,13 +89,13 @@ function ChecksSection({ checks, polling }: { checks: PRCheck[]; polling: boolea
         {checks.map((check) => (
           <div
             key={check.name}
-            className="flex items-center gap-2 text-xs rounded"
+            className="flex items-center gap-2 text-sm rounded-sm"
             style={{ padding: '4px 8px' }}
           >
             <CheckIcon conclusion={check.status === 'completed' ? check.conclusion : null} />
             <span className="truncate flex-1 text-text">{check.name}</span>
             {check.completedAt && (
-              <span className="text-[10px] text-text-muted flex-shrink-0">
+              <span className="text-xs text-text-muted flex-shrink-0">
                 {formatDate(check.completedAt)}
               </span>
             )}
@@ -119,9 +119,9 @@ function MarkdownBody({ body }: { body: string }) {
 
 function CommentCard({ comment }: { comment: PRConversationComment }) {
   return (
-    <div className="border border-border rounded" style={{ marginBottom: '8px' }}>
+    <div className="border border-border rounded-sm" style={{ marginBottom: '8px' }}>
       <div
-        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
+        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-sm"
         style={{ padding: '6px 10px' }}
       >
         <span className="font-medium text-text">{comment.author}</span>
@@ -134,21 +134,21 @@ function CommentCard({ comment }: { comment: PRConversationComment }) {
 
 function PRBody({ detail }: { detail: PRDetail }) {
   return (
-    <div className="border border-border rounded" style={{ marginBottom: '12px' }}>
+    <div className="border border-border rounded-sm" style={{ marginBottom: '12px' }}>
       <div
-        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
+        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-sm"
         style={{ padding: '6px 10px' }}
       >
         <span className="font-medium text-text">{detail.author}</span>
         <span className="text-text-muted">opened {formatDate(detail.createdAt)}</span>
-        <span className="text-text-muted ml-auto font-mono text-[10px]">
+        <span className="text-text-muted ml-auto font-mono text-xs">
           {detail.headRefName} → {detail.baseRefName}
         </span>
       </div>
       {detail.body ? (
         <MarkdownBody body={detail.body} />
       ) : (
-        <div className="text-xs text-text-muted italic" style={{ padding: '8px 10px' }}>
+        <div className="text-sm text-text-muted italic" style={{ padding: '8px 10px' }}>
           No description provided.
         </div>
       )}
@@ -186,7 +186,7 @@ function ReviewThreadsSection({
 
   return (
     <div style={{ marginTop: '16px' }}>
-      <div className="text-xs font-medium text-text" style={{ marginBottom: '8px' }}>
+      <div className="text-sm font-medium text-text" style={{ marginBottom: '8px' }}>
         Review comments ({threads.length}
         {unresolvedCount > 0 && (
           <>, <span className="text-danger">{unresolvedCount} unresolved</span></>
@@ -196,15 +196,15 @@ function ReviewThreadsSection({
       {grouped.map(([path, fileThreads]) => (
         <div key={path} style={{ marginBottom: '12px' }}>
           <div
-            className="font-mono text-[11px] text-text-muted bg-bg-tertiary border border-border rounded-t"
+            className="font-mono text-xs text-text-muted bg-bg-tertiary border border-border rounded-t-sm"
             style={{ padding: '4px 10px' }}
           >
             {path}
           </div>
-          <div className="border border-t-0 border-border rounded-b" style={{ paddingTop: '4px', paddingBottom: '4px' }}>
+          <div className="border border-t-0 border-border rounded-b-sm" style={{ paddingTop: '4px', paddingBottom: '4px' }}>
             {fileThreads.map((thread) => (
               <div key={thread.id} style={{ marginBottom: '4px' }}>
-                <div className="text-[10px] text-text-muted" style={{ padding: '2px 12px 0 32px' }}>
+                <div className="text-xs text-text-muted" style={{ padding: '2px 12px 0 32px' }}>
                   {thread.startLine != null && thread.startLine !== thread.line
                     ? `Lines ${thread.startLine}–${thread.line}`
                     : thread.line != null
@@ -259,15 +259,15 @@ export function PRConversationTab() {
       {/* PR title and branches */}
       {detail && (
         <div style={{ marginBottom: '12px' }}>
-          <div className="text-sm font-medium text-text" style={{ marginBottom: '4px' }}>
+          <div className="text-base font-medium text-text" style={{ marginBottom: '4px' }}>
             {detail.title} <span className="text-text-muted font-normal">#{prNumber}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-mono text-[11px] bg-accent/15 text-accent rounded" style={{ padding: '1px 6px' }}>
+          <div className="flex items-center gap-1.5 text-sm">
+            <span className="font-mono text-xs bg-accent-subtle text-accent rounded-sm" style={{ padding: '1px 6px' }}>
               {detail.headRefName}
             </span>
             <span className="text-text-muted">&rarr;</span>
-            <span className="font-mono text-[11px] bg-accent/15 text-accent rounded" style={{ padding: '1px 6px' }}>
+            <span className="font-mono text-xs bg-accent-subtle text-accent rounded-sm" style={{ padding: '1px 6px' }}>
               {detail.baseRefName}
             </span>
           </div>
@@ -296,7 +296,7 @@ export function PRConversationTab() {
       {/* Conversation comments */}
       {conversationComments.length > 0 && (
         <div>
-          <div className="text-xs font-medium text-text" style={{ marginBottom: '8px' }}>
+          <div className="text-sm font-medium text-text" style={{ marginBottom: '8px' }}>
             Comments ({conversationComments.length})
           </div>
           {conversationComments.map((comment) => (
@@ -314,7 +314,7 @@ export function PRConversationTab() {
       />
 
       {conversationComments.length === 0 && reviewThreads.length === 0 && (
-        <div className="text-xs text-text-muted" style={{ padding: '8px 0' }}>
+        <div className="text-sm text-text-muted" style={{ padding: '8px 0' }}>
           No comments yet
         </div>
       )}

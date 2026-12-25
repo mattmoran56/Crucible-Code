@@ -1,44 +1,11 @@
 import React from 'react'
+import { cn } from '../../lib/cn'
+import { ChevronDownIcon } from './icons'
+import { PanelHeader } from './Layout'
 
-// --- Sidebar ---
-
-interface SidebarProps {
-  children: React.ReactNode
-  width?: string
-  className?: string
+export function Sidebar({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <aside className={cn('flex h-full flex-col bg-bg-secondary', className)}>{children}</aside>
 }
-
-export function Sidebar({ children, className = '' }: SidebarProps) {
-  return (
-    <aside
-      className={`h-full bg-bg-secondary flex flex-col ${className}`}
-    >
-      {children}
-    </aside>
-  )
-}
-
-// --- Chevron icon ---
-
-function ChevronIcon({ collapsed }: { collapsed: boolean }) {
-  return (
-    <svg
-      width="10"
-      height="10"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`transition-transform ${collapsed ? '-rotate-90' : ''}`}
-    >
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  )
-}
-
-// --- SidebarSection ---
 
 interface SidebarSectionProps {
   title: string
@@ -50,6 +17,7 @@ interface SidebarSectionProps {
   children: React.ReactNode
 }
 
+/** A titled, scrolling list in the sidebar. Rows bring their own padding. */
 export function SidebarSection({
   title,
   action,
@@ -60,30 +28,31 @@ export function SidebarSection({
   children,
 }: SidebarSectionProps) {
   return (
-    <section className="flex flex-col h-full min-h-0 overflow-hidden">
-      <div
-        className={`border-b border-border flex items-center justify-between ${collapsible ? 'cursor-pointer select-none hover:bg-bg-tertiary' : ''}`}
-        style={{ padding: '10px 12px' }}
+    <section className="flex h-full min-h-0 flex-col overflow-hidden">
+      <PanelHeader
+        title={title}
+        count={badge}
+        actions={action}
+        leading={
+          collapsible ? (
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggle?.()
+              }}
+              className="-ml-1 rounded-sm p-0.5 text-text-muted focus-ring"
+            >
+              <ChevronDownIcon size={12} className={cn('transition-transform', collapsed && '-rotate-90')} />
+            </button>
+          ) : undefined
+        }
+        className={collapsible ? 'select-none hover:bg-hover' : undefined}
         onClick={collapsible ? onToggle : undefined}
-      >
-        <div className="flex items-center gap-1.5">
-          {collapsible && <ChevronIcon collapsed={!!collapsed} />}
-          <h2 className="text-xs font-medium text-text-muted uppercase tracking-wide">
-            {title}
-          </h2>
-          {badge != null && badge > 0 && (
-            <span className="bg-accent text-bg text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
-              {badge}
-            </span>
-          )}
-        </div>
-        {action && <div onClick={(e) => e.stopPropagation()}>{action}</div>}
-      </div>
-      {!collapsed && (
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-2">
-          {children}
-        </div>
-      )}
+      />
+      {!collapsed ? <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5">{children}</div> : null}
     </section>
   )
 }

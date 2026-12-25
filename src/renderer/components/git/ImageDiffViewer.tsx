@@ -94,7 +94,7 @@ export function ImageDiffViewer({ repoPath, filePath, status, beforeRef, afterRe
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs" style={{ padding: '24px' }}>
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm" style={{ padding: '24px' }}>
         Loading image...
       </div>
     )
@@ -102,7 +102,7 @@ export function ImageDiffViewer({ repoPath, filePath, status, beforeRef, afterRe
 
   if (!beforeSrc && !afterSrc) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs" style={{ padding: '24px' }}>
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm" style={{ padding: '24px' }}>
         Unable to load image preview
       </div>
     )
@@ -112,7 +112,7 @@ export function ImageDiffViewer({ repoPath, filePath, status, beforeRef, afterRe
   if (!showBefore || !showAfter) {
     return (
       <div className="flex-1 flex flex-col items-center overflow-auto" style={{ padding: '16px' }}>
-        <div className="text-xs text-text-muted mb-3">
+        <div className="text-sm text-text-muted mb-3">
           {status === 'added' ? 'Added' : 'Deleted'}
         </div>
         <ImagePanel
@@ -141,26 +141,26 @@ export function ImageDiffViewer({ repoPath, filePath, status, beforeRef, afterRe
       {viewMode === 'side-by-side' ? (
         <div className="flex-1 flex gap-4 overflow-auto" style={{ padding: '16px' }}>
           <div className="flex-1 flex flex-col items-center min-w-0">
-            <span className="text-xs text-danger mb-2">Before</span>
+            <span className="text-sm text-danger mb-2">Before</span>
             {beforeSrc ? (
               <ImagePanel src={beforeSrc} label="Before" borderColor="var(--color-danger)" />
             ) : (
-              <div className="text-xs text-text-muted">Not available</div>
+              <div className="text-sm text-text-muted">Not available</div>
             )}
           </div>
           <div className="flex-1 flex flex-col items-center min-w-0">
-            <span className="text-xs text-success mb-2">After</span>
+            <span className="text-sm text-success mb-2">After</span>
             {afterSrc ? (
               <ImagePanel src={afterSrc} label="After" borderColor="var(--color-success)" />
             ) : (
-              <div className="text-xs text-text-muted">Not available</div>
+              <div className="text-sm text-text-muted">Not available</div>
             )}
           </div>
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center overflow-auto" style={{ padding: '16px' }}>
           <div className="flex items-center gap-3 mb-3">
-            <span className="text-xs text-danger">Before</span>
+            <span className="text-sm text-danger">Before</span>
             <input
               type="range"
               min={0}
@@ -170,7 +170,7 @@ export function ImageDiffViewer({ repoPath, filePath, status, beforeRef, afterRe
               className="w-32 accent-accent"
               aria-label="Overlay opacity"
             />
-            <span className="text-xs text-success">After</span>
+            <span className="text-sm text-success">After</span>
           </div>
           <div className="relative inline-block">
             {beforeSrc && (

@@ -229,11 +229,11 @@ export function ChangedFiles({ repoPath }: Props) {
   )
 
   if (!selectedCommitHash) {
-    return <div className="p-3 text-text-muted text-xs">Select a commit</div>
+    return <div className="p-3 text-text-muted text-sm">Select a commit</div>
   }
 
   if (changedFiles.length === 0) {
-    return <div className="p-3 text-text-muted text-xs">No changes in this commit</div>
+    return <div className="p-3 text-text-muted text-sm">No changes in this commit</div>
   }
 
   return (
@@ -254,8 +254,8 @@ export function ChangedFiles({ repoPath }: Props) {
               selected={isActive}
               onClick={(e) => handleClick(e, file)}
               onContextMenu={(e) => handleContextMenu(e, file)}
-              className={`text-xs flex items-center gap-2 ${
-                inSelection && !isActive ? 'bg-accent/5 text-text' : ''
+              className={`text-sm flex items-center gap-2 ${
+                inSelection && !isActive ? 'bg-accent-subtle text-text' : ''
               }`}
               style={{ padding: '6px 12px' }}
             >
@@ -264,7 +264,7 @@ export function ChangedFiles({ repoPath }: Props) {
               </span>
               <span className="truncate">{file.filePath}</span>
               {(file.insertions > 0 || file.deletions > 0) && (
-                <span className="ml-auto flex gap-1 text-[10px]">
+                <span className="ml-auto flex gap-1 text-xs">
                   {file.insertions > 0 && <span className="text-success">+{file.insertions}</span>}
                   {file.deletions > 0 && <span className="text-danger">-{file.deletions}</span>}
                 </span>

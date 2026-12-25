@@ -56,7 +56,7 @@ interface PeopleRowProps {
 
 function PeopleRow({ icon, label, children }: PeopleRowProps) {
   return (
-    <div className="flex items-center gap-2 mt-2 text-[10px] text-text-muted" title={label}>
+    <div className="flex items-center gap-2 mt-2 text-xs text-text-muted" title={label}>
       <span className="flex items-center gap-1 shrink-0">
         {icon}
         <span>{label}</span>
@@ -87,8 +87,8 @@ export function PRCard({ pr, isNew, isActive, needsAttention, display, onClick }
   return (
     <button
       onClick={onClick}
-      className={`group w-full text-left text-xs transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
-        isActive ? 'bg-accent/15 text-accent' : 'text-text hover:bg-bg-tertiary'
+      className={`group w-full text-left text-sm transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+        isActive ? 'bg-accent-subtle text-accent' : 'text-text hover:bg-bg-tertiary'
       }`}
       style={{ padding: '10px 12px' }}
     >
@@ -117,13 +117,13 @@ export function PRCard({ pr, isNew, isActive, needsAttention, display, onClick }
       </div>
 
       {fields.branches && (
-        <div className="text-text-muted text-[10px] mt-1.5 truncate">
+        <div className="text-text-muted text-xs mt-1.5 truncate">
           {pr.headRefName} &rarr; {pr.baseRefName}
         </div>
       )}
 
       {fields.author && (
-        <div className="text-text-muted text-[10px] mt-1 truncate">
+        <div className="text-text-muted text-xs mt-1 truncate">
           {pr.author}
         </div>
       )}
@@ -194,7 +194,7 @@ export function PRCard({ pr, isNew, isActive, needsAttention, display, onClick }
       )}
 
       {showStatsRow && (
-        <div className="flex items-center gap-3 mt-2.5 text-[10px] text-text-muted">
+        <div className="flex items-center gap-3 mt-2.5 text-xs text-text-muted">
           {showComments && (
             <span className="flex items-center gap-1" title={`${pr.commentsCount} comments`}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

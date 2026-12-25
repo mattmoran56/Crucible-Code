@@ -37,7 +37,7 @@ export const Confirmation: Story = {
     title: 'Delete session?',
     children: (
       <div>
-        <p className="text-xs text-text-muted mb-5">
+        <p className="text-sm text-text-muted mb-5">
           This will remove the worktree and branch for <strong className="text-text">fix-auth-bug</strong>. This cannot be undone.
         </p>
         <div className="flex gap-3 justify-end">

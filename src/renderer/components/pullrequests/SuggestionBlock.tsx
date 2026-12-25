@@ -41,9 +41,9 @@ export function SuggestionBlock({ text, author, startLine, endLine, onApply }: S
   const lines = text.split('\n')
 
   return (
-    <div className="border border-border rounded my-2 overflow-hidden bg-bg">
+    <div className="border border-border rounded-sm my-2 overflow-hidden bg-bg">
       <div
-        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-[10px] text-text-muted"
+        className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs text-text-muted"
         style={{ padding: '4px 10px' }}
       >
         <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="text-accent">
@@ -53,7 +53,7 @@ export function SuggestionBlock({ text, author, startLine, endLine, onApply }: S
         <span>· {lineLabel}</span>
         <div className="ml-auto flex items-center gap-1">
           <button
-            className="text-text-muted hover:text-text rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="text-text-muted hover:text-text rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             style={{ padding: '2px 6px' }}
             onClick={handleCopy}
             disabled={busy}
@@ -61,7 +61,7 @@ export function SuggestionBlock({ text, author, startLine, endLine, onApply }: S
             Copy
           </button>
           <button
-            className="bg-accent text-bg rounded hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="bg-accent text-bg rounded-sm hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
             style={{ padding: '2px 8px' }}
             onClick={handleApply}
             disabled={busy || !onApply}
@@ -71,9 +71,9 @@ export function SuggestionBlock({ text, author, startLine, endLine, onApply }: S
           </button>
         </div>
       </div>
-      <pre className="font-mono text-xs whitespace-pre-wrap break-all bg-bg" style={{ padding: '6px 10px' }}>
+      <pre className="font-mono text-sm whitespace-pre-wrap break-all bg-bg" style={{ padding: '6px 10px' }}>
         {lines.map((l, i) => (
-          <div key={i} className="bg-success/10">
+          <div key={i} className="bg-success-subtle">
             <span className="text-success select-none mr-1">+</span>
             {l || ' '}
           </div>

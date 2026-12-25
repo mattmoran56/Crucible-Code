@@ -133,7 +133,7 @@ export function PRReviewPanel() {
 
   if (!prNumber || !activeProject) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Select a PR from the sidebar to review
       </div>
     )
@@ -141,7 +141,7 @@ export function PRReviewPanel() {
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Loading PR #{prNumber}...
       </div>
     )
@@ -245,7 +245,7 @@ export function PRReviewPanel() {
         className="flex items-center justify-between bg-bg-tertiary border-b border-border"
         style={{ padding: '6px 12px' }}
       >
-        <span className="text-xs text-text-muted flex items-center gap-2">
+        <span className="text-sm text-text-muted flex items-center gap-2">
           <span>
             PR #{prNumber} &middot; {files.length} file{files.length !== 1 ? 's' : ''} &middot;{' '}
             <span className="text-success">
@@ -256,7 +256,7 @@ export function PRReviewPanel() {
             </span>
           </span>
           {reviewerSummary && (
-            <span className="flex items-center gap-1 text-[10px]">
+            <span className="flex items-center gap-1 text-xs">
               <span className="text-text-muted">·</span>
               {reviewerSummary.approved > 0 && (
                 <span className="text-success">{reviewerSummary.approved} approved</span>
@@ -299,7 +299,7 @@ export function PRReviewPanel() {
           </Button>
           {mergeable === 'CONFLICTING' ? (
             <span
-              className="text-danger text-xs font-medium flex items-center gap-1"
+              className="text-danger text-sm font-medium flex items-center gap-1"
               style={{ padding: '4px 2px' }}
             >
               <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
@@ -324,10 +324,10 @@ export function PRReviewPanel() {
       {/* Stash notice */}
       {didStash && (
         <div
-          className="flex items-center gap-2 bg-warning/10 border-b border-warning/30 text-warning text-xs"
+          className="flex items-center gap-2 bg-warning-subtle border-b border-warning-border text-warning text-sm"
           style={{ padding: '4px 12px' }}
         >
-          <span>Uncommitted changes were stashed. Run <code className="font-mono bg-bg/50 px-1 rounded">git stash pop</code> to restore them.</span>
+          <span>Uncommitted changes were stashed. Run <code className="font-mono bg-bg/50 px-1 rounded-sm">git stash pop</code> to restore them.</span>
         </div>
       )}
 
@@ -373,11 +373,11 @@ export function PRReviewPanel() {
           {/* Commit selector */}
           {commits.length > 0 && (
             <div
-              className="flex items-center gap-2 bg-bg-secondary border-b border-border text-xs"
+              className="flex items-center gap-2 bg-bg-secondary border-b border-border text-sm"
               style={{ padding: '4px 12px' }}
             >
               <select
-                className="bg-bg text-text text-xs border border-border rounded focus:outline-none focus:border-accent cursor-pointer"
+                className="bg-bg text-text text-sm border border-border rounded-sm focus:outline-none focus:border-accent cursor-pointer"
                 style={{ padding: '2px 6px', maxWidth: 300 }}
                 value={selectedCommitHash || ''}
                 onChange={(e) => selectCommit(activeProject.repoPath, e.target.value || null)}
@@ -392,7 +392,7 @@ export function PRReviewPanel() {
               {selectedCommitHash && (
                 <div className="flex items-center gap-1 text-text-muted">
                   <button
-                    className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                     style={{ padding: '2px 4px' }}
                     onClick={() => prevCommit(activeProject.repoPath)}
                     disabled={commitIndex === 0}
@@ -402,7 +402,7 @@ export function PRReviewPanel() {
                   </button>
                   <span>Commit {commitIndex + 1} of {commits.length}</span>
                   <button
-                    className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                     style={{ padding: '2px 4px' }}
                     onClick={() => nextCommit(activeProject.repoPath)}
                     disabled={commitIndex === commits.length - 1}
@@ -419,12 +419,12 @@ export function PRReviewPanel() {
             {!sidebarCollapsed && (
               <>
                 <div style={{ width: filesCol.size }} className="flex-shrink-0 flex flex-col min-h-0 border-r border-border">
-                  <div className="flex items-center justify-between bg-bg-tertiary border-b border-border text-xs text-text-muted" style={{ padding: '6px 12px' }}>
+                  <div className="flex items-center justify-between bg-bg-tertiary border-b border-border text-sm text-text-muted" style={{ padding: '6px 12px' }}>
                     <div className="flex items-center gap-2">
                       <span>Files</span>
                       {unresolvedFiles.size > 0 && (
                         <button
-                          className={`flex items-center gap-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                          className={`flex items-center gap-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                             commentFilter === 'unresolved' ? 'text-danger' : 'text-text-muted hover:text-text'
                           }`}
                           style={{ padding: '1px 4px', fontSize: '10px' }}
@@ -439,7 +439,7 @@ export function PRReviewPanel() {
                     <div className="flex items-center gap-2">
                       <span>{viewedFiles.size}/{filteredDisplayFiles.length} viewed</span>
                       <button
-                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                         onClick={() => setSidebarCollapsed(true)}
                         aria-label="Collapse file list"
                         title="Collapse file list"
@@ -469,7 +469,7 @@ export function PRReviewPanel() {
             {sidebarCollapsed && (
               <div className="flex-shrink-0 flex flex-col items-center border-r border-border bg-bg-secondary" style={{ padding: '6px 4px' }}>
                 <button
-                  className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                  className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                   onClick={() => setSidebarCollapsed(false)}
                   aria-label="Expand file list"
                   title="Expand file list"
@@ -514,11 +514,11 @@ export function PRReviewPanel() {
                 <>
                   {selectedFilePath && (
                     <div
-                      className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
+                      className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-sm"
                       style={{ padding: '4px 12px' }}
                     >
                       <button
-                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                         style={{ padding: '2px 4px' }}
                         onClick={selectPrevFile}
                         aria-label="Previous file"
@@ -529,7 +529,7 @@ export function PRReviewPanel() {
                         {filteredDisplayFiles.findIndex((f) => f.path === selectedFilePath) + 1} of {filteredDisplayFiles.length}
                       </span>
                       <button
-                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                        className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                         style={{ padding: '2px 4px' }}
                         onClick={selectNextFile}
                         aria-label="Next file"
@@ -551,7 +551,7 @@ export function PRReviewPanel() {
                       afterRef={selectedCommitHash || `origin/${matchedPR?.headRefName || 'HEAD'}`}
                     />
                   ) : isFileDiffLoading ? (
-                    <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+                    <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
                       Loading diff...
                     </div>
                   ) : selectedFilePath && fileDiff ? (
@@ -571,7 +571,7 @@ export function PRReviewPanel() {
                       onApplySuggestion={handleApplySuggestion(selectedFilePath)}
                     />
                   ) : (
-                    <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+                    <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
                       Select a file to review
                     </div>
                   )}
@@ -592,7 +592,7 @@ export function PRReviewPanel() {
           value={reviewBody}
           onChange={(e) => setReviewBody(e.target.value)}
           placeholder={reviewEvent === 'APPROVE' ? 'Optional comment...' : 'Describe the changes needed...'}
-          className="w-full bg-bg text-text text-xs border border-border rounded resize-none focus:outline-none focus:border-accent mb-4"
+          className="w-full bg-bg text-text text-sm border border-border rounded-sm resize-none focus:outline-none focus:border-accent mb-4"
           style={{ padding: '10px 12px' }}
           rows={4}
           autoFocus
@@ -618,7 +618,7 @@ export function PRReviewPanel() {
         onClose={() => setShowMergeConfirm(false)}
         title="Merge Pull Request"
       >
-        <p className="text-xs text-text-muted mb-5">
+        <p className="text-sm text-text-muted mb-5">
           This will create a merge commit for PR #{prNumber} and delete the source branch.
         </p>
         <div className="flex gap-3 justify-end">
@@ -650,7 +650,7 @@ function DiffStatsBar({ files, viewedCount }: { files: PRFile[]; viewedCount: nu
   const deletedFiles = files.filter((f) => f.status === 'deleted').length
 
   return (
-    <div className="flex items-center gap-3 text-[10px] text-text-muted">
+    <div className="flex items-center gap-3 text-xs text-text-muted">
       <div className="flex items-center gap-1.5">
         {addedFiles > 0 && <span className="text-success">{addedFiles} added</span>}
         {modifiedFiles > 0 && <span className="text-warning">{modifiedFiles} modified</span>}
@@ -680,7 +680,7 @@ function InnerTab({
       onClick={onClick}
       role="tab"
       aria-selected={active}
-      className={`text-xs transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+      className={`text-sm transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
         active ? 'text-text' : 'text-text-muted hover:text-text'
       }`}
       style={{ padding: '6px 10px' }}

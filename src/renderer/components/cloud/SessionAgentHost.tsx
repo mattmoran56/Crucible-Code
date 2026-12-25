@@ -84,7 +84,7 @@ function TeleportResume({ session, visible }: { session: Session; visible: boole
 
   if (!visible) return null
   return (
-    <p className="m-auto! flex items-center gap-2 text-[12.5px] text-text-muted">
+    <p className="m-auto flex items-center gap-2 text-sm text-text-muted">
       <Spinner className="text-accent" /> Opening the teleported session…
     </p>
   )

@@ -231,19 +231,19 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const canSend = !disabled && (draft.trim() !== '' || attaching)
 
   return (
-    <div className="shrink-0 px-3! pb-2.5! pt-2!">
+    <div className="shrink-0 px-3 pb-2.5 pt-2">
       <div className="relative">
         <CommandMenu menu={menu} />
         <div
           className={cn(
-            'flex items-end gap-2 rounded-xl border bg-bg-secondary px-3! py-2! transition-colors',
-            'focus-within:border-accent/70',
+            'flex items-end gap-2 rounded-lg border bg-bg-secondary px-3 py-2 transition-colors',
+            'focus-within:border-accent-border',
             disabled ? 'border-border opacity-70' : 'border-border',
             attaching && 'flex-wrap',
           )}
         >
           {attaching ? (
-            <ul aria-label="Attachments" className="flex w-full flex-wrap gap-1.5 pb-1!">
+            <ul aria-label="Attachments" className="flex w-full flex-wrap gap-1.5 pb-1">
               {attachments.map((attachment, i) => (
                 <AttachmentChip
                   key={`${i}-${attachment.name}`}
@@ -261,7 +261,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 disabled={disabled}
                 aria-label="Attach files"
                 title={imagesOnly ? 'Attach images (or drop them here)' : 'Attach images or files (or drop them here)'}
-                className="mb-[1px]! grid size-7 shrink-0 place-items-center rounded-lg border border-border text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
+                className="mb-[1px] grid size-7 shrink-0 place-items-center rounded-lg border border-border text-text-muted transition-colors hover:border-accent-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
               >
                 <Plus size={13} />
               </button>
@@ -299,7 +299,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             placeholder={placeholder ?? (running ? 'Queue a follow-up…' : 'Message Claude — / for commands')}
             aria-label="Message Claude"
             {...menu.field}
-            className="max-h-[220px] min-h-[22px] flex-1 resize-none bg-transparent py-[2px]! text-[13px] leading-[1.5] text-text outline-none placeholder:text-text-muted"
+            className="max-h-[220px] min-h-[22px] flex-1 resize-none bg-transparent py-[2px] text-base leading-[1.5] text-text outline-none placeholder:text-text-muted"
           />
           {onFork ? (
             <button
@@ -307,7 +307,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
               onClick={askAside}
               disabled={disabled || !draft.trim()}
               title={`Ask aside in a fork (${MOD}Enter)`}
-              className="mb-[1px]! shrink-0 rounded-md border border-border px-2! py-1! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
+              className="mb-[1px] shrink-0 rounded-md border border-border px-2 py-1 text-xs text-text-muted transition-colors hover:border-accent-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:border-border disabled:hover:text-text-muted"
             >
               ✦ Ask aside
             </button>
@@ -324,7 +324,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           </button>
         </div>
       </div>
-      <div className="mt-1.5! flex min-h-[20px] items-center gap-2 text-[10.5px] text-text-muted">
+      <div className="mt-1.5 flex min-h-[20px] items-center gap-2 text-xs text-text-muted">
         {onModel ? (
           <ModelPicker
             ref={picker}
@@ -359,11 +359,11 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             }
             onClick={() => onDictation(!dictation)}
             className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2! py-[2px]! text-[11px] transition-colors',
+              'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-[2px] text-xs transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
               dictation
-                ? 'border-accent/60 bg-accent/15 text-text'
-                : 'border-border text-text-muted hover:border-accent/50 hover:text-text',
+                ? 'border-accent-border bg-accent-subtle text-text'
+                : 'border-border text-text-muted hover:border-accent-border hover:text-text',
             )}
           >
             <Mic size={10} className={dictation ? 'text-accent' : undefined} />
@@ -376,11 +376,11 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           </span>
         ) : running ? (
           <span className="flex items-center gap-1">
-            <kbd className="rounded border border-border px-1! font-sans">Esc</kbd> to interrupt
+            <kbd className="rounded-sm border border-border px-1 font-sans">Esc</kbd> to interrupt
             <button
               type="button"
               onClick={onInterrupt}
-              className="ml-1! inline-flex items-center gap-1 rounded px-1! hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="ml-1 inline-flex items-center gap-1 rounded-sm px-1 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <StopSquare size={9} /> Stop
             </button>
@@ -406,15 +406,15 @@ const askClipboard = (): Promise<boolean> =>
 function AttachmentChip({ attachment, onRemove }: { attachment: VisualAgentAttachment; onRemove?: () => void }) {
   const image = isInlineImage(attachment)
   return (
-    <li className="flex max-w-[220px] items-center gap-1.5 rounded-lg border border-border bg-bg py-1! pl-1! pr-1.5! text-[11.5px] text-text">
+    <li className="flex max-w-[220px] items-center gap-1.5 rounded-lg border border-border bg-bg py-1 pl-1 pr-1.5 text-sm text-text">
       {image ? (
         <img
           src={`data:${attachment.type};base64,${attachment.data}`}
           alt=""
-          className="size-7 shrink-0 rounded object-cover"
+          className="size-7 shrink-0 rounded-sm object-cover"
         />
       ) : (
-        <span className="grid size-7 shrink-0 place-items-center rounded bg-bg-secondary text-text-muted">
+        <span className="grid size-7 shrink-0 place-items-center rounded-sm bg-bg-secondary text-text-muted">
           <FileIcon size={13} />
         </span>
       )}
@@ -426,7 +426,7 @@ function AttachmentChip({ attachment, onRemove }: { attachment: VisualAgentAttac
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${attachment.name}`}
-          className="grid size-4 shrink-0 place-items-center rounded text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="grid size-4 shrink-0 place-items-center rounded-sm text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Close size={9} />
         </button>

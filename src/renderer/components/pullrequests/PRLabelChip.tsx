@@ -24,7 +24,7 @@ export function PRLabelChip({ label }: Props) {
   const fg = readableTextColor(label.color || '888888')
   return (
     <span
-      className="inline-flex items-center rounded-full text-[10px] font-medium leading-none whitespace-nowrap max-w-[140px]"
+      className="inline-flex items-center rounded-full text-xs font-medium leading-none whitespace-nowrap max-w-[140px]"
       style={{
         background: bg,
         color: fg,

@@ -254,7 +254,7 @@ export function FileExplorer({ repoPath }: FileExplorerProps) {
         className="flex items-center justify-between border-b border-border flex-shrink-0"
         style={{ padding: '8px 10px' }}
       >
-        <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+        <span className="text-sm font-medium text-text-muted uppercase tracking-wide">
           Files
         </span>
         <IconButton label="New file in root" onClick={() => handleStartCreate(repoPath)} className="text-accent hover:text-accent-hover">
@@ -270,7 +270,7 @@ export function FileExplorer({ repoPath }: FileExplorerProps) {
       {/* Tree */}
       <div
         ref={treeRef}
-        className="flex-1 overflow-auto text-xs"
+        className="flex-1 overflow-auto text-sm"
         role="tree"
         onKeyDown={handleKeyDown}
         style={{ padding: '4px 0' }}
@@ -355,7 +355,7 @@ function InlineNewFile({
           e.stopPropagation()
         }}
         onBlur={onCancel}
-        className="flex-1 bg-bg text-text text-xs border border-accent rounded outline-none min-w-0"
+        className="flex-1 bg-bg text-text text-sm border border-accent rounded-sm outline-none min-w-0"
         style={{ padding: '1px 4px' }}
         placeholder="filename.ts"
       />
@@ -453,8 +453,8 @@ function TreeNode({
         onContextMenu={(e) => onNodeContextMenu(e, entry)}
         className={`flex items-center gap-1 cursor-pointer select-none group
           hover:bg-bg-tertiary transition-colors
-          ${isActive ? 'bg-accent/15 text-accent' : isSelected ? 'bg-bg-tertiary text-text' : 'text-text'}
-          ${isDragTarget ? 'ring-1 ring-inset ring-accent/50 bg-accent/10' : ''}
+          ${isActive ? 'bg-accent-subtle text-accent' : isSelected ? 'bg-bg-tertiary text-text' : 'text-text'}
+          ${isDragTarget ? 'ring-1 ring-inset ring-accent/50 bg-accent-subtle' : ''}
         `}
         style={{ padding: '3px 8px', paddingLeft: `${depth * 16 + 8}px` }}
         onClick={() => {

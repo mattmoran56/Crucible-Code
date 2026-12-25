@@ -89,7 +89,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Loading PR preview...
       </div>
     )
@@ -117,7 +117,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
         className="flex items-center justify-between bg-bg-tertiary border-b border-border"
         style={{ padding: '4px 12px' }}
       >
-        <span className="text-xs text-text-muted flex items-center gap-2">
+        <span className="text-sm text-text-muted flex items-center gap-2">
           {commits.length} commit{commits.length !== 1 ? 's' : ''} &middot;{' '}
           {files.length} file{files.length !== 1 ? 's' : ''} &middot;{' '}
           <span className="text-success">+{totalAdded}</span>{' '}
@@ -127,7 +127,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
             disabled={refreshing}
             aria-label="Refresh comparison"
             title="Refresh comparison"
-            className="ml-1 text-text-muted hover:text-text disabled:opacity-60 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded"
+            className="ml-1 text-text-muted hover:text-text disabled:opacity-60 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded-sm"
             style={{ padding: '2px 4px' }}
           >
             <svg
@@ -154,11 +154,11 @@ export function PRPreviewPanel({ repoPath }: Props) {
       {/* Commit selector */}
       {(commits.length > 0 || hasWorkingChanges) && (
         <div
-          className="flex items-center gap-2 bg-bg-secondary border-b border-border text-xs"
+          className="flex items-center gap-2 bg-bg-secondary border-b border-border text-sm"
           style={{ padding: '4px 12px' }}
         >
           <select
-            className="bg-bg text-text text-xs border border-border rounded focus:outline-none focus:border-accent cursor-pointer"
+            className="bg-bg text-text text-sm border border-border rounded-sm focus:outline-none focus:border-accent cursor-pointer"
             style={{ padding: '2px 6px', maxWidth: 300 }}
             value={selectedCommitHash || ''}
             onChange={(e) => selectCommit(repoPath, e.target.value || null)}
@@ -178,7 +178,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
           {selectedCommitHash && (
             <div className="flex items-center gap-1 text-text-muted">
               <button
-                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                 style={{ padding: '2px 4px' }}
                 onClick={() => prevCommit(repoPath)}
                 disabled={commitIndex === 0}
@@ -192,7 +192,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
                   : `Commit ${commitIndex + 1} of ${totalEntries}`}
               </span>
               <button
-                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                className="hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                 style={{ padding: '2px 4px' }}
                 onClick={() => nextCommit(repoPath)}
                 disabled={commitIndex === totalEntries - 1}
@@ -207,7 +207,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
 
       {/* Empty state */}
       {files.length === 0 && !loading && (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+        <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
           No changes between this branch and {baseBranch}
         </div>
       )}
@@ -220,12 +220,12 @@ export function PRPreviewPanel({ repoPath }: Props) {
             <>
               <div style={{ width: filesCol.size }} className="flex-shrink-0 flex flex-col min-h-0 border-r border-border">
                 <div
-                  className="flex items-center justify-between bg-bg-tertiary border-b border-border text-xs text-text-muted"
+                  className="flex items-center justify-between bg-bg-tertiary border-b border-border text-sm text-text-muted"
                   style={{ padding: '6px 12px' }}
                 >
                   <span>Files ({displayFiles.length})</span>
                   <button
-                    className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                     onClick={() => setSidebarCollapsed(true)}
                     aria-label="Collapse file list"
                     title="Collapse file list"
@@ -249,7 +249,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
           {sidebarCollapsed && (
             <div className="flex-shrink-0 flex flex-col items-center border-r border-border bg-bg-secondary" style={{ padding: '6px 4px' }}>
               <button
-                className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand file list"
                 title="Expand file list"
@@ -279,11 +279,11 @@ export function PRPreviewPanel({ repoPath }: Props) {
               <>
                 {selectedFilePath && (
                   <div
-                    className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
+                    className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-sm"
                     style={{ padding: '4px 12px' }}
                   >
                     <button
-                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                       style={{ padding: '2px 4px' }}
                       onClick={selectPrevFile}
                       aria-label="Previous file"
@@ -294,7 +294,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
                       {displayFiles.findIndex((f) => f.path === selectedFilePath) + 1} of {displayFiles.length}
                     </span>
                     <button
-                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                      className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
                       style={{ padding: '2px 4px' }}
                       onClick={selectNextFile}
                       aria-label="Next file"
@@ -327,7 +327,7 @@ export function PRPreviewPanel({ repoPath }: Props) {
                     onAddComment={() => {}}
                   />
                 ) : (
-                  <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+                  <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
                     Select a file to view diff
                   </div>
                 )}

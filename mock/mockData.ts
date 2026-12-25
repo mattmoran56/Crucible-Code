@@ -13,7 +13,7 @@ import type {
   PRReviewThread,
   SessionUsage,
   UsageStats,
-  SubscriptionInfo,
+  PlanUsage,
   Note,
   FileEntry,
   ClaudeAccount,
@@ -427,9 +427,17 @@ export const mockUsageStats: UsageStats = {
   totalMessages: 1250,
 }
 
-export const mockSubscription: SubscriptionInfo = {
-  subscriptionType: 'max_5x',
-  rateLimitTier: 'tier_4',
+export const mockPlanUsage: PlanUsage = {
+  subscriptionType: 'max',
+  available: true,
+  limits: [
+    { id: 'session', label: 'Session (5h)', scope: 'session', usedPercentage: 34, resetsAt: Math.floor(Date.now() / 1000) + 12000 },
+    { id: 'week', label: 'Week (all models)', scope: 'week', usedPercentage: 12, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+    { id: 'model:fable', label: 'Fable', scope: 'model', usedPercentage: 71, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+    { id: 'model:opus', label: 'Opus', scope: 'model', usedPercentage: 38, resetsAt: Math.floor(Date.now() / 1000) + 400000 },
+  ],
+  extraUsage: { enabled: true, usedAmount: 12.4, limitAmount: 50, currency: 'USD', usedPercentage: 24.8 },
+  fetchedAt: Date.now(),
 }
 
 // --- Notes ---

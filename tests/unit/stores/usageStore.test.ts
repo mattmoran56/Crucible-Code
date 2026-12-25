@@ -5,21 +5,21 @@ import { useToastStore } from '../../../src/renderer/stores/toastStore'
 
 const getSession = vi.fn()
 const getStats = vi.fn()
-const getSubscription = vi.fn()
+const getPlan = vi.fn()
 
 beforeEach(() => {
   getSession.mockReset()
   getStats.mockReset()
-  getSubscription.mockReset()
+  getPlan.mockReset()
   ;(window as any).api = {
     usage: {
       getSession,
       getStats,
-      getSubscription,
+      getPlan,
       onSessionUpdate: () => () => {},
     },
   }
-  useUsageStore.setState({ sessionUsages: {}, stats: null, subscription: null, statsLoading: false })
+  useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false, statsLoading: false })
   useProjectStore.setState({ projects: [], activeProjectId: null, claudeAccounts: [] } as any)
   useToastStore.setState({ toasts: [] })
 })
@@ -86,17 +86,77 @@ describe('usageStore.fetchStats', () => {
   })
 })
 
-describe('usageStore.fetchSubscription', () => {
-  it('stores the result on success', async () => {
-    getSubscription.mockResolvedValue({ subscriptionType: 'pro' })
-    await useUsageStore.getState().fetchSubscription()
-    expect(useUsageStore.getState().subscription).toEqual({ subscriptionType: 'pro' })
+const plan = (usedPercentage: number): any => ({
+  subscriptionType: 'max',
+  available: true,
+  limits: [{ id: 'model:fable', label: 'Fable', scope: 'model', usedPercentage, resetsAt: null }],
+  extraUsage: null,
+  fetchedAt: 1,
+})
+
+function activateAccount(id: string, configDir: string) {
+  useProjectStore.setState({
+    projects: [{ id: `p-${id}`, name: id, repoPath: `/${id}`, claudeAccountId: id } as any],
+    activeProjectId: `p-${id}`,
+    claudeAccounts: [{ id, label: id, configDir } as any],
+  } as any)
+}
+
+describe('usageStore.fetchPlanUsage', () => {
+  it('stores the answer for the active account and passes force through', async () => {
+    activateAccount('work', '/work-cfg')
+    getPlan.mockResolvedValue(plan(71))
+    const pending = useUsageStore.getState().fetchPlanUsage({ force: true })
+    expect(useUsageStore.getState().planUsageLoading).toBe(true)
+    await pending
+    expect(getPlan).toHaveBeenCalledWith('/work-cfg', { force: true })
+    expect(useUsageStore.getState().planUsage).toEqual(plan(71))
+    expect(useUsageStore.getState().planUsageLoading).toBe(false)
   })
 
-  it('emits a toast on error', async () => {
-    getSubscription.mockRejectedValue('string-error')
-    await useUsageStore.getState().fetchSubscription()
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error' })
+  it('keeps the previous answer when the CLI has none', async () => {
+    getPlan.mockResolvedValueOnce(plan(71)).mockResolvedValueOnce(null)
+    await useUsageStore.getState().fetchPlanUsage()
+    await useUsageStore.getState().fetchPlanUsage()
+    expect(getPlan).toHaveBeenLastCalledWith(undefined, { force: undefined })
+    expect(useUsageStore.getState().planUsage).toEqual(plan(71))
+  })
+
+  it('ignores a late answer for an account that is no longer active', async () => {
+    const answer: Record<string, (v: any) => void> = {}
+    getPlan.mockImplementation((dir: string) => new Promise((r) => { answer[dir] = r }))
+    activateAccount('a', '/a-cfg')
+    const first = useUsageStore.getState().fetchPlanUsage()
+    activateAccount('b', '/b-cfg')
+    const second = useUsageStore.getState().fetchPlanUsage()
+
+    answer['/a-cfg'](plan(10))
+    await first
+    expect(useUsageStore.getState().planUsage).toBeNull()
+    expect(useUsageStore.getState().planUsageLoading).toBe(true)
+
+    answer['/b-cfg'](plan(20))
+    await second
+    expect(useUsageStore.getState().planUsage).toEqual(plan(20))
+    expect(useUsageStore.getState().planUsageLoading).toBe(false)
+  })
+
+  it("clears the previous account's limits as soon as the account changes", async () => {
+    activateAccount('a', '/a-cfg')
+    getPlan.mockResolvedValueOnce(plan(10)).mockResolvedValueOnce(null)
+    await useUsageStore.getState().fetchPlanUsage()
+    activateAccount('b', '/b-cfg')
+    await useUsageStore.getState().fetchPlanUsage()
+    expect(useUsageStore.getState().planUsage).toBeNull()
+  })
+
+  it('toasts and keeps the previous answer when the call rejects', async () => {
+    getPlan.mockResolvedValueOnce(plan(10)).mockRejectedValueOnce(new Error('offline'))
+    await useUsageStore.getState().fetchPlanUsage()
+    await useUsageStore.getState().fetchPlanUsage()
+    expect(useUsageStore.getState().planUsage).toEqual(plan(10))
+    expect(useUsageStore.getState().planUsageLoading).toBe(false)
+    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'offline' })
   })
 })
 
@@ -130,44 +190,6 @@ describe('usageStore loading and account resolution', () => {
       totalSessions: 2,
       totalMessages: 9,
     })
-  })
-
-  it('fetchSubscription passes the active account configDir', async () => {
-    useProjectStore.setState({
-      projects: [{ id: 'p1', name: 'A', repoPath: '/a', claudeAccountId: 'acc-1' } as any],
-      activeProjectId: 'p1',
-      claudeAccounts: [{ id: 'acc-1', label: 'Work', configDir: '/work-cfg' } as any],
-    } as any)
-    getSubscription.mockResolvedValue({ subscriptionType: 'max', rateLimitTier: 'high' })
-    await useUsageStore.getState().fetchSubscription()
-    expect(getSubscription).toHaveBeenCalledWith('/work-cfg')
-  })
-
-  it('fetchSubscription passes undefined when the project has no linked account', async () => {
-    useProjectStore.setState({
-      projects: [{ id: 'p1', name: 'A', repoPath: '/a' } as any],
-      activeProjectId: 'p1',
-      claudeAccounts: [{ id: 'acc-1', label: 'Work', configDir: '/work-cfg' } as any],
-    } as any)
-    getSubscription.mockResolvedValue(null)
-    await useUsageStore.getState().fetchSubscription()
-    expect(getSubscription).toHaveBeenCalledWith(undefined)
-  })
-
-  it('fetchSubscription stores a null result verbatim', async () => {
-    useUsageStore.setState({ subscription: { subscriptionType: 'pro', rateLimitTier: null } as any })
-    getSubscription.mockResolvedValue(null)
-    await useUsageStore.getState().fetchSubscription()
-    expect(useUsageStore.getState().subscription).toBeNull()
-  })
-
-  it('fetchSubscription failure keeps the previous subscription', async () => {
-    const prior: any = { subscriptionType: 'pro', rateLimitTier: null }
-    useUsageStore.setState({ subscription: prior })
-    getSubscription.mockRejectedValue(new Error('offline'))
-    await useUsageStore.getState().fetchSubscription()
-    expect(useUsageStore.getState().subscription).toEqual(prior)
-    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'offline' })
   })
 
   it('resolves no configDir when the referenced account record is missing', async () => {
@@ -212,12 +234,12 @@ describe('usageStore session usage isolation', () => {
     })
   })
 
-  it('updateSessionUsage leaves stats and subscription untouched', () => {
+  it('updateSessionUsage leaves stats and plan usage untouched', () => {
     const stats: any = { dailyActivity: [], totalSessions: 1, totalMessages: 2 }
-    const subscription: any = { subscriptionType: 'pro', rateLimitTier: null }
-    useUsageStore.setState({ stats, subscription })
+    const planUsage = plan(5)
+    useUsageStore.setState({ stats, planUsage })
     useUsageStore.getState().updateSessionUsage({ sessionId: 's1' } as any)
     expect(useUsageStore.getState().stats).toEqual(stats)
-    expect(useUsageStore.getState().subscription).toEqual(subscription)
+    expect(useUsageStore.getState().planUsage).toEqual(planUsage)
   })
 })

@@ -26,11 +26,11 @@ export function CodeBlock({ code, lang, className }: { code: string; lang: strin
   return (
     <div className={cn('group relative min-w-0 overflow-hidden rounded-md border border-border bg-bg-tertiary', className)}>
       {lang ? (
-        <span className="pointer-events-none absolute right-2 top-1 select-none font-mono text-[10px] text-text-muted">
+        <span className="pointer-events-none absolute right-2 top-1 select-none font-mono text-xs text-text-muted">
           {lang}
         </span>
       ) : null}
-      <pre className="overflow-x-auto px-3! py-2.5! font-mono text-[11.5px] leading-relaxed text-text">
+      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-sm leading-relaxed text-text">
         <code {...(lang ? { 'data-lang': lang } : {})}>
           {tokens
             ? tokens.map((line, i) => (

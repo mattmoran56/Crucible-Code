@@ -87,7 +87,7 @@ function NavGroup({
     <div style={{ marginBottom: 16 }}>
       {label && (
         <p
-          className="text-[10px] font-medium text-text-muted uppercase tracking-wide"
+          className="text-xs font-medium text-text-muted uppercase tracking-wide"
           style={{ padding: '4px 10px', marginBottom: 4 }}
         >
           {label}
@@ -101,7 +101,7 @@ function NavGroup({
               key={item.id}
               type="button"
               onClick={() => onChange(item.id)}
-              className={`text-left text-xs rounded-md transition-colors ${
+              className={`text-left text-sm rounded-md transition-colors ${
                 isActive
                   ? 'bg-bg-tertiary text-accent font-medium'
                   : 'text-text hover:bg-bg-tertiary'

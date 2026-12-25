@@ -291,7 +291,7 @@ export function EditorWorkspace() {
 
   if (!repoPath) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-base">
         No project selected
       </div>
     )
@@ -299,7 +299,7 @@ export function EditorWorkspace() {
 
   if (columns.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-base">
         Loading editor...
       </div>
     )

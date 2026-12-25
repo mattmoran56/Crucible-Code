@@ -37,7 +37,7 @@ export function NotionIntegrationSettings({ projects }: Props) {
       <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>
         Notion Integration
       </h1>
-      <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>
+      <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>
         Poll a Notion database every 5 seconds for new tasks. For each new task matching the
         configured filter, Crucible automatically creates a session and types a startup prompt into
         the agent terminal. Available placeholders:{' '}
@@ -177,8 +177,8 @@ function ProjectCard({ project }: ProjectCardProps) {
     <div className="border border-border rounded-md" style={{ padding: '10px 14px' }}>
       <div className="flex items-center justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-text truncate">{project.name}</p>
-          <p className="text-[10px] text-text-muted truncate">{summary}</p>
+          <p className="text-sm font-medium text-text truncate">{project.name}</p>
+          <p className="text-xs text-text-muted truncate">{summary}</p>
         </div>
         <div className="flex items-center gap-2">
           <ToggleGroup
@@ -211,7 +211,7 @@ function ProjectCard({ project }: ProjectCardProps) {
             onChange={(e) => setDraft({ ...draft, apiToken: e.target.value })}
             onBlur={() => handleSave()}
           />
-          <p className="text-[10px] text-text-muted" style={{ marginTop: -8 }}>
+          <p className="text-xs text-text-muted" style={{ marginTop: -8 }}>
             Create an internal integration token at{' '}
             <span className="font-mono">notion.so/profile/integrations</span> and share your
             database with it.
@@ -226,10 +226,10 @@ function ProjectCard({ project }: ProjectCardProps) {
           />
 
           <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={handleTest} disabled={testing || !draft.apiToken || !draft.databaseId} className="border border-border">
+            <Button variant="secondary" size="sm" onClick={handleTest} disabled={testing || !draft.apiToken || !draft.databaseId} >
               {testing ? 'Testing…' : 'Test connection'}
             </Button>
-            {savedFlash && <span className="text-[10px] text-text-muted self-center">Saved</span>}
+            {savedFlash && <span className="text-xs text-text-muted self-center">Saved</span>}
           </div>
 
           <FilterGroupsEditor
@@ -255,7 +255,7 @@ function ProjectCard({ project }: ProjectCardProps) {
           />
 
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">
+            <label className="block text-sm text-text-muted mb-1.5">
               Append on pickup (markdown, optional)
             </label>
             <textarea
@@ -264,20 +264,20 @@ function ProjectCard({ project }: ProjectCardProps) {
               onBlur={() => handleSave()}
               rows={2}
               placeholder="Picked up by Crucible — branch {{branch}}"
-              className="w-full bg-bg border border-border rounded-md text-xs text-text font-mono focus:outline-none focus:border-accent"
+              className="w-full bg-bg border border-border rounded-md text-sm text-text font-mono focus:outline-none focus:border-accent"
               style={{ padding: '8px 14px', resize: 'vertical' }}
             />
           </div>
 
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">Startup prompt template</label>
+            <label className="block text-sm text-text-muted mb-1.5">Startup prompt template</label>
             <textarea
               value={draft.startupPromptTemplate}
               onChange={(e) => setDraft({ ...draft, startupPromptTemplate: e.target.value })}
               onBlur={() => handleSave()}
               rows={2}
               placeholder="/notion-ticket {{taskUrl}}"
-              className="w-full bg-bg border border-border rounded-md text-xs text-text font-mono focus:outline-none focus:border-accent"
+              className="w-full bg-bg border border-border rounded-md text-sm text-text font-mono focus:outline-none focus:border-accent"
               style={{ padding: '8px 14px', resize: 'vertical' }}
             />
           </div>
@@ -292,7 +292,7 @@ function ProjectCard({ project }: ProjectCardProps) {
 
           {schema && schema.properties.some((p) => p.type === 'title') && (
             <div>
-              <label className="block text-xs text-text-muted mb-1.5">Title property</label>
+              <label className="block text-sm text-text-muted mb-1.5">Title property</label>
               <select
                 value={draft.titlePropertyName ?? schema.titlePropertyName}
                 onChange={(e) => {
@@ -300,7 +300,7 @@ function ProjectCard({ project }: ProjectCardProps) {
                   setDraft({ ...draft, titlePropertyName })
                   handleSave({ titlePropertyName })
                 }}
-                className="bg-bg border border-border rounded-md text-xs text-text px-3 py-2 focus:outline-none focus:border-accent"
+                className="bg-bg border border-border rounded-md text-sm text-text px-3 py-2 focus:outline-none focus:border-accent"
               >
                 {schema.properties
                   .filter((p) => p.type === 'title')
@@ -313,7 +313,7 @@ function ProjectCard({ project }: ProjectCardProps) {
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-text">
+          <label className="flex items-center gap-2 text-sm text-text">
             <input
               type="checkbox"
               checked={backfill}
@@ -371,23 +371,23 @@ function FilterGroupsEditor({ schema, apiToken, groups, onChange }: FilterGroups
   return (
     <div>
       <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
-        <label className="text-xs text-text-muted">
+        <label className="text-sm text-text-muted">
           {isMulti
             ? 'Filter groups — match any group (groups ORed; conditions ANDed)'
             : 'Filters (ANDed; empty = no filter)'}
         </label>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           onClick={addGroup}
-          className="border border-border"
+          
           style={{ padding: '2px 8px' }}
         >
           + Add group
         </Button>
       </div>
       {groups.length === 0 && (
-        <p className="text-[10px] text-text-muted italic">No filter — every row in the database is picked up.</p>
+        <p className="text-xs text-text-muted italic">No filter — every row in the database is picked up.</p>
       )}
       <div className="flex flex-col gap-2">
         {groups.map((group, gi) => (
@@ -395,7 +395,7 @@ function FilterGroupsEditor({ schema, apiToken, groups, onChange }: FilterGroups
             {gi > 0 && (
               <div className="flex items-center gap-2" style={{ margin: '4px 0' }}>
                 <div className="flex-1 border-t border-border" />
-                <span className="text-[10px] uppercase tracking-wider text-text-muted font-medium">OR</span>
+                <span className="text-xs uppercase tracking-wider text-text-muted font-medium">OR</span>
                 <div className="flex-1 border-t border-border" />
               </div>
             )}
@@ -405,7 +405,7 @@ function FilterGroupsEditor({ schema, apiToken, groups, onChange }: FilterGroups
             >
               {isMulti && (
                 <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
-                  <span className="text-[11px] text-text-muted">Group {gi + 1}</span>
+                  <span className="text-xs text-text-muted">Group {gi + 1}</span>
                   <IconButton
                     label="Remove group"
                     size="sm"
@@ -461,13 +461,13 @@ function FilterEditor({ schema, apiToken, filters, onChange }: FilterEditorProps
   return (
     <div>
       <div className="flex justify-end" style={{ marginBottom: 6 }}>
-        <Button variant="ghost" size="sm" onClick={add} className="border border-border" style={{ padding: '2px 8px' }}>
+        <Button variant="secondary" size="sm" onClick={add}  style={{ padding: '2px 8px' }}>
           + Add condition
         </Button>
       </div>
       <div className="flex flex-col gap-2">
         {filters.length === 0 && (
-          <p className="text-[10px] text-text-muted italic">No conditions — this group matches everything.</p>
+          <p className="text-xs text-text-muted italic">No conditions — this group matches everything.</p>
         )}
         {filters.map((f, i) => {
           const isSubFilterMode = f.type === 'relation' && !!f.subFilter
@@ -494,7 +494,7 @@ function FilterEditor({ schema, apiToken, filters, onChange }: FilterEditorProps
                     value: '',
                   })
                 }}
-                className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+                className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
               >
                 {propertyOptions.map((p) => (
                   <option key={p.name} value={p.name}>
@@ -507,7 +507,7 @@ function FilterEditor({ schema, apiToken, filters, onChange }: FilterEditorProps
                 value={f.property}
                 onChange={(e) => updateAt(i, { property: e.target.value })}
                 placeholder="property name"
-                className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+                className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
               />
             )}
             <select
@@ -520,7 +520,7 @@ function FilterEditor({ schema, apiToken, filters, onChange }: FilterEditorProps
                   operator: allowed.has(f.operator) ? f.operator : defaultOperatorForType(nextType),
                 })
               }}
-              className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+              className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
             >
               {PROPERTY_TYPE_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -532,7 +532,7 @@ function FilterEditor({ schema, apiToken, filters, onChange }: FilterEditorProps
               <select
                 value={f.operator}
                 onChange={(e) => updateAt(i, { operator: e.target.value as NotionFilterOperator })}
-                className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+                className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
               >
                 {FILTER_OPERATORS.map((op) => (
                   <option key={op.value} value={op.value}>
@@ -594,7 +594,7 @@ function FilterValueInput({
       <select
         value={String(filter.value ?? '')}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       >
         <option value="">—</option>
         {prop.options.map((o) => (
@@ -626,7 +626,7 @@ function FilterValueInput({
       <select
         value={String(filter.value ?? 'false')}
         onChange={(e) => onChange(e.target.value === 'true')}
-        className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       >
         <option value="true">checked</option>
         <option value="false">unchecked</option>
@@ -638,7 +638,7 @@ function FilterValueInput({
       value={String(filter.value ?? '')}
       onChange={(e) => onChange(e.target.value)}
       placeholder="value"
-      className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+      className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
     />
   )
 }
@@ -705,7 +705,7 @@ function RelationValueOrSubFilter({
 
   return (
     <div className="flex items-center gap-2 flex-1">
-      <div className="flex border border-border rounded-md overflow-hidden text-[11px] shrink-0">
+      <div className="flex border border-border rounded-md overflow-hidden text-xs shrink-0">
         <button
           type="button"
           onClick={() => mode === 'sub' && exitSubMode()}
@@ -775,7 +775,7 @@ function SubFilterRow({
   }, [propertyOptions.length, prop?.name])
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[11px] text-text-muted" style={{ minWidth: 40 }}>where</span>
+      <span className="text-xs text-text-muted" style={{ minWidth: 40 }}>where</span>
       {propertyOptions.length > 0 ? (
         <select
           value={filter.property}
@@ -791,7 +791,7 @@ function SubFilterRow({
                 nextType === 'formula' || nextType === 'rollup' ? p?.formulaResultType : undefined,
             })
           }}
-          className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+          className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
         >
           {propertyOptions.map((p) => (
             <option key={p.name} value={p.name}>
@@ -800,12 +800,12 @@ function SubFilterRow({
           ))}
         </select>
       ) : (
-        <span className="text-[11px] text-text-muted italic">Loading related schema…</span>
+        <span className="text-xs text-text-muted italic">Loading related schema…</span>
       )}
       <select
         value={filter.operator}
         onChange={(e) => patch({ operator: e.target.value as NotionFilterOperator })}
-        className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       >
         {FILTER_OPERATORS.map((op) => (
           <option key={op.value} value={op.value}>
@@ -824,7 +824,7 @@ function SubFilterRow({
           <select
             value={String(filter.value ?? '')}
             onChange={(e) => patch({ value: e.target.value })}
-            className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+            className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
           >
             <option value="">—</option>
             {prop.options.map((o) => (
@@ -837,7 +837,7 @@ function SubFilterRow({
           <select
             value={String(filter.value ?? 'false')}
             onChange={(e) => patch({ value: e.target.value === 'true' })}
-            className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+            className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
           >
             <option value="true">checked</option>
             <option value="false">unchecked</option>
@@ -847,7 +847,7 @@ function SubFilterRow({
             value={String(filter.value ?? '')}
             onChange={(e) => patch({ value: e.target.value })}
             placeholder="value"
-            className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+            className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
           />
         ))}
     </div>
@@ -897,7 +897,7 @@ function PeopleValueInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder="user id"
         title={`Couldn't fetch users: ${error}`}
-        className="flex-1 bg-bg border border-danger rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="flex-1 bg-bg border border-danger rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       />
     )
   }
@@ -905,7 +905,7 @@ function PeopleValueInput({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+      className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
     >
       <option value="">{users ? '—' : 'Loading users…'}</option>
       {(users ?? []).map((u) => (
@@ -962,7 +962,7 @@ function RelationValueInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder="page id"
         title={`Couldn't fetch related pages: ${error}`}
-        className="flex-1 bg-bg border border-danger rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="flex-1 bg-bg border border-danger rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       />
     )
   }
@@ -970,7 +970,7 @@ function RelationValueInput({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+      className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
     >
       <option value="">{options ? '—' : 'Loading…'}</option>
       {(options ?? []).map((o) => (
@@ -1004,10 +1004,10 @@ function UpdatesEditor({ schema, updates, onChange }: UpdatesEditorProps) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-xs text-text-muted">
+        <label className="text-sm text-text-muted">
           Property updates on pickup (placeholders ok)
         </label>
-        <Button variant="ghost" size="sm" onClick={add} className="border border-border" style={{ padding: '2px 8px' }}>
+        <Button variant="secondary" size="sm" onClick={add}  style={{ padding: '2px 8px' }}>
           + Add
         </Button>
       </div>
@@ -1024,7 +1024,7 @@ function UpdatesEditor({ schema, updates, onChange }: UpdatesEditorProps) {
                     type: (prop?.type as NotionPropertyType) ?? u.type,
                   })
                 }}
-                className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+                className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
               >
                 {propertyOptions.map((p) => (
                   <option key={p.name} value={p.name}>
@@ -1037,13 +1037,13 @@ function UpdatesEditor({ schema, updates, onChange }: UpdatesEditorProps) {
                 value={u.property}
                 onChange={(e) => updateAt(i, { property: e.target.value })}
                 placeholder="property name"
-                className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+                className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
               />
             )}
             <select
               value={u.type}
               onChange={(e) => updateAt(i, { type: e.target.value as NotionPropertyType })}
-              className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+              className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
             >
               {PROPERTY_TYPE_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -1084,7 +1084,7 @@ function UpdateValueInput({
       <select
         value={update.value}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+        className="bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
       >
         <option value="">—</option>
         {prop.options.map((o) => (
@@ -1100,7 +1100,7 @@ function UpdateValueInput({
       value={update.value}
       onChange={(e) => onChange(e.target.value)}
       placeholder="value (placeholders ok)"
-      className="flex-1 bg-bg border border-border rounded-md text-xs text-text px-2 py-1.5 focus:outline-none focus:border-accent"
+      className="flex-1 bg-bg border border-border rounded-md text-sm text-text px-2 py-1.5 focus:outline-none focus:border-accent"
     />
   )
 }
@@ -1199,20 +1199,20 @@ function McpPromptBlock({ projectId, configPath }: McpPromptBlockProps) {
     <div className="border border-border rounded-md" style={{ padding: '8px 12px', marginTop: 4 }}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="text-xs text-text font-medium flex items-center justify-between w-full focus:outline-none"
+        className="text-sm text-text font-medium flex items-center justify-between w-full focus:outline-none"
       >
         <span>Set up automatically via Notion MCP</span>
         <span className="text-text-muted">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <div className="flex flex-col gap-2" style={{ marginTop: 8 }}>
-          <p className="text-[10px] text-text-muted">
+          <p className="text-xs text-text-muted">
             Paste one of these prompts into a Claude (or other) coding agent that has the Notion MCP
             and filesystem tools. The agent will create / locate the database, ask you for a token,
             and edit Crucible's config file directly — Crucible reloads within 5s.
           </p>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-text">Create a new Notion database</span>
+            <span className="text-xs text-text">Create a new Notion database</span>
             <Button
               variant="ghost"
               size="sm"
@@ -1224,7 +1224,7 @@ function McpPromptBlock({ projectId, configPath }: McpPromptBlockProps) {
             </Button>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-text">
+            <span className="text-xs text-text">
               Use my existing database <span className="text-text-muted">(replace <code>&lt;DB NAME&gt;</code>)</span>
             </span>
             <Button
@@ -1238,7 +1238,7 @@ function McpPromptBlock({ projectId, configPath }: McpPromptBlockProps) {
             </Button>
           </div>
           {configPath && (
-            <p className="text-[10px] text-text-muted font-mono truncate" title={configPath}>
+            <p className="text-xs text-text-muted font-mono truncate" title={configPath}>
               {configPath}
             </p>
           )}

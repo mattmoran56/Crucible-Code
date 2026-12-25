@@ -40,8 +40,8 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
         style={{ padding: '24px 24px 48px' }}
       >
         <div style={{ marginBottom: 24 }}>
-          <h1 className="text-xl font-semibold text-text">Settings</h1>
-          <p className="text-sm text-text-muted mt-1">
+          <h1 className="text-lg font-semibold text-text">Settings</h1>
+          <p className="text-base text-text-muted mt-1">
             Web settings are stored on this device. Project settings apply to the connected desktop
             instance.
           </p>
@@ -49,7 +49,7 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
 
         {error && (
           <div
-            className="text-xs text-danger rounded border border-danger/30 bg-danger/10 mb-6"
+            className="text-sm text-danger rounded-sm border border-danger-border bg-danger-subtle mb-6"
             style={{ padding: '8px 12px' }}
           >
             {error}
@@ -62,14 +62,14 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
           style={{ marginBottom: 24 }}
         >
           <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-            <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
+            <h2 className="text-xs uppercase tracking-wider text-text-muted font-medium">
               Appearance
             </h2>
           </div>
           <div style={{ padding: '4px 0' }}>
             <div style={{ padding: '14px 20px 10px' }}>
-              <div className="text-base md:text-sm text-text">Theme</div>
-              <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
+              <div className="text-base md:text-base text-text">Theme</div>
+              <div className="text-base md:text-sm text-text-muted mt-1 leading-relaxed">
                 Applies to this browser only. Independent from your desktop theme.
               </div>
             </div>
@@ -84,13 +84,13 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
             style={{ marginBottom: 24 }}
           >
             <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-              <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
+              <h2 className="text-xs uppercase tracking-wider text-text-muted font-medium">
                 Security
               </h2>
             </div>
             <div style={{ padding: '20px' }}>
-              <div className="text-base md:text-sm text-text">Safety number</div>
-              <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
+              <div className="text-base md:text-base text-text">Safety number</div>
+              <div className="text-base md:text-sm text-text-muted mt-1 leading-relaxed">
                 Compare this with the number on your desktop. They must match — if they don't, the
                 connection was tampered with.
               </div>
@@ -119,7 +119,7 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
           style={{ marginBottom: 24 }}
         >
           <div className="border-b border-border" style={{ padding: '14px 20px' }}>
-            <h2 className="text-[11px] uppercase tracking-wider text-text-muted font-medium">
+            <h2 className="text-xs uppercase tracking-wider text-text-muted font-medium">
               Automation
             </h2>
           </div>
@@ -133,8 +133,8 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
                   className="w-5 h-5 mt-0.5 shrink-0"
                 />
                 <div className="min-w-0">
-                  <div className="text-base md:text-sm text-text">Notion ticket pickup</div>
-                  <div className="text-sm md:text-xs text-text-muted mt-1 leading-relaxed">
+                  <div className="text-base md:text-base text-text">Notion ticket pickup</div>
+                  <div className="text-base md:text-sm text-text-muted mt-1 leading-relaxed">
                     Automatically spawn sessions when matching Notion tickets are flagged on the
                     desktop. The picker continues running on the desktop — this toggle just
                     enables/disables it.
@@ -142,7 +142,7 @@ export function SettingsPanel({ projectId }: { projectId: string }) {
                 </div>
               </label>
             ) : (
-              <div className="text-xs text-text-muted">Loading…</div>
+              <div className="text-sm text-text-muted">Loading…</div>
             )}
           </div>
         </section>

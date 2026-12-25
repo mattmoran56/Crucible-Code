@@ -73,7 +73,7 @@ export function DynamicTerminalPanel({ tabId, visible, overrideCwd, overrideSess
 
   if (allInstances.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Starting…
       </div>
     )

@@ -142,7 +142,7 @@ function TreeNode({
         <div
           role="treeitem"
           aria-expanded={!isCollapsed}
-          className="flex items-center gap-1 text-xs text-text-muted cursor-pointer hover:bg-bg-tertiary select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+          className="flex items-center gap-1 text-sm text-text-muted cursor-pointer hover:bg-bg-tertiary select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
           style={{ padding: '4px 12px', paddingLeft: 12 + depth * 16 }}
           tabIndex={0}
           onClick={() => onToggleCollapse(node.fullPath)}
@@ -191,8 +191,8 @@ function TreeNode({
     <div
       role="treeitem"
       aria-selected={isSelected}
-      className={`flex items-center gap-2 text-xs cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
-        isSelected ? 'bg-accent/10 text-accent' : 'hover:bg-bg-tertiary'
+      className={`flex items-center gap-2 text-sm cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+        isSelected ? 'bg-accent-subtle text-accent' : 'hover:bg-bg-tertiary'
       } ${isViewed ? 'opacity-60' : ''}`}
       style={{ padding: '6px 12px', paddingLeft: 12 + depth * 16 }}
       tabIndex={0}
@@ -205,7 +205,7 @@ function TreeNode({
       }}
     >
       <button
-        className="flex-shrink-0 text-text-muted hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+        className="flex-shrink-0 text-text-muted hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
         onClick={(e) => {
           e.stopPropagation()
           onToggleViewed(file.path)
@@ -231,7 +231,7 @@ function TreeNode({
       {hasUnresolved && (
         <span className="flex-shrink-0 w-2 h-2 rounded-full bg-danger" title="Has unresolved comments" />
       )}
-      <span className="ml-auto flex gap-1 text-[10px]">
+      <span className="ml-auto flex gap-1 text-xs">
         {file.additions > 0 && <span className="text-success">+{file.additions}</span>}
         {file.deletions > 0 && <span className="text-danger">-{file.deletions}</span>}
       </span>

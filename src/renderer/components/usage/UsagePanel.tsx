@@ -24,8 +24,8 @@ function RateLimitBar({ label, window: w }: { label: string; window: RateLimitWi
   return (
     <div style={{ padding: '0 12px', marginBottom: 12 }}>
       <div className="flex items-center justify-between" style={{ marginBottom: 4 }}>
-        <span className="text-xs text-text-muted">{label}</span>
-        <span className="text-xs text-text-muted">
+        <span className="text-sm text-text-muted">{label}</span>
+        <span className="text-sm text-text-muted">
           resets in {formatTimeUntil(w.resetsAt)}
         </span>
       </div>
@@ -43,7 +43,7 @@ function RateLimitBar({ label, window: w }: { label: string; window: RateLimitWi
         />
       </div>
       <div className="text-right" style={{ marginTop: 2 }}>
-        <span className="text-xs font-medium" style={{ color: barColor(pct) }}>
+        <span className="text-sm font-medium" style={{ color: barColor(pct) }}>
           {pct}%
         </span>
       </div>
@@ -77,7 +77,7 @@ function WeekSummary({ dailyActivity }: { dailyActivity: DailyActivity[] }) {
 
   return (
     <div style={{ padding: '0 12px' }}>
-      <div className="text-xs text-text-muted" style={{ marginBottom: 6 }}>
+      <div className="text-sm text-text-muted" style={{ marginBottom: 6 }}>
         Last 7 days
       </div>
       <div className="grid grid-cols-3 gap-2">
@@ -92,11 +92,11 @@ function WeekSummary({ dailyActivity }: { dailyActivity: DailyActivity[] }) {
 function StatBox({ label, value }: { label: string; value: string }) {
   return (
     <div
-      className="rounded border border-border text-center"
+      className="rounded-sm border border-border text-center"
       style={{ padding: '6px 4px' }}
     >
-      <div className="text-sm font-medium text-text">{value}</div>
-      <div className="text-xs text-text-muted" style={{ marginTop: 2 }}>{label}</div>
+      <div className="text-base font-medium text-text">{value}</div>
+      <div className="text-sm text-text-muted" style={{ marginTop: 2 }}>{label}</div>
     </div>
   )
 }
@@ -147,7 +147,7 @@ export function UsagePanel() {
           style={{ padding: '8px 12px' }}
         >
           <span
-            className="text-xs font-medium rounded-full"
+            className="text-sm font-medium rounded-full"
             style={{
               padding: '2px 8px',
               background: 'var(--color-accent)',
@@ -161,14 +161,14 @@ export function UsagePanel() {
 
       {/* Rate limits section */}
       <div style={{ paddingTop: 10, paddingBottom: 2 }}>
-        <div className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
+        <div className="text-sm font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
           Rate Limits
         </div>
 
         {rateLimits?.fiveHour ? (
           <RateLimitBar label="5-hour window" window={rateLimits.fiveHour} />
         ) : (
-          <div className="text-xs text-text-muted" style={{ padding: '0 12px', marginBottom: 12 }}>
+          <div className="text-sm text-text-muted" style={{ padding: '0 12px', marginBottom: 12 }}>
             5-hour: no data
           </div>
         )}
@@ -176,7 +176,7 @@ export function UsagePanel() {
         {rateLimits?.sevenDay ? (
           <RateLimitBar label="7-day window" window={rateLimits.sevenDay} />
         ) : (
-          <div className="text-xs text-text-muted" style={{ padding: '0 12px', marginBottom: 12 }}>
+          <div className="text-sm text-text-muted" style={{ padding: '0 12px', marginBottom: 12 }}>
             7-day: no data
           </div>
         )}
@@ -184,7 +184,7 @@ export function UsagePanel() {
 
       {/* Session cost */}
       <div className="border-t border-border" style={{ paddingTop: 10, paddingBottom: 10 }}>
-        <div className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
+        <div className="text-sm font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
           Active Session
         </div>
 
@@ -202,7 +202,7 @@ export function UsagePanel() {
             </div>
           </div>
         ) : (
-          <div className="text-xs text-text-muted" style={{ padding: '0 12px' }}>
+          <div className="text-sm text-text-muted" style={{ padding: '0 12px' }}>
             {activeSessionId ? 'Waiting for data...' : 'No active session'}
           </div>
         )}
@@ -210,18 +210,18 @@ export function UsagePanel() {
 
       {/* Weekly summary */}
       <div className="border-t border-border" style={{ paddingTop: 10, paddingBottom: 10 }}>
-        <div className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
+        <div className="text-sm font-medium text-text-muted uppercase tracking-wide" style={{ padding: '0 12px', marginBottom: 8 }}>
           This Week
         </div>
 
         {statsLoading ? (
-          <div className="text-xs text-text-muted" style={{ padding: '0 12px' }}>
+          <div className="text-sm text-text-muted" style={{ padding: '0 12px' }}>
             Loading...
           </div>
         ) : stats ? (
           <WeekSummary dailyActivity={stats.dailyActivity} />
         ) : (
-          <div className="text-xs text-text-muted" style={{ padding: '0 12px' }}>
+          <div className="text-sm text-text-muted" style={{ padding: '0 12px' }}>
             No stats available
           </div>
         )}

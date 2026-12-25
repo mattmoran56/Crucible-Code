@@ -125,16 +125,16 @@ export function PRDeskBar() {
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} aria-hidden>
             <polyline points="6 9 12 15 18 9" />
           </svg>
-          <h2 className="text-xs font-medium uppercase tracking-wide">Pull Requests</h2>
+          <h2 className="text-sm font-medium uppercase tracking-wide">Pull Requests</h2>
         </button>
-        <span className="text-[10px] text-text-muted tabular-nums">
+        <span className="text-xs text-text-muted tabular-nums">
           {data.prs.length} open · {mineCount} mine
         </span>
         {data.error && (
-          <span className="text-[10px] text-danger truncate" title={data.error}>Couldn’t load PRs</span>
+          <span className="text-xs text-danger truncate" title={data.error}>Couldn’t load PRs</span>
         )}
         {!data.error && data.notionError && (
-          <span className="text-[10px] text-warning truncate" title={data.notionError}>Some Notion tickets didn’t load</span>
+          <span className="text-xs text-warning truncate" title={data.notionError}>Some Notion tickets didn’t load</span>
         )}
 
         <div className="ml-auto flex items-center gap-2">
@@ -169,7 +169,7 @@ export function PRDeskBar() {
 
       {showBody && (
         !data.hasLoaded ? (
-          <p className="text-text-muted text-xs text-center" style={{ padding: 16 }}>Loading…</p>
+          <p className="text-text-muted text-sm text-center" style={{ padding: 16 }}>Loading…</p>
         ) : (
           <PRDeskBoard
             prs={data.prs}

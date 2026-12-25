@@ -61,7 +61,7 @@ export function StartupPromptSettings({ projects }: Props) {
       <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>
         Session Startup Prompts
       </h1>
-      <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>
+      <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>
         Configure prompts that can be auto-run in a new session's agent terminal. Use{' '}
         <code className="text-text">{'{{input}}'}</code> in the command to ask for an input value when the
         session is created.
@@ -131,8 +131,8 @@ function ProjectCard({ project }: ProjectCardProps) {
     <div className="border border-border rounded-md" style={{ padding: '10px 14px' }}>
       <div className="flex items-center justify-between" style={{ marginBottom: prompts.length > 0 ? 8 : 0 }}>
         <div className="min-w-0">
-          <p className="text-xs font-medium text-text truncate">{project.name}</p>
-          <p className="text-[10px] text-text-muted truncate">{project.repoPath}</p>
+          <p className="text-sm font-medium text-text truncate">{project.name}</p>
+          <p className="text-xs text-text-muted truncate">{project.repoPath}</p>
         </div>
         <Button
           variant="ghost"
@@ -172,16 +172,16 @@ function ProjectCard({ project }: ProjectCardProps) {
             onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
           />
           <div>
-            <label className="block text-xs text-text-muted mb-1.5">Command</label>
+            <label className="block text-sm text-text-muted mb-1.5">Command</label>
             <textarea
               value={form.command}
               onChange={(e) => setForm((f) => ({ ...f, command: e.target.value }))}
               placeholder="/notion-ticket {{input}}"
               rows={3}
-              className="w-full bg-bg border border-border rounded-md text-xs text-text font-mono focus:outline-none focus:border-accent"
+              className="w-full bg-bg border border-border rounded-md text-sm text-text font-mono focus:outline-none focus:border-accent"
               style={{ padding: '8px 14px', resize: 'vertical' }}
             />
-            <p className="text-[10px] text-text-muted mt-1">
+            <p className="text-xs text-text-muted mt-1">
               Use <code>{'{{input}}'}</code> to prompt the user for an input when starting the session.
             </p>
           </div>
@@ -227,19 +227,19 @@ function PromptRow({ prompt, onEdit, onDelete }: PromptRowProps) {
   const hasInput = /\{\{input\}\}/.test(prompt.command)
   return (
     <div
-      className="flex items-center justify-between group hover:bg-bg-tertiary rounded"
+      className="flex items-center justify-between group hover:bg-bg-tertiary rounded-sm"
       style={{ padding: '6px 8px' }}
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-xs text-text truncate">{prompt.label}</span>
+          <span className="text-sm text-text truncate">{prompt.label}</span>
           {hasInput && (
-            <span className="text-[10px] text-text-muted px-1.5 py-0.5 rounded bg-bg-secondary border border-border">
+            <span className="text-xs text-text-muted px-1.5 py-0.5 rounded-sm bg-bg-secondary border border-border">
               needs input
             </span>
           )}
         </div>
-        <p className="text-[10px] text-text-muted font-mono truncate">{prompt.command}</p>
+        <p className="text-xs text-text-muted font-mono truncate">{prompt.command}</p>
       </div>
       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
         <IconButton label="Edit" size="sm" onClick={onEdit}>

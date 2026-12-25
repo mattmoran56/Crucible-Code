@@ -69,9 +69,9 @@ export const ModelPicker = forwardRef<
         title={disabled ? (disabledReason ?? 'Unavailable') : title}
         onClick={() => (open ? setOpen(false) : show())}
         className={cn(
-          'inline-flex items-center gap-1 rounded-full border border-border px-2! py-[2px]! text-[11px] transition-colors',
+          'inline-flex items-center gap-1 rounded-full border border-border px-2 py-[2px] text-xs transition-colors',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-          disabled ? 'cursor-not-allowed text-text-muted opacity-60' : 'text-text-muted hover:border-accent/50 hover:text-text',
+          disabled ? 'cursor-not-allowed text-text-muted opacity-60' : 'text-text-muted hover:border-accent-border hover:text-text',
         )}
       >
         <span className="font-medium">{modelLabel(model, models)}</span>
@@ -103,7 +103,7 @@ export const ModelPicker = forwardRef<
                 button.current?.focus()
               }
             }}
-            className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-bg-secondary py-1! shadow-2xl outline-none animate-[va-rise_150ms_ease-out] motion-reduce:animate-none"
+            className="absolute bottom-[calc(100%+6px)] left-0 z-40 max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-bg-secondary py-1 shadow-dialog outline-none animate-[va-rise_150ms_ease-out] motion-reduce:animate-none"
           >
             {models.map((m, index) => (
               <li
@@ -116,12 +116,12 @@ export const ModelPicker = forwardRef<
                   e.preventDefault()
                   pick(m.id)
                 }}
-                className={cn('flex cursor-pointer items-start gap-2 px-3! py-1.5!', index === at && 'bg-accent/15')}
+                className={cn('flex cursor-pointer items-start gap-2 px-3 py-1.5', index === at && 'bg-accent-subtle')}
               >
-                <span className="mt-[2px]! w-3 shrink-0 text-accent">{m.id === model ? <Check size={11} /> : null}</span>
+                <span className="mt-[2px] w-3 shrink-0 text-accent">{m.id === model ? <Check size={11} /> : null}</span>
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-[12px] font-medium text-text">{m.label}</span>
-                  <span className="text-[10.5px] text-text-muted">{m.hint}</span>
+                  <span className="text-sm font-medium text-text">{m.label}</span>
+                  <span className="text-xs text-text-muted">{m.hint}</span>
                 </span>
               </li>
             ))}

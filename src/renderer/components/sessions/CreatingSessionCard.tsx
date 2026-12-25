@@ -32,8 +32,8 @@ export function CreatingSessionCard({ creating, onOpen, onDismiss }: Props) {
         if (!failed && (e.key === 'Enter' || e.key === ' ')) onOpen()
       }}
       title={failed ? creating.error : creating.openWhenReady ? 'Opens when ready' : 'Click to open it when ready'}
-      className={`w-full text-left text-xs relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
-        creating.openWhenReady && !failed ? 'bg-accent/10' : 'hover:bg-bg-tertiary'
+      className={`w-full text-left text-sm relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+        creating.openWhenReady && !failed ? 'bg-accent-subtle' : 'hover:bg-bg-tertiary'
       }`}
       style={{ padding: '8px 12px' }}
     >
@@ -58,7 +58,7 @@ export function CreatingSessionCard({ creating, onOpen, onDismiss }: Props) {
           </svg>
         )}
       </div>
-      <div className={`text-[10px] mt-1 truncate ${failed ? 'text-danger' : 'text-text-muted'}`} role="status">
+      <div className={`text-xs mt-1 truncate ${failed ? 'text-danger' : 'text-text-muted'}`} role="status">
         {failed ? `Couldn't start: ${creating.error}` : `${PHASE_TEXT[creating.phase]}${creating.location === 'cloud' ? ' · Cloud' : ''}`}
       </div>
     </div>

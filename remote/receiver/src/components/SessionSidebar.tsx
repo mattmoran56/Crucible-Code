@@ -25,9 +25,9 @@ export function SessionSidebar({
   return (
     <Sidebar className="w-56 shrink-0 border-r border-border">
       <SidebarSection title="Sessions">
-        {!sessions && <div className="text-xs text-text-muted">Loading…</div>}
+        {!sessions && <div className="text-sm text-text-muted">Loading…</div>}
         {sessions && sessions.length === 0 && (
-          <div className="text-xs text-text-muted">No sessions in this project.</div>
+          <div className="text-sm text-text-muted">No sessions in this project.</div>
         )}
         {(sessions ?? []).map((s) => {
           const isActive = !settingsOpen && s.id === activeSessionId
@@ -36,7 +36,7 @@ export function SessionSidebar({
               key={s.id}
               onClick={() => onSelectSession(s.id)}
               className={
-                'block w-full text-left rounded transition-colors group ' +
+                'block w-full text-left rounded-sm transition-colors group ' +
                 (isActive ? 'bg-bg' : 'hover:bg-bg-tertiary')
               }
               style={{ padding: '8px 10px' }}
@@ -45,7 +45,7 @@ export function SessionSidebar({
                 <SessionStatusDot contextId={s.id} size={7} />
                 <div
                   className={
-                    'text-sm truncate flex-1 ' +
+                    'text-base truncate flex-1 ' +
                     (isActive
                       ? 'text-accent'
                       : 'text-text group-hover:text-accent transition-colors')
@@ -55,7 +55,7 @@ export function SessionSidebar({
                 </div>
               </div>
               {s.branchName && (
-                <div className="text-[11px] text-text-muted truncate mt-0.5 pl-[15px]">{s.branchName}</div>
+                <div className="text-xs text-text-muted truncate mt-0.5 pl-[15px]">{s.branchName}</div>
               )}
             </button>
           )
@@ -65,7 +65,7 @@ export function SessionSidebar({
         <button
           onClick={onOpenSettings}
           className={
-            'w-full text-left text-sm transition-colors flex items-center gap-2 ' +
+            'w-full text-left text-base transition-colors flex items-center gap-2 ' +
             (settingsOpen
               ? 'bg-bg text-accent'
               : 'text-text-muted hover:text-text hover:bg-bg-tertiary')

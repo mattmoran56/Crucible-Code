@@ -351,9 +351,9 @@ export function ProjectTabs() {
               onContextMenu={(e) => void handleTabContextMenu(e, project)}
               title={multiWindow ? `${project.name} — drag to reorder, out to open in a new window, or onto another window` : project.name}
               className={[
-                'titlebar-no-drag group relative flex items-center h-full w-44 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset select-none',
+                'titlebar-no-drag group relative flex items-center h-full w-44 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset select-none',
                 isActive ? 'bg-bg text-text' : 'text-text-muted hover:text-text hover:bg-bg-secondary',
-                isDragging ? 'z-10 shadow-md cursor-grabbing' : 'transition-colors',
+                isDragging ? 'z-10 shadow-popover cursor-grabbing' : 'transition-colors',
               ].join(' ')}
               style={{
                 paddingLeft: 16,
@@ -368,7 +368,7 @@ export function ProjectTabs() {
                 {count > 0 ? (
                   <>
                     {/* Badge — hidden on hover */}
-                    <span className="group-hover:hidden min-w-[16px] h-4 px-1 rounded-full bg-warning text-bg text-[10px] font-bold flex items-center justify-center leading-none">
+                    <span className="group-hover:hidden min-w-[16px] h-4 px-1 rounded-full bg-warning text-bg text-xs font-bold flex items-center justify-center leading-none">
                       {count}
                     </span>
                     {/* X — shown on hover */}
@@ -377,7 +377,7 @@ export function ProjectTabs() {
                       aria-label={`Close ${project.name}`}
                       tabIndex={-1}
                       onClick={(e) => { e.stopPropagation(); void requestClose(project) }}
-                      className="hidden group-hover:flex items-center justify-center w-4 h-4 text-[12px] hover:text-danger cursor-pointer"
+                      className="hidden group-hover:flex items-center justify-center w-4 h-4 text-sm hover:text-danger cursor-pointer"
                     >
                       ×
                     </span>
@@ -389,7 +389,7 @@ export function ProjectTabs() {
                     aria-label={`Close ${project.name}`}
                     tabIndex={-1}
                     onClick={(e) => { e.stopPropagation(); void requestClose(project) }}
-                    className="opacity-0 group-hover:opacity-100 flex items-center justify-center w-4 h-4 text-[12px] hover:text-danger cursor-pointer"
+                    className="opacity-0 group-hover:opacity-100 flex items-center justify-center w-4 h-4 text-sm hover:text-danger cursor-pointer"
                   >
                     ×
                   </span>
@@ -432,20 +432,20 @@ export function ProjectTabs() {
 
       {/* Add project + Settings */}
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
         onClick={addProject}
-        className="titlebar-no-drag border border-border"
+        className="titlebar-no-drag"
         style={{ padding: '8px 20px' }}
         title="Add project"
       >
         Add Project
       </Button>
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
         onClick={openSettings}
-        className="titlebar-no-drag border border-border"
+        className="titlebar-no-drag"
         style={{ padding: '8px', marginLeft: 6, marginRight: 20 }}
         title="Settings"
       >
@@ -463,10 +463,10 @@ export function ProjectTabs() {
         onClose={() => setProjectToClose(null)}
         title="Close project"
       >
-        <p className="text-sm text-text-muted mb-4">
+        <p className="text-base text-text-muted mb-4">
           Remove <span className="text-text font-medium">{projectToClose?.name}</span> from Crucible Code?
         </p>
-        <p className="text-xs text-text-muted mb-4">
+        <p className="text-sm text-text-muted mb-4">
           Or hide it to just close the tab — its sessions and settings stay, and you can unhide it in Settings → Projects.
         </p>
         <div className="flex justify-end gap-2">
@@ -474,9 +474,9 @@ export function ProjectTabs() {
             Cancel
           </Button>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            className="border border-border"
+            
             onClick={() => {
               if (projectToClose) void setProjectHidden(projectToClose.id, true)
               setProjectToClose(null)

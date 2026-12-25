@@ -464,6 +464,31 @@ describe('usage-panel readers', () => {
     expect(rateLimitsIn(line)).toEqual({ fiveHour: { usedPercentage: 90, resetsAt: 5 } })
   })
 
+  it('rateLimitsIn reads the per-model weekly windows', () => {
+    const line = {
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        unifiedWindows: {
+          seven_day_opus: { utilization: 0.38, resetsAt: 7 },
+          seven_day_sonnet: { utilization: 0.05, resetsAt: 8 },
+          // Doesn't name its model, so it can't be labelled.
+          seven_day_overage_included: { utilization: 0.71, resetsAt: 9 },
+        },
+      },
+    }
+    expect(rateLimitsIn(line)).toEqual({
+      sevenDayOpus: { usedPercentage: 38, resetsAt: 7 },
+      sevenDaySonnet: { usedPercentage: 5, resetsAt: 8 },
+    })
+    const single = (rateLimitType: string) =>
+      rateLimitsIn({
+        type: 'rate_limit_event',
+        rate_limit_info: { rateLimitType, utilization: 0.9, resetsAt: 5 },
+      })
+    expect(single('seven_day_opus')).toEqual({ sevenDayOpus: { usedPercentage: 90, resetsAt: 5 } })
+    expect(single('seven_day_overage_included')).toBeNull()
+  })
+
   it('rateLimitsIn ignores other lines and events with no utilisation', () => {
     expect(rateLimitsIn({ type: 'assistant' })).toBeNull()
     expect(rateLimitsIn({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })).toBeNull()

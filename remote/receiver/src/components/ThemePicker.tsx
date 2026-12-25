@@ -61,7 +61,7 @@ export function ThemePicker() {
           setOpen((v) => !v)
         }}
         title="Theme"
-        className="text-xs text-text-muted hover:text-text flex items-center gap-1.5"
+        className="text-sm text-text-muted hover:text-text flex items-center gap-1.5"
         style={{ padding: '4px 8px' }}
       >
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -73,7 +73,7 @@ export function ThemePicker() {
       </button>
       {open && (
         <div
-          className="absolute right-0 top-full mt-1 z-50 bg-bg-secondary border border-border rounded shadow-lg min-w-[200px]"
+          className="absolute right-0 top-full mt-1 z-50 bg-bg-secondary border border-border rounded-sm shadow-popover min-w-[200px]"
           onClick={(e) => e.stopPropagation()}
         >
           {THEMES.map((t) => (
@@ -84,7 +84,7 @@ export function ThemePicker() {
                 setOpen(false)
               }}
               className={
-                'block w-full text-left text-xs transition-colors ' +
+                'block w-full text-left text-sm transition-colors ' +
                 (t.id === theme ? 'text-accent bg-bg' : 'text-text hover:bg-bg-tertiary')
               }
               style={{ padding: '6px 10px' }}

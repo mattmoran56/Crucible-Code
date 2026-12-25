@@ -28,7 +28,7 @@ export function ProjectTabs({ projects, activeProjectId, onSelect }: Props) {
               aria-selected={isActive}
               onClick={() => onSelect(project.id)}
               className={
-                'relative flex items-center h-full w-44 text-xs transition-colors ' +
+                'relative flex items-center h-full w-44 text-sm transition-colors ' +
                 (isActive
                   ? 'bg-bg text-text'
                   : 'text-text-muted hover:text-text hover:bg-bg-secondary')

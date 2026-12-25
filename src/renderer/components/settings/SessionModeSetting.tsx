@@ -31,8 +31,8 @@ export function SessionModeSetting({ project }: { project: Project }) {
     <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-text">Default session type</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm font-medium text-text">Default session type</p>
+          <p className="text-xs text-text-muted">
             {value === 'orchestrator'
               ? 'New sessions may create, switch between and push any branches the task needs.'
               : 'New sessions work on their own branch only.'}

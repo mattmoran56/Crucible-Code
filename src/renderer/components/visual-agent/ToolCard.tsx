@@ -77,7 +77,7 @@ function DiffView({ lines, open }: { lines: DiffLine[]; open: boolean }) {
     <div className="border-t border-border">
       <div
         className={cn(
-          'overflow-auto bg-bg font-mono text-[11px] leading-[1.55]',
+          'overflow-auto bg-bg font-mono text-xs leading-[1.55]',
           open ? 'max-h-[28rem]' : 'max-h-40 overflow-hidden',
         )}
       >
@@ -86,8 +86,8 @@ function DiffView({ lines, open }: { lines: DiffLine[]; open: boolean }) {
             key={i}
             className={cn(
               'flex whitespace-pre-wrap break-all',
-              line.type === 'add' && 'bg-success/12 text-text',
-              line.type === 'del' && 'bg-danger/12 text-text',
+              line.type === 'add' && 'bg-success-subtle text-text',
+              line.type === 'del' && 'bg-danger-subtle text-text',
               line.type === 'ctx' && 'text-text-muted',
             )}
           >
@@ -101,11 +101,11 @@ function DiffView({ lines, open }: { lines: DiffLine[]; open: boolean }) {
             >
               {line.type === 'add' ? '+' : line.type === 'del' ? '-' : ' '}
             </span>
-            <span className="min-w-0 flex-1 pr-2!">{line.text || ' '}</span>
+            <span className="min-w-0 flex-1 pr-2">{line.text || ' '}</span>
           </div>
         ))}
       </div>
-      <p className="flex gap-2 border-t border-border bg-bg-secondary px-2.5! py-1! font-mono text-[10px]">
+      <p className="flex gap-2 border-t border-border bg-bg-secondary px-2.5 py-1 font-mono text-xs">
         <span className="text-success">+{adds}</span>
         <span className="text-danger">-{dels}</span>
       </p>
@@ -117,25 +117,25 @@ function BashView({ command, result, open }: { command: string; result: ToolResu
   return (
     <div
       className={cn(
-        'overflow-auto border-t border-border bg-bg font-mono text-[11px] leading-relaxed',
+        'overflow-auto border-t border-border bg-bg font-mono text-xs leading-relaxed',
         open ? 'max-h-[28rem]' : 'max-h-36 overflow-hidden',
       )}
     >
-      <pre className="whitespace-pre-wrap break-words px-2.5! pt-2! text-text">
+      <pre className="whitespace-pre-wrap break-words px-2.5 pt-2 text-text">
         <span className="select-none text-success">$ </span>
         {command}
       </pre>
       {result ? (
         <pre
           className={cn(
-            'whitespace-pre-wrap break-words px-2.5! pb-2! pt-1!',
+            'whitespace-pre-wrap break-words px-2.5 pb-2 pt-1',
             result.ok ? 'text-text-muted' : 'text-danger',
           )}
         >
           {result.text || '(no output)'}
         </pre>
       ) : (
-        <p className="flex items-center gap-2 px-2.5! pb-2! pt-1! text-text-muted">
+        <p className="flex items-center gap-2 px-2.5 pb-2 pt-1 text-text-muted">
           <Spinner /> running…
         </p>
       )}
@@ -160,13 +160,13 @@ export const todosOf = (input: unknown): Todo[] | null => {
 
 function TodoView({ todos }: { todos: Todo[] }) {
   return (
-    <ul className="flex flex-col gap-1 border-t border-border px-3! py-2! text-[12px]" aria-label="Todo list">
+    <ul className="flex flex-col gap-1 border-t border-border px-3 py-2 text-sm" aria-label="Todo list">
       {todos.map((todo, i) => (
         <li key={i} className="flex items-start gap-2">
           <span
             aria-hidden="true"
             className={cn(
-              'mt-[3px]! grid size-3 shrink-0 place-items-center rounded-[3px] border text-[9px] leading-none',
+              'mt-[3px] grid size-3 shrink-0 place-items-center rounded-sm border text-2xs leading-none',
               todo.status === 'completed' && 'border-success bg-success text-bg',
               todo.status === 'in_progress' && 'border-accent',
               todo.status === 'pending' && 'border-border',
@@ -195,13 +195,13 @@ function TodoView({ todos }: { todos: Todo[] }) {
 export function ToolStatus({ result }: { result: ToolResultEvent | null }) {
   if (!result) return <Spinner className="text-accent" />
   return result.ok ? (
-    <span className="shrink-0 text-[10.5px] font-semibold text-success">passed</span>
+    <span className="shrink-0 text-xs font-semibold text-success">passed</span>
   ) : (
-    <span className="shrink-0 text-[10.5px] font-semibold text-danger">failed</span>
+    <span className="shrink-0 text-xs font-semibold text-danger">failed</span>
   )
 }
 
-const LABEL = 'shrink-0 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted'
+const LABEL = 'shrink-0 text-xs font-semibold uppercase tracking-[0.06em] text-text-muted'
 
 export function ToolCard({ call, result }: { call: ToolEvent; result: ToolResultEvent | null }) {
   const [open, setOpen] = useState(false)
@@ -216,18 +216,18 @@ export function ToolCard({ call, result }: { call: ToolEvent; result: ToolResult
     <div
       className={cn(
         'w-full overflow-hidden rounded-md border bg-bg-secondary transition-colors',
-        failed ? 'border-danger/50' : 'border-border',
+        failed ? 'border-danger-border' : 'border-border',
       )}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
-        className="flex w-full items-center gap-2.5 px-2.5! py-1.5! text-left hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        className="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
         <span className={LABEL}>{call.name}</span>
         {digest ? (
-          <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-text">{digest}</code>
+          <code className="min-w-0 flex-1 truncate font-mono text-xs text-text">{digest}</code>
         ) : (
           <span className="flex-1" />
         )}
@@ -241,8 +241,8 @@ export function ToolCard({ call, result }: { call: ToolEvent; result: ToolResult
 
       {open ? (
         <div className="border-t border-border">
-          <p className={cn(LABEL, 'bg-bg-tertiary px-2.5! py-1!')}>input</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words bg-bg px-2.5! py-2! font-mono text-[11px] leading-relaxed text-text-muted">
+          <p className={cn(LABEL, 'bg-bg-tertiary px-2.5 py-1')}>input</p>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words bg-bg px-2.5 py-2 font-mono text-xs leading-relaxed text-text-muted">
             {pretty(call.input)}
           </pre>
         </div>
@@ -252,19 +252,19 @@ export function ToolCard({ call, result }: { call: ToolEvent; result: ToolResult
       {!isBash && (open || (!diff && !todos)) ? (
         result ? (
           <div className="border-t border-border">
-            {open ? <p className={cn(LABEL, 'bg-bg-tertiary px-2.5! py-1!')}>{result.ok ? 'output' : 'error'}</p> : null}
+            {open ? <p className={cn(LABEL, 'bg-bg-tertiary px-2.5 py-1')}>{result.ok ? 'output' : 'error'}</p> : null}
             <pre
               className={cn(
-                'whitespace-pre-wrap break-words bg-bg px-2.5! py-2! font-mono text-[11px] leading-relaxed',
+                'whitespace-pre-wrap break-words bg-bg px-2.5 py-2 font-mono text-xs leading-relaxed',
                 open ? 'max-h-[24rem] overflow-auto' : 'max-h-24 overflow-hidden',
-                result.ok ? 'text-text-muted' : 'bg-danger/8 text-danger',
+                result.ok ? 'text-text-muted' : 'bg-danger-subtle text-danger',
               )}
             >
               {result.text || '(nothing)'}
             </pre>
           </div>
         ) : (
-          <p className="flex items-center gap-2 border-t border-border px-2.5! py-1.5! text-[11px] text-text-muted">
+          <p className="flex items-center gap-2 border-t border-border px-2.5 py-1.5 text-xs text-text-muted">
             <Spinner /> waiting for a result…
           </p>
         )
@@ -283,28 +283,28 @@ export function ToolGroup({ rows }: { rows: Row[] }) {
   const dot = failed ? 'bg-danger' : pending ? 'bg-accent animate-pulse motion-reduce:animate-none' : 'bg-success'
 
   return (
-    <div className="rounded-md bg-bg-secondary/70 text-[12px] text-text-muted">
+    <div className="rounded-md bg-bg-secondary/70 text-sm text-text-muted">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
-        className="flex w-full min-w-0 items-center gap-2 rounded-md px-2.5! py-1.5! text-left hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <Wrench size={12} className="shrink-0" />
         <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', dot)} />
         <span className="shrink-0">
           {rows.length} {rows.length === 1 ? 'tool' : 'tools'}
         </span>
-        {names ? <span className="min-w-0 truncate font-mono text-[11px]">· {names}</span> : null}
+        {names ? <span className="min-w-0 truncate font-mono text-xs">· {names}</span> : null}
         {failed ? (
-          <span className="shrink-0 rounded border border-danger/40 bg-danger/10 px-1.5! text-[10px] font-medium text-danger">
+          <span className="shrink-0 rounded-sm border border-danger-border bg-danger-subtle px-1.5 text-xs font-medium text-danger">
             {failed} failed
           </span>
         ) : null}
-        <ChevronRight size={12} className={cn('ml-auto! shrink-0 transition-transform', open && 'rotate-90')} />
+        <ChevronRight size={12} className={cn('ml-auto shrink-0 transition-transform', open && 'rotate-90')} />
       </button>
       {open ? (
-        <div className="flex flex-col gap-1.5 px-1.5! pb-1.5!">
+        <div className="flex flex-col gap-1.5 px-1.5 pb-1.5">
           {rows.map((row) => (
             <ToolCard key={row.key} call={row.event as ToolEvent} result={row.result} />
           ))}

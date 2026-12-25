@@ -197,13 +197,13 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
         tabIndex={0}
         onClick={onClick}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick() }}
-        className={`group w-full text-left text-xs transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset cursor-default ${
+        className={`group w-full text-left text-sm transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset cursor-default ${
           isOpenedAsMain
-            ? 'bg-accent/10 border-l-2 border-l-accent'
+            ? 'bg-accent-subtle border-l-2 border-l-accent'
             : ''
         } ${
           isActive
-            ? 'bg-accent/15 text-accent'
+            ? 'bg-accent-subtle text-accent'
             : 'text-text hover:bg-bg-tertiary'
         }`}
         style={{ padding: '8px 12px' }}
@@ -212,12 +212,12 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
           <div className="font-medium truncate flex-1 pr-5">{session.name}</div>
           <StatusIndicator status={status} />
         </div>
-        <div className="text-text-muted text-[10px] mt-1 flex items-center gap-1.5 pr-5">
+        <div className="text-text-muted text-xs mt-1 flex items-center gap-1.5 pr-5">
           <span className="truncate">{session.repoRoot ? repoBranch ?? '' : session.branchName}</span>
           {session.repoRoot && (
             <span
               title="Runs in the main checkout — no worktree or branch of its own"
-              className="shrink-0 inline-flex items-center gap-0.5 rounded border border-border px-1 text-[9px] font-semibold uppercase tracking-wide text-text-muted"
+              className="shrink-0 inline-flex items-center gap-0.5 rounded-sm border border-border px-1 text-2xs font-semibold uppercase tracking-wide text-text-muted"
             >
               <RepoRootIcon />
               No worktree
@@ -226,14 +226,14 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
           {session.location === 'cloud' && (
             <span
               title="Running in Claude Code on the web"
-              className="shrink-0 inline-flex items-center gap-0.5 rounded border border-border px-1 text-[9px] font-semibold uppercase tracking-wide text-text-muted"
+              className="shrink-0 inline-flex items-center gap-0.5 rounded-sm border border-border px-1 text-2xs font-semibold uppercase tracking-wide text-text-muted"
             >
               <CloudIcon />
               Cloud
             </span>
           )}
           {isOpenedAsMain && (
-            <span className="shrink-0 inline-flex items-center rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-accent/20 text-accent">
+            <span className="shrink-0 inline-flex items-center rounded-sm px-1 py-px text-2xs font-semibold uppercase tracking-wide bg-accent-subtle text-accent">
               Open
             </span>
           )}
@@ -242,7 +242,7 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
           <div
             title={`From Claude Code on the web: ${cloudNoticeText(notice)}`}
             data-testid="session-cloud-notice"
-            className={`mt-0.5 pr-5 flex items-center gap-1 text-[10px] max-w-full ${
+            className={`mt-0.5 pr-5 flex items-center gap-1 text-xs max-w-full ${
               notice.kind === 'completed' ? 'text-success' : 'text-warning'
             }`}
           >
@@ -253,7 +253,7 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
         {session.dispatchedBy && (
           <div
             title={`Started by the agent in "${session.dispatchedBy.name}"`}
-            className="mt-0.5 pr-5 flex items-center gap-1 text-text-muted text-[10px] max-w-full"
+            className="mt-0.5 pr-5 flex items-center gap-1 text-text-muted text-xs max-w-full"
           >
             <DispatchIcon />
             <span className="truncate">from {session.dispatchedBy.name}</span>
@@ -267,7 +267,7 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
               e.stopPropagation()
               window.api.notion.openTicket(session.notionTicket!.url)
             }}
-            className="mt-0.5 pr-5 flex items-center gap-1 text-text-muted text-[10px] hover:text-accent hover:underline focus:outline-none focus-visible:text-accent max-w-full"
+            className="mt-0.5 pr-5 flex items-center gap-1 text-text-muted text-xs hover:text-accent hover:underline focus:outline-none focus-visible:text-accent max-w-full"
           >
             <TicketIcon />
             <span className="truncate">{session.notionTicket.title || 'Notion ticket'}</span>
@@ -275,7 +275,7 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
         )}
         {!pr && session.prNumber != null && (
           <div className="flex items-center gap-1 mt-0.5 pr-5" title="Assigned PR (not in the loaded PR list)">
-            <span className="text-text-muted text-[10px] truncate">#{session.prNumber}</span>
+            <span className="text-text-muted text-xs truncate">#{session.prNumber}</span>
           </div>
         )}
         {pr && (
@@ -287,7 +287,7 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
               }`}
             />
             <CIIndicator status={pr.ciStatus} />
-            <span className="text-text-muted text-[10px] truncate">
+            <span className="text-text-muted text-xs truncate">
               #{pr.number} {pr.title}
             </span>
           </div>
@@ -376,18 +376,18 @@ export function SessionCard({ session, isActive, isOpenedAsMain, status, pr, rep
 
       <Dialog open={showConfirm} onClose={() => setShowConfirm(false)} title="Delete session?">
         {session.repoRoot ? (
-          <p className="text-xs text-text-muted mb-5">
+          <p className="text-sm text-text-muted mb-5">
             This will stop the agent and remove <strong className="text-text">{session.name}</strong>. The repo
             and its files are left as they are.
           </p>
         ) : (
-          <p className="text-xs text-text-muted mb-5">
+          <p className="text-sm text-text-muted mb-5">
             This will remove the worktree{deletesLocalBranch ? ' and local branch' : ''} for{' '}
             <strong className="text-text">{session.name}</strong>. This cannot be undone.
           </p>
         )}
         {remoteBranch && (
-          <label className="flex items-center gap-2 text-xs text-text cursor-pointer select-none mb-5">
+          <label className="flex items-center gap-2 text-sm text-text cursor-pointer select-none mb-5">
             <input
               type="checkbox"
               checked={deleteRemote}
@@ -469,7 +469,7 @@ export function AssignPRDialog({ open, sessionName, currentPR, pullRequests, onC
         }}
         className="flex flex-col gap-3"
       >
-        <p className="text-xs text-text-muted">
+        <p className="text-sm text-text-muted">
           Link a PR to <strong className="text-text">{sessionName}</strong>. It shows on the session and opens in its PR tab.
         </p>
         <Input
@@ -481,7 +481,7 @@ export function AssignPRDialog({ open, sessionName, currentPR, pullRequests, onC
           disabled={saving}
           error={error || undefined}
         />
-        <div role="listbox" aria-label="Pull requests" className="max-h-64 overflow-y-auto flex flex-col border border-border rounded">
+        <div role="listbox" aria-label="Pull requests" className="max-h-64 overflow-y-auto flex flex-col border border-border rounded-sm">
           {matches.map((pr) => (
             <button
               key={pr.number}
@@ -490,7 +490,7 @@ export function AssignPRDialog({ open, sessionName, currentPR, pullRequests, onC
               aria-selected={pr.number === currentPR}
               disabled={saving}
               onClick={() => void assign(pr.number)}
-              className={`text-left text-xs px-2.5 py-1.5 flex items-center gap-1.5 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary ${
+              className={`text-left text-sm px-2.5 py-1.5 flex items-center gap-1.5 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary ${
                 pr.number === currentPR ? 'text-accent' : 'text-text'
               }`}
             >
@@ -504,7 +504,7 @@ export function AssignPRDialog({ open, sessionName, currentPR, pullRequests, onC
             </button>
           ))}
           {matches.length === 0 && (
-            <p className="text-text-muted text-xs text-center py-3">
+            <p className="text-text-muted text-sm text-center py-3">
               {typedNumber != null ? `Press Enter to assign #${typedNumber}` : 'No matching pull requests'}
             </p>
           )}

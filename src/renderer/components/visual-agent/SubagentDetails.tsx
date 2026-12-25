@@ -75,7 +75,7 @@ function Fact({ label, value, title }: { label: string; value: string; title?: s
   return (
     <span
       title={title}
-      className="inline-flex max-w-full items-center gap-1 rounded border border-border bg-bg px-1.5! py-px! text-[10.5px] leading-[16px]"
+      className="inline-flex max-w-full items-center gap-1 rounded-sm border border-border bg-bg px-1.5 py-px! text-xs leading-[16px]"
     >
       <span className="text-text-muted">{label}</span>
       <span className="min-w-0 truncate font-medium text-text">{value}</span>
@@ -90,7 +90,7 @@ export function SubagentFacts({ thread, labels }: { thread: Thread; labels?: Sub
   const span = subagentSpan(thread, now)
   const model = modelText(thread, labels)
   return (
-    <ul aria-label="Sub-agent facts" className="mt-1.5! flex flex-wrap gap-1">
+    <ul aria-label="Sub-agent facts" className="mt-1.5 flex flex-wrap gap-1">
       <li className="max-w-full">
         <Fact
           label="Model"
@@ -145,7 +145,7 @@ function Item({ term, children, mono }: { term: string; children: React.ReactNod
   return (
     <>
       <dt className="text-text-muted">{term}</dt>
-      <dd className={cn('min-w-0 break-words text-text', mono && 'font-mono text-[11px] [overflow-wrap:anywhere]')}>
+      <dd className={cn('min-w-0 break-words text-text', mono && 'font-mono text-xs [overflow-wrap:anywhere]')}>
         {children}
       </dd>
     </>
@@ -160,13 +160,13 @@ export function SubagentFactList({ thread, labels }: { thread: Thread; labels?: 
   const asked = info.requestedModel && info.model && info.requestedModel !== info.model ? info.requestedModel : null
   const direct = thread.children.length
   return (
-    <dl aria-label="Sub-agent details" className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11.5px]">
+    <dl aria-label="Sub-agent details" className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
       <Item term="Status">{THREAD_STATUS[thread.status].word}</Item>
       <Item term="Agent type">{info.agentType ?? `${thread.tool || 'sub-agent'} (default)`}</Item>
       <Item term="Model">
         {info.model ? (
           <>
-            {modelName(info.model, labels?.models)} <span className="font-mono text-[11px] text-text-muted">{info.model}</span>
+            {modelName(info.model, labels?.models)} <span className="font-mono text-xs text-text-muted">{info.model}</span>
           </>
         ) : info.requestedModel ? (
           <>
@@ -226,7 +226,7 @@ export function SubagentFactList({ thread, labels }: { thread: Thread; labels?: 
       {info.description ? <Item term="Description">{info.description}</Item> : null}
       {info.prompt ? (
         <Item term="Prompt">
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded border border-border bg-bg-secondary p-2! font-mono text-[11px] leading-relaxed text-text">
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-sm border border-border bg-bg-secondary p-2 font-mono text-xs leading-relaxed text-text">
             {info.prompt}
           </pre>
         </Item>
@@ -253,7 +253,7 @@ export function SubagentTree({
 }) {
   if (!ids.length) return null
   return (
-    <ul className={cn('flex flex-col gap-0.5', path.length > 0 && 'ml-2! border-l border-border pl-2!')}>
+    <ul className={cn('flex flex-col gap-0.5', path.length > 0 && 'ml-2 border-l border-border pl-2')}>
       {ids.map((id) => {
         const thread = threads.get(id)
         if (!thread) return null
@@ -266,17 +266,17 @@ export function SubagentTree({
               type="button"
               onClick={() => onOpen(here)}
               title={subagentSummary(thread, labels)}
-              className="flex w-full min-w-0 items-center gap-1.5 rounded px-1! py-0.5! text-left text-[11.5px] text-text-muted hover:bg-bg-secondary hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex w-full min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-sm text-text-muted hover:bg-bg-secondary hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <StatusDot status={thread.status} />
               <span className="shrink-0 font-mono text-text">{thread.info.agentType ?? (thread.tool || 'subagent')}</span>
               <span className="min-w-0 flex-1 truncate">{thread.brief}</span>
-              {model ? <span className="shrink-0 font-mono text-[10.5px]">{model}</span> : null}
-              {thread.info.effort ? <span className="shrink-0 text-[10.5px]">{effortName(thread.info.effort)}</span> : null}
+              {model ? <span className="shrink-0 font-mono text-xs">{model}</span> : null}
+              {thread.info.effort ? <span className="shrink-0 text-xs">{effortName(thread.info.effort)}</span> : null}
               {thread.info.totalTokens !== null ? (
-                <span className="shrink-0 tabular-nums text-[10.5px]">{tokensOf(thread.info.totalTokens)} tok</span>
+                <span className="shrink-0 tabular-nums text-xs">{tokensOf(thread.info.totalTokens)} tok</span>
               ) : null}
-              {span !== null ? <span className="shrink-0 tabular-nums text-[10.5px]">{spanOf(span)}</span> : null}
+              {span !== null ? <span className="shrink-0 tabular-nums text-xs">{spanOf(span)}</span> : null}
             </button>
             <SubagentTree ids={thread.children} threads={threads} labels={labels} onOpen={onOpen} path={here} />
           </li>
@@ -309,17 +309,17 @@ export function SubagentDetails({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((was) => !was)}
-        className="mt-1! flex items-center gap-1 rounded px-1! text-[11px] text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="mt-1 flex items-center gap-1 rounded-sm px-1 text-xs text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <ChevronRight size={10} className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
         {open ? 'Hide details' : 'Details'}
         {thread.info.descendants ? ` · ${countOf(thread.info.descendants, 'sub-agent')} beneath` : ''}
       </button>
       {open ? (
-        <div id={panelId} className="mt-1.5! flex max-h-[45vh] flex-col gap-3 overflow-y-auto pr-1!">
+        <div id={panelId} className="mt-1.5 flex max-h-[45vh] flex-col gap-3 overflow-y-auto pr-1">
           {thread.children.length ? (
             <section aria-label="Sub-agents beneath this one">
-              <h3 className="mb-1! text-[10px] font-semibold uppercase tracking-[0.08em] text-text-muted">Agent tree</h3>
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-text-muted">Agent tree</h3>
               <SubagentTree ids={thread.children} threads={threads} labels={labels} onOpen={onOpenDescendant} />
             </section>
           ) : null}

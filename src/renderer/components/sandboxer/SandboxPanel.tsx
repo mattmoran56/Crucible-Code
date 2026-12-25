@@ -97,22 +97,22 @@ function JobCard({ job, onCancel, onDismiss }: { job: SandboxJob; onCancel: () =
     <div className="border border-border rounded-md flex flex-col gap-2" style={{ padding: 10, marginBottom: 12 }} data-testid="sandbox-job">
       <div className="flex items-center gap-2">
         <Dot colour={colour} pulse={running} />
-        <span className="text-xs font-medium text-text">{job.title}</span>
-        <span className="text-[11px] text-text-muted ml-auto">{elapsed(job.startedAt, job.finishedAt)}</span>
+        <span className="text-sm font-medium text-text">{job.title}</span>
+        <span className="text-xs text-text-muted ml-auto">{elapsed(job.startedAt, job.finishedAt)}</span>
       </div>
-      <p className="text-[11px] text-text-muted truncate" title={headline}>
+      <p className="text-xs text-text-muted truncate" title={headline}>
         {headline}
       </p>
       <div className="flex gap-2">
-        <Button size="sm" variant="ghost" className="border border-border" onClick={() => setOpen((o) => !o)}>
+        <Button size="sm" variant="secondary"  onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide output' : 'Show output'}
         </Button>
         {running ? (
-          <Button size="sm" variant="ghost" className="border border-border" onClick={onCancel}>
+          <Button size="sm" variant="secondary"  onClick={onCancel}>
             Cancel
           </Button>
         ) : (
-          <Button size="sm" variant="ghost" className="border border-border" onClick={onDismiss}>
+          <Button size="sm" variant="secondary"  onClick={onDismiss}>
             Dismiss
           </Button>
         )}
@@ -120,7 +120,7 @@ function JobCard({ job, onCancel, onDismiss }: { job: SandboxJob; onCancel: () =
       {open && (
         <pre
           ref={logRef}
-          className="text-[10px] font-mono text-text-muted bg-bg rounded overflow-auto whitespace-pre-wrap break-all"
+          className="text-xs font-mono text-text-muted bg-bg rounded-sm overflow-auto whitespace-pre-wrap break-all"
           style={{ maxHeight: 220, padding: 8, margin: 0 }}
         >
           {job.lines.join('\n')}
@@ -241,13 +241,13 @@ export function SandboxPanel() {
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto" style={{ padding: 12 }}>
       {error && (
-        <p className="text-[11px] text-danger" style={{ marginBottom: 8 }}>
+        <p className="text-xs text-danger" style={{ marginBottom: 8 }}>
           {error}
         </p>
       )}
 
       {session.location === 'cloud' && (
-        <p className="text-[11px] text-text-muted" style={{ marginBottom: 8 }}>
+        <p className="text-xs text-text-muted" style={{ marginBottom: 8 }}>
           This session runs in the cloud; a sandbox runs the local worktree, which may be behind.
         </p>
       )}
@@ -260,15 +260,15 @@ export function SandboxPanel() {
         />
       )}
 
-      {sandboxes === null && !error && <p className="text-xs text-text-muted">Checking…</p>}
+      {sandboxes === null && !error && <p className="text-sm text-text-muted">Checking…</p>}
 
       {sandboxes?.length === 0 && !jobRunning && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-text-muted">No sandbox for this session yet.</p>
+          <p className="text-sm text-text-muted">No sandbox for this session yet.</p>
           <Button variant="primary" size="sm" onClick={up} disabled={busy !== null}>
             Start sandbox
           </Button>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-xs text-text-muted">
             Copies the project&apos;s sandboxer.yaml into the worktree if it has none, then runs{' '}
             <span className="font-mono">sandboxer up</span>. Progress shows here.
           </p>
@@ -281,10 +281,10 @@ export function SandboxPanel() {
         return (
           <div key={`${sb.project}/${sb.slug}`} className="flex flex-col gap-3" data-testid="sandbox-card">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-text font-mono truncate">
+              <span className="text-sm font-medium text-text font-mono truncate">
                 {sb.project}/{sb.slug}
               </span>
-              <span className="text-[11px] flex items-center gap-1 shrink-0" style={{ color: stateColour(sb.state) }}>
+              <span className="text-xs flex items-center gap-1 shrink-0" style={{ color: stateColour(sb.state) }}>
                 <Dot colour="currentColor" pulse={sb.state === 'starting'} />
                 {sb.state}
               </span>
@@ -292,7 +292,7 @@ export function SandboxPanel() {
 
             {links.length > 0 && (
               <div className="flex flex-col gap-1">
-                <p className="text-[11px] text-text-muted" data-testid="sandbox-ready-count">
+                <p className="text-xs text-text-muted" data-testid="sandbox-ready-count">
                   {ready} of {links.length} ready
                 </p>
                 {links.map(([label, url]) => {
@@ -301,7 +301,7 @@ export function SandboxPanel() {
                     <div key={label} className="flex items-center gap-1">
                       <button
                         onClick={() => void window.api.sandboxer.openUrl(url)}
-                        className={`flex-1 min-w-0 text-left text-[11px] hover:bg-bg-tertiary rounded flex items-center gap-2 ${
+                        className={`flex-1 min-w-0 text-left text-xs hover:bg-bg-tertiary rounded-sm flex items-center gap-2 ${
                           state && state !== 'ready' ? 'opacity-60' : ''
                         }`}
                         style={{ padding: '3px 6px' }}
@@ -317,8 +317,8 @@ export function SandboxPanel() {
                       {state === 'not-built' && (
                         <Button
                           size="sm"
-                          variant="ghost"
-                          className="border border-border shrink-0"
+                          variant="secondary"
+                          className="shrink-0"
                           style={{ padding: '1px 8px' }}
                           disabled={busy !== null || jobRunning}
                           onClick={() => void build(sb, label)}
@@ -334,25 +334,25 @@ export function SandboxPanel() {
 
             <div className="flex flex-wrap gap-2">
               {sb.state === 'stopped' || sb.state === 'exited' ? (
-                <Button size="sm" variant="ghost" className="border border-border" disabled={busy !== null}
+                <Button size="sm" variant="secondary"  disabled={busy !== null}
                   onClick={() => void act('start', () => window.api.sandboxer.start(sb))}>
                   Start
                 </Button>
               ) : (
-                <Button size="sm" variant="ghost" className="border border-border" disabled={busy !== null}
+                <Button size="sm" variant="secondary"  disabled={busy !== null}
                   onClick={() => void act('stop', () => window.api.sandboxer.stop(sb))}>
                   Stop
                 </Button>
               )}
-              <Button size="sm" variant="ghost" className="border border-border"
+              <Button size="sm" variant="secondary" 
                 onClick={() => void runInSessionTerminal(session, `sandboxer logs -f ${target(sb)}`)}>
                 Logs
               </Button>
-              <Button size="sm" variant="ghost" className="border border-border"
+              <Button size="sm" variant="secondary" 
                 onClick={() => void runInSessionTerminal(session, `sandboxer shell ${target(sb)}`)}>
                 Shell
               </Button>
-              <Button size="sm" variant="ghost" className="border border-border text-danger" disabled={busy !== null}
+              <Button size="sm" variant="secondary" className="text-danger" disabled={busy !== null}
                 onClick={destroy}>
                 Destroy
               </Button>
@@ -366,7 +366,7 @@ export function SandboxPanel() {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-xs text-text-muted" style={{ padding: 12 }}>
+    <div className="text-sm text-text-muted" style={{ padding: 12 }}>
       {children}
     </div>
   )

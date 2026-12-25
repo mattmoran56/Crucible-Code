@@ -106,7 +106,7 @@ export function ReviewTerminalPanel({ visible = true }: Props) {
 
   if (effectivePRNumber == null) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Open a PR to start a review
       </div>
     )

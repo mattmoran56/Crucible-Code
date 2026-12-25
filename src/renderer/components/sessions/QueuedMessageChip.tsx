@@ -39,7 +39,7 @@ export function QueuedMessageChip() {
 
   return (
     <div
-      className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 text-[11px] text-text bg-bg-tertiary border border-border rounded-full shadow-sm"
+      className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 text-xs text-text bg-bg-tertiary border border-border rounded-full shadow-popover"
       style={{ padding: '4px 10px' }}
       role="status"
     >

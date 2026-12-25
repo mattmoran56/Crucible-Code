@@ -334,14 +334,14 @@ export function ColumnPanel({
       {isEmpty ? (
         <div
           className={`flex-1 flex flex-col items-center justify-center min-h-0 relative transition-colors ${
-            isDragOver ? 'bg-accent/5' : ''
+            isDragOver ? 'bg-accent-subtle' : ''
           }`}
           data-column-content
           onDragOver={handleBodyDragOver}
           onDragLeave={handleBodyDragLeave}
           onDrop={handleBodyDrop}
         >
-          <div className="text-text-muted text-xs text-center" style={{ padding: '20px' }}>
+          <div className="text-text-muted text-sm text-center" style={{ padding: '20px' }}>
             {isDragOver ? (
               <span className="text-accent">Drop tab here</span>
             ) : (
@@ -386,11 +386,11 @@ export function AddTabMenu({
       </IconButton>
       {open && (
         <div
-          className="absolute right-0 top-full mt-1 bg-bg-secondary border border-border rounded shadow-lg py-1 min-w-[150px]"
+          className="absolute right-0 top-full mt-1 bg-bg-secondary border border-border rounded-sm shadow-popover py-1 min-w-[150px]"
           style={{ zIndex: 50 }}
         >
           <button
-            className="flex items-center gap-2 w-full text-left text-xs text-text hover:bg-bg-tertiary transition-colors"
+            className="flex items-center gap-2 w-full text-left text-sm text-text hover:bg-bg-tertiary transition-colors"
             style={{ padding: '6px 10px' }}
             onClick={() => {
               onAdd(columnId, 'agent')
@@ -401,7 +401,7 @@ export function AddTabMenu({
             New Agent
           </button>
           <button
-            className="flex items-center gap-2 w-full text-left text-xs text-text hover:bg-bg-tertiary transition-colors"
+            className="flex items-center gap-2 w-full text-left text-sm text-text hover:bg-bg-tertiary transition-colors"
             style={{ padding: '6px 10px' }}
             onClick={() => {
               onAdd(columnId, 'terminal')
@@ -472,7 +472,7 @@ export function DraggableTab({
       role="tab"
       aria-selected={active}
       aria-disabled={disabled}
-      className={`flex items-center gap-1.5 text-xs transition-colors relative group
+      className={`flex items-center gap-1.5 text-sm transition-colors relative group
         focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset
         ${disabled
           ? 'text-text-muted/40 cursor-not-allowed'
@@ -485,7 +485,7 @@ export function DraggableTab({
       {getTabIcon(tab)}
       {getTabLabel(tab)}
       {badge != null && (
-        <span className="min-w-[16px] h-[16px] rounded-full bg-warning/20 text-warning text-[10px] font-medium flex items-center justify-center leading-none" style={{ padding: '0 4px' }}>
+        <span className="min-w-[16px] h-[16px] rounded-full bg-warning-subtle text-warning text-xs font-medium flex items-center justify-center leading-none" style={{ padding: '0 4px' }}>
           {badge}
         </span>
       )}
@@ -512,7 +512,7 @@ export function DraggableTab({
       {closable && (
         <span
           onClick={handleClose}
-          className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity rounded"
+          className="ml-0.5 opacity-0 group-hover:opacity-100 hover:text-danger transition-opacity rounded-sm"
           role="button"
           aria-label={`Close ${getTabLabel(tab)}`}
           tabIndex={-1}

@@ -108,7 +108,7 @@ export function UsageLimitToast() {
   return (
     <Dialog open={true} onClose={handleDismiss} title="Usage limit reached">
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-text-muted">
+        <p className="text-sm text-text-muted">
           {session ? <><strong className="text-text">{session.name}</strong> has hit its 5‑hour usage limit.</> : 'A session has hit its 5‑hour usage limit.'}
           {' '}Queue a follow‑up prompt to fire automatically once the window resets.
         </p>
@@ -121,7 +121,7 @@ export function UsageLimitToast() {
           hint={`Fires ${usageResetDelayMinutes} minute${usageResetDelayMinutes === 1 ? '' : 's'} after the window resets.`}
         />
         {alreadyQueuedNow && (
-          <p className="text-[11px] text-warning">
+          <p className="text-xs text-warning">
             This session already has a queued message — submitting will replace it.
           </p>
         )}

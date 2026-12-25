@@ -62,7 +62,7 @@ function CommentBubble({
 
   return (
     <div className="border-b border-border last:border-b-0" style={{ padding: '8px 12px' }}>
-      <div className="flex items-center gap-2 text-[10px] text-text-muted mb-1">
+      <div className="flex items-center gap-2 text-xs text-text-muted mb-1">
         <span className="font-semibold text-text">{comment.author}</span>
         <span>&middot;</span>
         <span>{formatTime(comment.createdAt)}</span>
@@ -142,7 +142,7 @@ export function InlineThread({
   if (thread.isResolved && !expanded) {
     return (
       <div
-        className="flex items-center gap-2 bg-bg-secondary border-y border-border text-[10px] text-text-muted"
+        className="flex items-center gap-2 bg-bg-secondary border-y border-border text-xs text-text-muted"
         style={{ padding: '4px 12px', marginLeft: '20px' }}
       >
         <span>Resolved · {thread.comments.length} {thread.comments.length === 1 ? 'comment' : 'comments'}</span>
@@ -161,11 +161,11 @@ export function InlineThread({
       className="bg-bg-secondary border-y border-border"
       style={{ marginLeft: '20px' }}
     >
-      <div className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-[10px] text-text-muted" style={{ padding: '4px 12px' }}>
+      <div className="flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs text-text-muted" style={{ padding: '4px 12px' }}>
         <span>{thread.isResolved ? 'Resolved thread' : `${thread.comments.length} ${thread.comments.length === 1 ? 'comment' : 'comments'}`}</span>
         {thread.isResolved && (
           <button
-            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
             style={{ padding: '0 4px' }}
             onClick={() => setExpanded(false)}
           >
@@ -181,10 +181,10 @@ export function InlineThread({
           onApplySuggestion={onApplySuggestion}
         />
       ))}
-      <div className="flex items-center gap-2 bg-bg-tertiary border-t border-border text-[10px]" style={{ padding: '4px 12px' }}>
+      <div className="flex items-center gap-2 bg-bg-tertiary border-t border-border text-xs" style={{ padding: '4px 12px' }}>
         {onReply && root && (
           <button
-            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+            className="text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
             style={{ padding: '2px 6px' }}
             onClick={() => setShowReply((v) => !v)}
             disabled={busy}
@@ -194,7 +194,7 @@ export function InlineThread({
         )}
         {(onResolve || onUnresolve) && thread.id && (
           <button
-            className={`ml-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`ml-auto rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               thread.isResolved
                 ? 'text-text-muted hover:text-text'
                 : 'text-success hover:text-success/80'
@@ -215,7 +215,7 @@ export function InlineThread({
             placeholder="Reply to this thread…"
             rows={2}
             autoFocus
-            className="w-full bg-bg text-text text-xs font-mono border border-border rounded resize-none focus:outline-none focus:border-accent"
+            className="w-full bg-bg text-text text-sm font-mono border border-border rounded-sm resize-none focus:outline-none focus:border-accent"
             style={{ padding: '6px 10px' }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -227,7 +227,7 @@ export function InlineThread({
           />
           <div className="flex justify-end gap-2 mt-1.5">
             <button
-              className="text-text-muted text-[10px] rounded hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="text-text-muted text-xs rounded-sm hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               style={{ padding: '3px 8px' }}
               onClick={() => setShowReply(false)}
               disabled={busy}
@@ -235,7 +235,7 @@ export function InlineThread({
               Cancel
             </button>
             <button
-              className="bg-accent text-bg text-[10px] rounded hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              className="bg-accent text-bg text-xs rounded-sm hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
               style={{ padding: '3px 8px' }}
               onClick={handleReply}
               disabled={busy || !replyText.trim()}

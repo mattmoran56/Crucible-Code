@@ -124,19 +124,19 @@ const ExternalIcon = () => (
 
 function ReviewChip({ pr }: { pr: DeskPR }) {
   const chips: Array<{ text: string; cls: string; title?: string }> = []
-  if (pr.mergeable === 'conflicting') chips.push({ text: 'Conflicts', cls: 'text-danger border-danger/40' })
+  if (pr.mergeable === 'conflicting') chips.push({ text: 'Conflicts', cls: 'text-danger border-danger-border' })
   switch (pr.review.approved) {
     case 'human':
-      chips.push({ text: 'Approved', cls: 'text-success border-success/40', title: pr.review.humanApprovers.join(', ') })
+      chips.push({ text: 'Approved', cls: 'text-success border-success-border', title: pr.review.humanApprovers.join(', ') })
       break
     case 'auto':
-      chips.push({ text: 'Auto-approved', cls: 'text-success border-success/40' })
+      chips.push({ text: 'Auto-approved', cls: 'text-success border-success-border' })
       break
     case 'changes':
-      chips.push({ text: 'Changes requested', cls: 'text-danger border-danger/40' })
+      chips.push({ text: 'Changes requested', cls: 'text-danger border-danger-border' })
       break
     case 'stale':
-      chips.push({ text: 'Approval stale', cls: 'text-warning border-warning/40', title: 'Auto-review approved an older commit' })
+      chips.push({ text: 'Approval stale', cls: 'text-warning border-warning-border', title: 'Auto-review approved an older commit' })
       break
   }
   if (pr.review.requirement === 'human') chips.push({ text: 'Human review', cls: 'text-text-muted border-border' })
@@ -144,7 +144,7 @@ function ReviewChip({ pr }: { pr: DeskPR }) {
   return (
     <>
       {chips.map((c) => (
-        <span key={c.text} title={c.title} className={`text-[10px] leading-none rounded border ${c.cls}`} style={{ padding: '3px 6px' }}>
+        <span key={c.text} title={c.title} className={`text-xs leading-none rounded-sm border ${c.cls}`} style={{ padding: '3px 6px' }}>
           {c.text}
         </span>
       ))}
@@ -183,8 +183,8 @@ function CompactCard({ placed, active, attention, onOpen }: CardProps) {
       onKeyDown={cardKeyDown(onOpen)}
       title={`#${pr.number} ${pr.title}${ticket ? `\n${ticket.ticketId ?? ''} ${ticket.status ?? ''}` : ''}\nby ${pr.author}`}
       style={{ padding: '4px 8px' }}
-      className={`flex items-center gap-1.5 rounded text-[11px] cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
-        active ? 'bg-accent/15 text-accent' : 'text-text hover:bg-bg-tertiary'
+      className={`flex items-center gap-1.5 rounded-sm text-xs cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+        active ? 'bg-accent-subtle text-accent' : 'text-text hover:bg-bg-tertiary'
       }`}
     >
       <CIIndicator status={pr.ciStatus} />
@@ -213,11 +213,11 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
       onClick={onOpen}
       onKeyDown={cardKeyDown(onOpen)}
       style={{ padding: '8px 10px' }}
-      className={`rounded-md border text-xs cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
-        active ? 'border-accent bg-accent/10' : 'border-border bg-bg hover:bg-bg-tertiary'
+      className={`rounded-md border text-sm cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+        active ? 'border-accent bg-accent-subtle' : 'border-border bg-bg hover:bg-bg-tertiary'
       }`}
     >
-      <div className="flex items-center gap-1.5 text-[10px] text-text-muted">
+      <div className="flex items-center gap-1.5 text-xs text-text-muted">
         <CIIndicator status={pr.ciStatus} />
         <span className="tabular-nums">#{pr.number}</span>
         {attention && <span aria-label="Agent waiting for attention" className="w-1.5 h-1.5 rounded-full bg-warning" />}
@@ -226,17 +226,17 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
 
       <div style={{ marginTop: 4 }} className={`font-medium leading-snug line-clamp-2 ${active ? 'text-accent' : 'text-text'}`}>{pr.title}</div>
 
-      <div className="flex items-center gap-1.5 text-[10px] text-text-muted min-w-0" style={{ marginTop: 6 }}>
+      <div className="flex items-center gap-1.5 text-xs text-text-muted min-w-0" style={{ marginTop: 6 }}>
         <Avatar login={pr.author} size={14} />
         <span className="shrink-0">{pr.author}</span>
         <span className="truncate" title={`${pr.headRefName} → ${pr.baseRefName}`}>· {pr.headRefName}</span>
       </div>
 
       {(ticketId || ticket) && (
-        <div className="flex items-center gap-1.5 text-[10px] min-w-0" style={{ marginTop: 6 }}>
+        <div className="flex items-center gap-1.5 text-xs min-w-0" style={{ marginTop: 6 }}>
           {ticketId && <span className="shrink-0 font-mono text-text-muted">{ticketId}</span>}
           {ticket?.status && (
-            <span className="shrink-0 rounded bg-bg-tertiary text-text" style={{ padding: '2px 6px' }}>{ticket.status}</span>
+            <span className="shrink-0 rounded-sm bg-bg-tertiary text-text" style={{ padding: '2px 6px' }}>{ticket.status}</span>
           )}
           {ticket?.title && ticket.title !== pr.title && (
             <span className="truncate text-text-muted" title={ticket.title}>{ticket.title}</span>
@@ -244,7 +244,7 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
         </div>
       )}
 
-      {parkedWhy && <div className="text-[10px] text-warning" style={{ marginTop: 6 }}>{parkedWhy}</div>}
+      {parkedWhy && <div className="text-xs text-warning" style={{ marginTop: 6 }}>{parkedWhy}</div>}
 
       <div className="flex flex-wrap items-center gap-1" style={{ marginTop: 6 }}>
         <ReviewChip pr={pr} />
@@ -259,7 +259,7 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
             type="button"
             onClick={stop(() => onOpenExternal(ticketUrl))}
             style={{ padding: '3px 6px' }}
-            className="inline-flex items-center gap-1 rounded border border-border text-[10px] text-text-muted hover:text-text hover:bg-bg-tertiary"
+            className="inline-flex items-center gap-1 rounded-sm border border-border text-xs text-text-muted hover:text-text hover:bg-bg-tertiary"
             title="Open the ticket in your browser"
           >
             Notion <ExternalIcon />
@@ -269,7 +269,7 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
           type="button"
           onClick={stop(() => onOpenExternal(pr.url))}
           style={{ padding: '3px 6px' }}
-            className="inline-flex items-center gap-1 rounded border border-border text-[10px] text-text-muted hover:text-text hover:bg-bg-tertiary"
+            className="inline-flex items-center gap-1 rounded-sm border border-border text-xs text-text-muted hover:text-text hover:bg-bg-tertiary"
           title="Open the PR on GitHub in your browser"
         >
           GitHub <ExternalIcon />
@@ -278,7 +278,7 @@ function ExpandedCard({ placed, active, attention, isParkedByMe, onOpen, onOpenE
           type="button"
           onClick={stop(onTogglePark)}
           style={{ padding: '3px 6px' }}
-          className="ml-auto rounded text-[10px] text-text-muted hover:text-text hover:bg-bg-tertiary"
+          className="ml-auto rounded-sm text-xs text-text-muted hover:text-text hover:bg-bg-tertiary"
           title={isParkedByMe ? 'Move it back to its stage' : 'Put this PR on hold'}
         >
           {isParkedByMe ? 'Unpark' : 'Park'}
@@ -315,8 +315,8 @@ export function PRDeskBoard(props: PRDeskBoardProps) {
 
   const stageHeader = (stage: (typeof DESK_STAGES)[number]) => (
     <div className="flex items-center gap-1.5 min-w-0" style={{ padding: '6px 12px' }}>
-      <h3 className="text-[10px] font-semibold uppercase tracking-wide text-text-muted truncate">{stage.label}</h3>
-      <span className="text-[10px] text-text-muted tabular-nums">{placed[stage.id].length}</span>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted truncate">{stage.label}</h3>
+      <span className="text-xs text-text-muted tabular-nums">{placed[stage.id].length}</span>
     </div>
   )
 
@@ -335,13 +335,13 @@ export function PRDeskBoard(props: PRDeskBoardProps) {
             return (
               <section key={row.id ?? '__none'} aria-label={name} className="border-b border-border">
                 <div className="flex items-center gap-2 bg-bg-tertiary/40 border-b border-border" style={{ padding: '6px 12px' }}>
-                  <h4 className={`text-[11px] font-semibold truncate ${row.project ? 'text-text' : 'text-text-muted'}`}>{name}</h4>
-                  <span className="text-[10px] text-text-muted tabular-nums">{row.count}</span>
+                  <h4 className={`text-xs font-semibold truncate ${row.project ? 'text-text' : 'text-text-muted'}`}>{name}</h4>
+                  <span className="text-xs text-text-muted tabular-nums">{row.count}</span>
                   {row.project?.url && (
                     <button
                       type="button"
                       onClick={() => onOpenExternal(row.project!.url)}
-                      className="inline-flex items-center gap-1 text-[10px] text-text-muted hover:text-text"
+                      className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text"
                       title="Open the project in your browser"
                       aria-label={`Open ${name} in Notion`}
                     >
@@ -365,7 +365,7 @@ export function PRDeskBoard(props: PRDeskBoardProps) {
               </section>
             )
           })}
-          {rows.length === 0 && <p className="text-[10px] text-text-muted text-center" style={{ padding: '12px 0' }}>No pull requests</p>}
+          {rows.length === 0 && <p className="text-xs text-text-muted text-center" style={{ padding: '12px 0' }}>No pull requests</p>}
         </div>
       </div>
     )
@@ -380,7 +380,7 @@ export function PRDeskBoard(props: PRDeskBoardProps) {
             <div className="border-b border-border flex-shrink-0">{stageHeader(stage)}</div>
             <div className="flex-1 min-h-0 overflow-y-auto flex flex-col" style={{ padding: 4, gap: 2 }}>
               {renderCards(list)}
-              {list.length === 0 && <p className="text-[10px] text-text-muted text-center" style={{ padding: '12px 0' }}>None</p>}
+              {list.length === 0 && <p className="text-xs text-text-muted text-center" style={{ padding: '12px 0' }}>None</p>}
             </div>
           </section>
         )

@@ -312,13 +312,13 @@ function BrowserPage({ page, slot }: { page: AgentBrowserPage; slot: Slot }) {
         data-testid="agent-browser-webview"
       />
       {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6! text-center" role="alert">
-          <p className="text-[12.5px] text-text">Couldn't load this page ({error}).</p>
-          <code className="max-w-full break-all font-mono text-[10.5px] text-text-muted">{page.nav.url || url}</code>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center" role="alert">
+          <p className="text-sm text-text">Couldn't load this page ({error}).</p>
+          <code className="max-w-full break-all font-mono text-xs text-text-muted">{page.nav.url || url}</code>
           <button
             type="button"
             onClick={() => openInDefaultBrowser(page.nav.url || url)}
-            className="rounded-md border border-border px-2! py-[3px]! text-[11.5px] text-text hover:border-accent"
+            className="rounded-md border border-border px-2 py-[3px] text-sm text-text hover:border-accent"
           >
             Open in browser
           </button>

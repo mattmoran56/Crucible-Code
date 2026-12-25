@@ -26,14 +26,14 @@ export function SessionLocationSetting({ project }: { project: Project }) {
     <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
       <div className="flex items-center justify-between gap-3" style={{ marginBottom: 6 }}>
         <div>
-          <p className="text-xs font-medium text-text">Default session location</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm font-medium text-text">Default session location</p>
+          <p className="text-xs text-text-muted">
             Where new sessions for this project start.
           </p>
         </div>
         <ToggleGroup options={LOCATION_OPTIONS} value={value} onChange={handleChange} className="shrink-0" />
       </div>
-      <p className="text-[11px] text-text-muted" style={{ marginTop: 8 }}>
+      <p className="text-xs text-text-muted" style={{ marginTop: 8 }}>
         New sessions start in Claude Code on the web by default and can be teleported down to the
         local worktree from the Agent tab. Cloud sessions need a claude.ai login and the repo on
         GitHub with the Claude GitHub App installed; the session&apos;s branch is pushed to GitHub

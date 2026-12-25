@@ -49,10 +49,10 @@ export type CloudAgentPhase =
   | 'error'
 
 const BAR_BTN =
-  'inline-flex items-center gap-1 rounded-md border border-transparent px-1.5! py-[2px]! text-[11px] text-text-muted transition-colors hover:border-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none'
+  'inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-[2px] text-xs text-text-muted transition-colors hover:border-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none'
 
 const TELEPORT_BTN =
-  'inline-flex items-center gap-1 rounded-md border border-accent/60 bg-accent/10 px-2! py-[2px]! text-[11px] font-medium text-accent transition-colors hover:bg-accent/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none'
+  'inline-flex items-center gap-1 rounded-md border border-accent-border bg-accent-subtle px-2 py-[2px] text-xs font-medium text-accent transition-colors hover:bg-accent-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:pointer-events-none'
 
 /** The session's cloud agent and how its tab shows it (CloudAgentHost). */
 export interface CloudNativeView {
@@ -171,13 +171,13 @@ export function CloudAgentPanel({
       className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden bg-bg text-text', !visible && 'hidden')}
       data-testid="cloud-agent-panel"
     >
-      <div className="flex h-8 shrink-0 items-center gap-2.5 border-b border-border bg-bg-secondary px-3! text-[11px]">
+      <div className="flex h-8 shrink-0 items-center gap-2.5 border-b border-border bg-bg-secondary px-3 text-xs">
         <span className="flex items-center gap-1.5 font-medium text-text">
           <CloudIcon size={13} className={teleported ? 'text-text-muted' : 'text-accent'} />
           {teleported ? (
-            <span className="rounded-full border border-border px-1.5! text-[10px] text-text-muted">Teleported · Local</span>
+            <span className="rounded-full border border-border px-1.5 text-xs text-text-muted">Teleported · Local</span>
           ) : (
-            <span className="rounded-full border border-accent/50 bg-accent/10 px-1.5! text-[10px] text-accent">Cloud</span>
+            <span className="rounded-full border border-accent-border bg-accent-subtle px-1.5 text-xs text-accent">Cloud</span>
           )}
         </span>
         {cloud ? (
@@ -185,7 +185,7 @@ export function CloudAgentPanel({
             <span className="text-text-muted" aria-hidden="true">
               ·
             </span>
-            <code className="font-mono text-[10.5px] text-text-muted" title={`Cloud session ${cloud.sessionId}`}>
+            <code className="font-mono text-xs text-text-muted" title={`Cloud session ${cloud.sessionId}`}>
               {shortCloudId(cloud.sessionId)}
             </code>
           </>
@@ -197,7 +197,7 @@ export function CloudAgentPanel({
             data-testid="cloud-branch"
           >
             <BranchIcon size={11} />
-            <code className="truncate font-mono text-[10.5px]">{session.branchName}</code>
+            <code className="truncate font-mono text-xs">{session.branchName}</code>
           </span>
         ) : null}
         <PhaseLabel phase={phase} run={teleportRun ?? null} />
@@ -214,7 +214,7 @@ export function CloudAgentPanel({
           <span className="flex items-center gap-1" role="group" aria-label="Confirm teleport">
             <span className="text-text" title={session.worktreePath}>
               Bring this session down to your machine? It will continue locally in{' '}
-              <code className="font-mono text-[10.5px]">{session.worktreePath}</code>
+              <code className="font-mono text-xs">{session.worktreePath}</code>
             </span>
             <button
               type="button"
@@ -259,7 +259,7 @@ export function CloudAgentPanel({
       {teleportIncomplete && !teleported && !confirming ? (
         <div
           role="status"
-          className="flex shrink-0 items-center gap-2 border-b border-accent/50 bg-accent/10 px-3! py-1.5! text-[11.5px] text-text"
+          className="flex shrink-0 items-center gap-2 border-b border-accent-border bg-accent-subtle px-3 py-1.5 text-sm text-text"
           data-testid="teleport-incomplete"
         >
           <span className="min-w-0 flex-1">
@@ -279,8 +279,8 @@ export function CloudAgentPanel({
         <div
           role="status"
           className={cn(
-            'flex shrink-0 items-center gap-2 border-b px-3! py-1.5! text-[11.5px] text-text',
-            notice.kind === 'completed' ? 'border-success/50 bg-success/10' : 'border-warning/50 bg-warning/10',
+            'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-sm text-text',
+            notice.kind === 'completed' ? 'border-success-border bg-success-subtle' : 'border-warning-border bg-warning-subtle',
           )}
           data-testid="cloud-notice"
         >
@@ -288,7 +288,7 @@ export function CloudAgentPanel({
             <span className="font-medium">{notice.title || 'Claude Code on the web'}</span>
             {notice.body ? <span className="text-text-muted"> — {notice.body}</span> : null}
           </span>
-          <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">{formatNoticeTime(notice.at)}</span>
+          <span className="shrink-0 text-xs text-text-muted tabular-nums">{formatNoticeTime(notice.at)}</span>
           {onDismissNotice ? (
             <button type="button" onClick={onDismissNotice} className={BAR_BTN}>
               Dismiss
@@ -299,7 +299,7 @@ export function CloudAgentPanel({
       {cliAttached ? (
         <div
           role="status"
-          className="flex shrink-0 items-center gap-2 border-b border-border bg-bg-secondary px-3! py-1! text-[11px] text-text-muted"
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1 text-xs text-text-muted"
           data-testid="cloud-cli-attached"
         >
           <span className="min-w-0 flex-1">
@@ -361,8 +361,8 @@ function ViewToggle({ value, onChange }: { value: CloudViewMode; onChange: (mode
           title={option.title}
           onClick={() => onChange(option.value)}
           className={cn(
-            'px-1.5! py-[1px]! text-[10.5px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-            value === option.value ? 'bg-accent/15 text-text' : 'text-text-muted hover:text-text',
+            'px-1.5 py-[1px] text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            value === option.value ? 'bg-accent-subtle text-text' : 'text-text-muted hover:text-text',
           )}
         >
           {option.label}
@@ -432,8 +432,8 @@ function NativeBanner({ banner, view }: { banner: CloudViewBanner; view: CloudNa
     <div
       role="status"
       className={cn(
-        'flex shrink-0 items-center gap-2 border-b px-3! py-1! text-[11.5px]',
-        tone === 'warning' ? 'border-warning/50 bg-warning/10 text-text' : 'border-border bg-bg-secondary text-text-muted',
+        'flex shrink-0 items-center gap-2 border-b px-3 py-1 text-sm',
+        tone === 'warning' ? 'border-warning-border bg-warning-subtle text-text' : 'border-border bg-bg-secondary text-text-muted',
       )}
       data-testid="cloud-native-banner"
       data-kind={banner.kind}
@@ -503,18 +503,18 @@ function BranchNoticeBar({ notice, onCleanup }: { notice: BranchNotice; onCleanu
     }
   }
   return (
-    <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-bg-secondary px-3! py-1.5! text-[11.5px] text-text">
+    <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-bg-secondary px-3 py-1.5 text-sm text-text">
       <span className="min-w-0 flex-1">
-        Teleport checked out <code className="font-mono text-[10.5px]">{notice.actual}</code>, not{' '}
-        <code className="font-mono text-[10.5px]">{notice.expected}</code>. This session now follows{' '}
-        <code className="font-mono text-[10.5px]">{notice.actual}</code>.
+        Teleport checked out <code className="font-mono text-xs">{notice.actual}</code>, not{' '}
+        <code className="font-mono text-xs">{notice.expected}</code>. This session now follows{' '}
+        <code className="font-mono text-xs">{notice.actual}</code>.
       </span>
       {status ? <span className="text-text-muted">{status}</span> : null}
       {onCleanup && !status ? (
         confirming ? (
           <span className="flex items-center gap-1" role="group" aria-label="Confirm branch cleanup">
             <span>
-              Delete <code className="font-mono text-[10.5px]">{notice.expected}</code> locally and on origin?
+              Delete <code className="font-mono text-xs">{notice.expected}</code> locally and on origin?
             </span>
             <button type="button" onClick={() => void run()} disabled={busy} className={TELEPORT_BTN}>
               {busy ? <Spinner /> : null} Delete
@@ -621,7 +621,7 @@ function Banner({
       tone = 'danger'
       body = (
         <>
-          <span className="block whitespace-pre-wrap font-mono text-[10.5px]">
+          <span className="block whitespace-pre-wrap font-mono text-xs">
             {error ?? 'Claude did not create a cloud session.'}
           </span>
           {mayExist ? (
@@ -647,7 +647,7 @@ function Banner({
           {dirtyFiles && dirtyFiles.length > 0 ? (
             <>
               :{' '}
-              <code className="font-mono text-[10.5px]">
+              <code className="font-mono text-xs">
                 {dirtyFiles.slice(0, 5).join(', ')}
                 {dirtyFiles.length > 5 ? ` and ${dirtyFiles.length - 5} more` : ''}
               </code>
@@ -661,7 +661,7 @@ function Banner({
     case 'teleport-ended':
       tone = 'danger'
       body = (
-        <span className="block whitespace-pre-wrap font-mono text-[10.5px]">
+        <span className="block whitespace-pre-wrap font-mono text-xs">
           {error ?? 'The teleport ended before the conversation came down.'}
         </span>
       )
@@ -691,8 +691,8 @@ function Banner({
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={cn(
-        'flex shrink-0 items-center gap-2 border-b px-3! py-1.5! text-[11.5px]',
-        tone === 'danger' ? 'border-danger/40 bg-danger/10 text-text' : 'border-border bg-bg-secondary text-text-muted'
+        'flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-sm',
+        tone === 'danger' ? 'border-danger-border bg-danger-subtle text-text' : 'border-border bg-bg-secondary text-text-muted'
       )}
     >
       <span className="min-w-0 flex-1">{body}</span>

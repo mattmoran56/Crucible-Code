@@ -19,7 +19,7 @@ export function ReviewLoopSettings({ projects }: Props) {
       <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>
         Review Loop
       </h1>
-      <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>
+      <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>
         Automate the review → triage → fix cycle on a branch. Stop conditions apply to the loop as a whole.
       </p>
 
@@ -86,21 +86,21 @@ function ConfigCard({ title, description, config, onChange, customized, onReset 
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="text-xs font-medium text-text truncate">{title}</p>
+            <p className="text-sm font-medium text-text truncate">{title}</p>
             {customized && (
-              <span className="text-[10px] uppercase tracking-wide text-accent border border-accent rounded px-1.5 py-0.5">
+              <span className="text-xs uppercase tracking-wide text-accent border border-accent rounded-sm px-1.5 py-0.5">
                 Customized
               </span>
             )}
           </div>
-          <p className="text-[10px] text-text-muted truncate">{description}</p>
+          <p className="text-xs text-text-muted truncate">{description}</p>
         </div>
         {onReset && (
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             onClick={onReset}
-            className="border border-border"
+            
             style={{ padding: '4px 10px' }}
           >
             Reset to default
@@ -110,8 +110,8 @@ function ConfigCard({ title, description, config, onChange, customized, onReset 
 
       <div className="flex items-center justify-between gap-3" style={{ marginTop: 12 }}>
         <div>
-          <p className="text-xs text-text">Show review loop button</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm text-text">Show review loop button</p>
+          <p className="text-xs text-text-muted">
             When off, the toolbar button is hidden and the loop won't run for this scope.
           </p>
         </div>
@@ -127,8 +127,8 @@ function ConfigCard({ title, description, config, onChange, customized, onReset 
 
       <div className="flex items-center justify-between gap-3" style={{ marginTop: 12 }}>
         <div className="flex-1 min-w-0">
-          <p className="text-xs text-text">Variant</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm text-text">Variant</p>
+          <p className="text-xs text-text-muted">
             <strong>Lite</strong> — unstructured: <code>/review</code> → triage table → "do what you think". UI shows raw session output.<br />
             <strong>Pro</strong> — structured 3-phase pipeline with JSON intermediates, issue list, and sticky PR comment.<br />
             <strong>Efficient</strong> — fresh headless reviews (stacked) hand off to one persistent interactive worker that triages + implements every round, keeping context across the loop. Cheaper, and it remembers what it already chose to skip.
@@ -148,14 +148,14 @@ function ConfigCard({ title, description, config, onChange, customized, onReset 
 
       <div className="flex items-center justify-between gap-3" style={{ marginTop: 12 }}>
         <div className="flex-1 min-w-0">
-          <p className="text-xs text-text">Run mode</p>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-sm text-text">Run mode</p>
+          <p className="text-xs text-text-muted">
             <strong>Headless (-p)</strong> — phases run in the background via <code>claude -p</code> (no terminal); the panel streams each transcript. Avoids the macOS pseudo-terminal limit.<br />
             <strong>Interactive</strong> — each phase opens a live terminal you can watch and type into.
           </p>
         </div>
         {config.variant === 'efficient' ? (
-          <span className="shrink-0 text-[11px] text-text-muted border border-border rounded-md" style={{ padding: '4px 12px' }}>
+          <span className="shrink-0 text-xs text-text-muted border border-border rounded-md" style={{ padding: '4px 12px' }}>
             Fixed: headless reviews + 1 live worker
           </span>
         ) : (
@@ -209,10 +209,10 @@ interface NumberFieldProps {
 function NumberField({ label, hint, value, min, max, step = 1, onChange }: NumberFieldProps) {
   return (
     <label className="flex flex-col">
-      <span className="text-[11px] font-medium text-text">{label}</span>
+      <span className="text-xs font-medium text-text">{label}</span>
       <input
         type="number"
-        className="bg-bg border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
+        className="bg-bg border border-border rounded-sm text-sm text-text focus:outline-none focus:border-accent"
         style={{ padding: '6px 8px', marginTop: 4 }}
         value={value}
         min={min}
@@ -223,7 +223,7 @@ function NumberField({ label, hint, value, min, max, step = 1, onChange }: Numbe
           if (Number.isFinite(next)) onChange(next)
         }}
       />
-      <span className="text-[10px] text-text-muted" style={{ marginTop: 2 }}>
+      <span className="text-xs text-text-muted" style={{ marginTop: 2 }}>
         {hint}
       </span>
     </label>

@@ -1,4 +1,5 @@
 import React, { Children, cloneElement, isValidElement } from 'react'
+import { cn } from '../../lib/cn'
 import { useRovingIndex } from '../../hooks/useRovingIndex'
 
 // --- ListBox ---
@@ -48,9 +49,12 @@ export const ListItem = React.forwardRef<HTMLDivElement, ListItemProps>(
       <div
         ref={ref}
         aria-selected={selected}
-        className={`cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
-          selected ? 'bg-accent/10 text-accent' : 'hover:bg-bg-tertiary'
-        } ${className}`}
+        data-selected={selected || undefined}
+        className={cn(
+          'transition-colors focus-ring-inset',
+          selected ? 'bg-accent-subtle' : 'hover:bg-hover',
+          className
+        )}
         {...rest}
       >
         {children}

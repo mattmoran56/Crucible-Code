@@ -387,13 +387,13 @@ export function CreateSessionDialog({
         {usesChip && selectedPrompt ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-text">
+              <p className="text-sm text-text">
                 Startup prompt: <span className="font-medium">{selectedPrompt.label}</span>
               </p>
               <button
                 type="button"
                 onClick={() => pickChip(NONE)}
-                className="text-[11px] text-text-muted hover:text-text"
+                className="text-xs text-text-muted hover:text-text"
               >
                 Type a task instead
               </button>
@@ -416,7 +416,7 @@ export function CreateSessionDialog({
         ) : (
           <div>
             <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
-              <label htmlFor="session-task" className="block text-xs text-text-muted">
+              <label htmlFor="session-task" className="block text-sm text-text-muted">
                 Task
               </label>
               {!scheduleEnabled && (
@@ -433,10 +433,10 @@ export function CreateSessionDialog({
                       : 'Dictation off: a pasted task waits for Enter. Click to turn on'
                   }
                   onClick={() => setDictation(!dictation)}
-                  className={`inline-flex items-center gap-1 rounded-full border text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  className={`inline-flex items-center gap-1 rounded-full border text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     dictation
-                      ? 'border-accent/60 bg-accent/15 text-text'
-                      : 'border-border text-text-muted hover:border-accent/50 hover:text-text'
+                      ? 'border-accent-border bg-accent-subtle text-text'
+                      : 'border-border text-text-muted hover:border-accent-border hover:text-text'
                   }`}
                   style={{ padding: '2px 8px' }}
                 >
@@ -461,10 +461,10 @@ export function CreateSessionDialog({
                     : 'What should Claude do? (optional)'
               }
               rows={4}
-              className="w-full bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent font-mono resize-y"
+              className="w-full bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent font-mono resize-y"
               style={{ padding: '8px 10px' }}
             />
-            <p className="text-[10px] text-text-muted mt-1" data-testid="task-hint">
+            <p className="text-xs text-text-muted mt-1" data-testid="task-hint">
               {scheduleEnabled
                 ? 'Sent as the first prompt when the scheduled session starts.'
                 : dictation
@@ -476,7 +476,7 @@ export function CreateSessionDialog({
 
         {prompts.length > 0 && (
           <div>
-            <label className="block text-xs text-text-muted mb-2">
+            <label className="block text-sm text-text-muted mb-2">
               {scheduleEnabled ? 'Pre-fill from template (optional)' : 'Startup prompt'}
             </label>
             <div className="flex flex-wrap gap-2">
@@ -499,12 +499,12 @@ export function CreateSessionDialog({
             aria-expanded={advancedOpen}
             aria-controls="new-session-advanced"
             onClick={() => setAdvancedOpen((v) => !v)}
-            className="w-full flex items-center gap-2 text-left text-xs text-text hover:bg-bg-secondary rounded-md"
+            className="w-full flex items-center gap-2 text-left text-sm text-text hover:bg-bg-secondary rounded-md"
             style={{ padding: '8px 12px' }}
           >
             <ChevronRight size={10} className={`transition-transform ${advancedOpen ? 'rotate-90' : ''}`} />
             <span className="font-medium">Advanced</span>
-            <span className="text-[11px] text-text-muted truncate" data-testid="new-session-summary">
+            <span className="text-xs text-text-muted truncate" data-testid="new-session-summary">
               {summary}
             </span>
           </button>
@@ -513,7 +513,7 @@ export function CreateSessionDialog({
             <div id="new-session-advanced" className="flex flex-col gap-4 border-t border-border" style={{ padding: '12px' }}>
               {!scheduleEnabled && (
                 <div>
-                  <label className="block text-xs text-text-muted mb-2">Run in</label>
+                  <label className="block text-sm text-text-muted mb-2">Run in</label>
                   <ToggleGroup<SessionLocation>
                     options={[
                       { value: 'cloud', label: 'Cloud' },
@@ -522,7 +522,7 @@ export function CreateSessionDialog({
                     value={location}
                     onChange={setLocation}
                   />
-                  <p className="text-[10px] text-text-muted mt-2">
+                  <p className="text-xs text-text-muted mt-2">
                     {location === 'cloud'
                       ? 'Runs in Claude Code on the web. The branch is pushed to GitHub; teleport it down from the Agent tab to test locally.'
                       : 'Runs on this machine in the session worktree.'}
@@ -532,7 +532,7 @@ export function CreateSessionDialog({
 
               {!scheduleEnabled && (
                 <div>
-                  <label className="block text-xs text-text-muted mb-2">Session type</label>
+                  <label className="block text-sm text-text-muted mb-2">Session type</label>
                   <ToggleGroup<SessionMode>
                     options={[
                       { value: 'single-branch', label: 'Single branch' },
@@ -541,7 +541,7 @@ export function CreateSessionDialog({
                     value={mode}
                     onChange={setMode}
                   />
-                  <p className="text-[10px] text-text-muted mt-2">
+                  <p className="text-xs text-text-muted mt-2">
                     {mode === 'orchestrator'
                       ? 'Starts on the branch below but may create, switch between and push any branches the task needs.'
                       : cloud
@@ -595,14 +595,14 @@ export function CreateSessionDialog({
 
               {!cloud && !scheduleEnabled && (
                 <div>
-                  <label htmlFor="local-effort" className="block text-xs text-text-muted mb-1">
+                  <label htmlFor="local-effort" className="block text-sm text-text-muted mb-1">
                     Model effort
                   </label>
                   <select
                     id="local-effort"
                     value={localEffort}
                     onChange={(e) => setLocalEffort(e.target.value as ClaudeEffort | '')}
-                    className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                    className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
                     style={{ padding: '5px 8px' }}
                   >
                     <option value="">Default</option>
@@ -612,7 +612,7 @@ export function CreateSessionDialog({
                       </option>
                     ))}
                   </select>
-                  <p className="text-[10px] text-text-muted mt-1">
+                  <p className="text-xs text-text-muted mt-1">
                     Higher effort thinks longer and uses more of your plan. Change it any time from the
                     effort pill under the Agent tab&apos;s composer.
                   </p>
@@ -620,7 +620,7 @@ export function CreateSessionDialog({
               )}
 
               <div>
-                <label className="flex items-center gap-2 text-xs text-text cursor-pointer select-none">
+                <label className="flex items-center gap-2 text-sm text-text cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={scheduleEnabled}
@@ -632,7 +632,7 @@ export function CreateSessionDialog({
                 {scheduleEnabled && (
                   <div style={{ marginTop: 8 }} className="flex flex-col gap-3">
                     <div>
-                      <label className="block text-[11px] text-text-muted" style={{ marginBottom: 4 }}>
+                      <label className="block text-xs text-text-muted" style={{ marginBottom: 4 }}>
                         Run at
                       </label>
                       <div className="flex items-center flex-wrap gap-2">
@@ -640,14 +640,14 @@ export function CreateSessionDialog({
                           type="datetime-local"
                           value={scheduledForInput}
                           onChange={(e) => setScheduledForInput(e.target.value)}
-                          className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                          className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
                           style={{ padding: '6px 10px' }}
                         />
                         {nextResetMs && (
                           <button
                             type="button"
                             onClick={() => setScheduledForInput(toLocalDateTimeInputValue(nextResetMs + usageResetDelayMinutes * 60_000))}
-                            className="text-[11px] rounded-full border border-border text-text-muted hover:text-text hover:border-text-muted transition-colors"
+                            className="text-xs rounded-full border border-border text-text-muted hover:text-text hover:border-text-muted transition-colors"
                             style={{ padding: '4px 10px' }}
                             title={`Schedule for ${formatClockTime(nextResetMs + usageResetDelayMinutes * 60_000)} (next 5h reset + ${usageResetDelayMinutes}m)`}
                           >
@@ -658,17 +658,17 @@ export function CreateSessionDialog({
                     </div>
 
                     {scheduleInPast && (
-                      <p className="text-[11px] text-danger">
+                      <p className="text-xs text-danger">
                         Pick a time at least 30 seconds from now.
                       </p>
                     )}
                     {scheduleNeedsPrompt && !scheduleInPast && (
-                      <p className="text-[11px] text-danger">
+                      <p className="text-xs text-danger">
                         Scheduled sessions need a prompt — type it in the Task box.
                       </p>
                     )}
                     {!scheduleInPast && !scheduleNeedsPrompt && (
-                      <p className="text-[11px] text-text-muted">
+                      <p className="text-xs text-text-muted">
                         Worktree, branch, and agent will be created at that time.
                       </p>
                     )}
@@ -683,12 +683,12 @@ export function CreateSessionDialog({
                     aria-expanded={cloudOptionsOpen}
                     aria-controls="new-session-cloud-options"
                     onClick={() => setCloudOptionsOpen((v) => !v)}
-                    className="w-full flex items-center gap-2 text-left text-xs text-text hover:bg-bg-secondary rounded-md"
+                    className="w-full flex items-center gap-2 text-left text-sm text-text hover:bg-bg-secondary rounded-md"
                     style={{ padding: '6px 10px' }}
                   >
                     <ChevronRight size={10} className={`transition-transform ${cloudOptionsOpen ? 'rotate-90' : ''}`} />
                     <span className="font-medium">Cloud options</span>
-                    <span className="text-[11px] text-text-muted truncate" data-testid="cloud-options-summary">
+                    <span className="text-xs text-text-muted truncate" data-testid="cloud-options-summary">
                       {cloudOptionsSummary}
                     </span>
                   </button>
@@ -699,7 +699,7 @@ export function CreateSessionDialog({
                       style={{ padding: '10px' }}
                     >
                       <div>
-                        <label className="flex items-center gap-2 text-xs text-text cursor-pointer select-none">
+                        <label className="flex items-center gap-2 text-sm text-text cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={cloudAutoMode}
@@ -708,21 +708,21 @@ export function CreateSessionDialog({
                           />
                           Start in auto mode
                         </label>
-                        <p className="text-[10px] text-text-muted mt-1">
+                        <p className="text-xs text-text-muted mt-1">
                           {cloudAutoMode
                             ? 'The cloud agent works hands-off, still asking before anything riskier than an edit.'
                             : 'Starts in your Claude Code on the web default permission mode.'}
                         </p>
                       </div>
                       <div>
-                        <label htmlFor="cloud-effort" className="block text-xs text-text-muted mb-1">
+                        <label htmlFor="cloud-effort" className="block text-sm text-text-muted mb-1">
                           Model effort
                         </label>
                         <select
                           id="cloud-effort"
                           value={cloudEffort}
                           onChange={(e) => setCloudEffort(e.target.value as ClaudeEffort | '')}
-                          className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent"
+                          className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent"
                           style={{ padding: '5px 8px' }}
                         >
                           <option value="">Default</option>
@@ -732,7 +732,7 @@ export function CreateSessionDialog({
                             </option>
                           ))}
                         </select>
-                        <p className="text-[10px] text-text-muted mt-1">
+                        <p className="text-xs text-text-muted mt-1">
                           Higher effort thinks longer and uses more of your plan.
                         </p>
                       </div>
@@ -741,7 +741,7 @@ export function CreateSessionDialog({
                 </div>
               )}
 
-              <p className="text-[10px] text-text-muted">
+              <p className="text-xs text-text-muted">
                 Defaults for Run in, Session type and local Model effort are set per project in Settings → Project Defaults.
               </p>
             </div>
@@ -749,7 +749,7 @@ export function CreateSessionDialog({
         </div>
 
         {!scheduleEnabled && autoNamingHint && (
-          <p className="text-[11px] text-text-muted" data-testid="auto-naming-hint">
+          <p className="text-xs text-text-muted" data-testid="auto-naming-hint">
             {autoNamingHint}
           </p>
         )}
@@ -769,9 +769,9 @@ function PromptChip({ label, active, onClick }: PromptChipProps) {
     <button
       type="button"
       onClick={onClick}
-      className={`text-xs rounded-full border transition-colors ${
+      className={`text-sm rounded-full border transition-colors ${
         active
-          ? 'border-accent bg-accent/10 text-accent'
+          ? 'border-accent bg-accent-subtle text-accent'
           : 'border-border text-text-muted hover:text-text hover:border-text-muted'
       }`}
       style={{ padding: '4px 10px' }}

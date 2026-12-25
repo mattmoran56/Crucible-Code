@@ -87,7 +87,7 @@ export function PRCommitsTab() {
 
   if (commits.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         No commits in this PR
       </div>
     )
@@ -101,7 +101,7 @@ export function PRCommitsTab() {
         className="flex-shrink-0 flex flex-col min-h-0 border-r border-border"
       >
         <div
-          className="flex items-center bg-bg-tertiary border-b border-border text-xs text-text-muted"
+          className="flex items-center bg-bg-tertiary border-b border-border text-sm text-text-muted"
           style={{ padding: '6px 12px' }}
         >
           <span>Commits ({commits.length})</span>
@@ -118,13 +118,13 @@ export function PRCommitsTab() {
               key={commit.hash}
               selected={commit.hash === selectedCommitHash}
               onClick={() => activeProject && selectCommit(activeProject.repoPath, commit.hash)}
-              className="border-b border-border text-xs"
+              className="border-b border-border text-sm"
               style={{ padding: '8px 12px' }}
             >
               <div className="font-medium truncate">
                 {i + 1}. {commit.message}
               </div>
-              <div className="flex gap-2 mt-1 text-text-muted text-[10px]">
+              <div className="flex gap-2 mt-1 text-text-muted text-xs">
                 <span className="font-mono">{commit.hash.slice(0, 7)}</span>
                 <span className="truncate">{commit.author}</span>
                 <span>{new Date(commit.date).toLocaleDateString()}</span>
@@ -141,7 +141,7 @@ export function PRCommitsTab() {
         className="flex-shrink-0 flex flex-col min-h-0 border-r border-border"
       >
         <div
-          className="flex items-center bg-bg-tertiary border-b border-border text-xs text-text-muted"
+          className="flex items-center bg-bg-tertiary border-b border-border text-sm text-text-muted"
           style={{ padding: '6px 12px' }}
         >
           <span>Files ({displayFiles.length})</span>
@@ -171,7 +171,7 @@ export function PRCommitsTab() {
             onAddComment={handleAddComment}
           />
         ) : (
-          <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+          <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
             {commitDiff ? 'Select a file' : 'Loading commit diff...'}
           </div>
         )}

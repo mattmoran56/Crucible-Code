@@ -54,7 +54,7 @@ const DECIDED_WORD: Record<VisualAgentAskDecision, string> = {
 }
 
 const BTN =
-  'rounded-md border text-[11.5px] font-medium px-2.5! py-1! transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
+  'rounded-md border text-sm font-medium px-2.5 py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
 
 export function AskCard({
   event,
@@ -80,36 +80,36 @@ export function AskCard({
       role={pending ? 'group' : undefined}
       aria-label={pending ? `Permission request for ${event.tool}` : undefined}
       className={cn(
-        'w-full rounded-md border px-3.5! py-3! text-[12.5px] leading-relaxed',
-        pending ? 'border-warning/70 bg-warning/10' : 'border-border bg-bg-secondary',
+        'w-full rounded-md border px-3.5 py-3 text-sm leading-relaxed',
+        pending ? 'border-warning-border bg-warning-subtle' : 'border-border bg-bg-secondary',
       )}
     >
       <p className={cn('flex flex-wrap items-center gap-1.5', pending ? 'text-text' : 'text-text-muted')}>
         <Sparkle size={12} className={pending ? 'text-warning' : 'text-text-muted'} />
         <span className="font-semibold">{pending ? 'Claude is waiting for you' : 'Claude asked to use'}</span>
         <span aria-hidden="true">·</span>
-        <code className="font-mono text-[11.5px]">{event.tool}</code>
+        <code className="font-mono text-sm">{event.tool}</code>
         {settled ? (
           <span
             className={cn(
-              'ml-auto! rounded-full border px-2! text-[10.5px] font-medium',
-              settled === 'deny' ? 'border-danger/40 text-danger' : 'border-success/40 text-success',
+              'ml-auto rounded-full border px-2 text-xs font-medium',
+              settled === 'deny' ? 'border-danger-border text-danger' : 'border-success-border text-success',
             )}
           >
             {DECIDED_WORD[settled]}
           </span>
         ) : !pending ? (
-          <span className="ml-auto! text-[10.5px] text-text-muted">never answered</span>
+          <span className="ml-auto text-xs text-text-muted">never answered</span>
         ) : null}
       </p>
 
-      {event.description ? <p className="mt-1.5! text-text-muted">{event.description}</p> : null}
+      {event.description ? <p className="mt-1.5 text-text-muted">{event.description}</p> : null}
       {digest ? (
-        <pre className="mt-1.5! overflow-auto whitespace-pre-wrap break-words rounded bg-bg px-2.5! py-1.5! font-mono text-[11px] text-text">
+        <pre className="mt-1.5 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-bg px-2.5 py-1.5 font-mono text-xs text-text">
           {digest}
         </pre>
       ) : null}
-      {event.reason ? <p className="mt-1.5! text-[11.5px] text-text-muted">{event.reason}</p> : null}
+      {event.reason ? <p className="mt-1.5 text-sm text-text-muted">{event.reason}</p> : null}
 
       {questions ? (
         <QuestionForm
@@ -119,12 +119,12 @@ export function AskCard({
           onDeny={() => onDecide?.(event.id, 'deny')}
         />
       ) : pending && onDecide ? (
-        <div className="mt-3! flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={() => onDecide(event.id, 'allow')}
-            className={cn(BTN, 'border-warning/70 bg-warning/15 text-text hover:bg-warning/25')}
+            className={cn(BTN, 'border-warning-border bg-warning-subtle text-text hover:bg-warning-subtle')}
           >
             Allow once
           </button>
@@ -142,12 +142,12 @@ export function AskCard({
             type="button"
             disabled={busy}
             onClick={() => onDecide(event.id, 'deny')}
-            className={cn(BTN, 'border-danger/50 text-danger hover:bg-danger/10')}
+            className={cn(BTN, 'border-danger-border text-danger hover:bg-danger-subtle')}
           >
             Deny
           </button>
           {!event.canAlwaysAllow ? (
-            <span className="text-[10.5px] text-text-muted">No standing rule covers this — it will ask again.</span>
+            <span className="text-xs text-text-muted">No standing rule covers this — it will ask again.</span>
           ) : null}
         </div>
       ) : null}
@@ -185,14 +185,14 @@ function QuestionForm({
   const complete = questions.every((q) => answerOf(q) !== '')
 
   return (
-    <div className="mt-2.5! flex flex-col gap-3">
+    <div className="mt-2.5 flex flex-col gap-3">
       {questions.map((q) => (
         <fieldset key={q.question} disabled={!enabled} className="flex flex-col gap-1.5">
-          <legend className="text-[12.5px] font-medium text-text">
-            {q.header ? <span className="mr-1.5! rounded bg-bg-tertiary px-1.5! text-[10px] uppercase tracking-wide text-text-muted">{q.header}</span> : null}
+          <legend className="text-sm font-medium text-text">
+            {q.header ? <span className="mr-1.5 rounded-sm bg-bg-tertiary px-1.5 text-xs uppercase tracking-wide text-text-muted">{q.header}</span> : null}
             {q.question}
           </legend>
-          <div className="mt-1! flex flex-wrap gap-1.5" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
+          <div className="mt-1 flex flex-wrap gap-1.5" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
             {q.options.map((opt) => {
               const on = (picked[q.question] ?? []).includes(opt.label)
               return (
@@ -206,11 +206,11 @@ function QuestionForm({
                   className={cn(
                     BTN,
                     'flex max-w-full flex-col items-start text-left',
-                    on ? 'border-accent bg-accent/15 text-text' : 'border-border text-text hover:bg-bg-tertiary',
+                    on ? 'border-accent bg-accent-subtle text-text' : 'border-border text-text hover:bg-bg-tertiary',
                   )}
                 >
                   <span>{opt.label}</span>
-                  {opt.description ? <span className="text-[10.5px] font-normal text-text-muted">{opt.description}</span> : null}
+                  {opt.description ? <span className="text-xs font-normal text-text-muted">{opt.description}</span> : null}
                 </button>
               )
             })}
@@ -221,7 +221,7 @@ function QuestionForm({
             aria-label={`Other answer to: ${q.question}`}
             value={other[q.question] ?? ''}
             onChange={(e) => setOther((was) => ({ ...was, [q.question]: e.target.value }))}
-            className="w-full max-w-sm rounded-md border border-border bg-bg px-2! py-1! text-[12px] text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
+            className="w-full max-w-sm rounded-md border border-border bg-bg px-2 py-1 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none"
           />
         </fieldset>
       ))}
@@ -231,11 +231,11 @@ function QuestionForm({
             type="button"
             disabled={!complete}
             onClick={() => onSubmit(Object.fromEntries(questions.map((q) => [q.question, answerOf(q)])))}
-            className={cn(BTN, 'border-warning/70 bg-warning/15 text-text hover:bg-warning/25')}
+            className={cn(BTN, 'border-warning-border bg-warning-subtle text-text hover:bg-warning-subtle')}
           >
             Send answers
           </button>
-          <button type="button" onClick={onDeny} className={cn(BTN, 'border-danger/50 text-danger hover:bg-danger/10')}>
+          <button type="button" onClick={onDeny} className={cn(BTN, 'border-danger-border text-danger hover:bg-danger-subtle')}>
             Decline
           </button>
         </div>

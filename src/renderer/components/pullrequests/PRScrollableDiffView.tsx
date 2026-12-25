@@ -153,11 +153,11 @@ function LazyFileSection({
     <div ref={ref} data-file-path={file.path}>
       {/* Sticky file header */}
       <div
-        className="sticky top-0 z-10 flex items-center gap-2 bg-bg-tertiary border-b border-border text-xs"
+        className="sticky top-0 z-10 flex items-center gap-2 bg-bg-tertiary border-b border-border text-sm"
         style={{ padding: '6px 12px' }}
       >
         <button
-          className="flex-shrink-0 text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+          className="flex-shrink-0 text-text-muted hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm"
           onClick={() => setCollapsed(!collapsed)}
           aria-label={collapsed ? 'Expand file diff' : 'Collapse file diff'}
           aria-expanded={!collapsed}
@@ -176,12 +176,12 @@ function LazyFileSection({
           {STATUS_LABELS[file.status] || 'M'}
         </span>
         <span className={`truncate min-w-0 ${isViewed ? 'text-text-muted' : 'text-text'}`}>{file.path}</span>
-        <span className="flex items-center gap-2 text-[10px] text-text-muted flex-shrink-0">
+        <span className="flex items-center gap-2 text-xs text-text-muted flex-shrink-0">
           {file.additions > 0 && <span className="text-success">+{file.additions}</span>}
           {file.deletions > 0 && <span className="text-danger">-{file.deletions}</span>}
         </span>
         <div className="flex-1" />
-        <label className="flex items-center gap-1 cursor-pointer select-none flex-shrink-0 text-[10px]">
+        <label className="flex items-center gap-1 cursor-pointer select-none flex-shrink-0 text-xs">
           <input
             type="checkbox"
             checked={isViewed}
@@ -226,7 +226,7 @@ function LazyFileSection({
             </DiffErrorBoundary>
           ) : (
             <div
-              className="flex items-center justify-center text-text-muted text-xs"
+              className="flex items-center justify-center text-text-muted text-sm"
               style={{ height: 100 }}
             >
               Loading...
@@ -234,7 +234,7 @@ function LazyFileSection({
           )
         ) : (
           <div
-            className="flex items-center justify-center text-text-muted text-xs"
+            className="flex items-center justify-center text-text-muted text-sm"
             style={{ height: 100 }}
           >
             Loading...

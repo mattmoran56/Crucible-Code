@@ -162,8 +162,8 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
         role="option"
         aria-selected={isCurrent}
         onClick={() => handleSelect(branch)}
-        className={`flex items-center gap-2 text-xs cursor-pointer transition-colors ${
-          isCurrent ? 'bg-accent/15 text-text' : 'text-text-muted hover:bg-bg-tertiary hover:text-text'
+        className={`flex items-center gap-2 text-sm cursor-pointer transition-colors ${
+          isCurrent ? 'bg-accent-subtle text-text' : 'text-text-muted hover:bg-bg-tertiary hover:text-text'
         }`}
         style={{ padding: '6px 10px', minHeight: 28 }}
       >
@@ -178,11 +178,11 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
         <span className="flex-1 truncate font-mono">
           {branch}
           {pinLabel && (
-            <span className="ml-1.5 text-[10px] text-text-muted">({pinLabel})</span>
+            <span className="ml-1.5 text-xs text-text-muted">({pinLabel})</span>
           )}
         </span>
         {pr && stateKey && (
-          <span className="flex-shrink-0 flex items-center gap-1 text-[10px] text-text-muted">
+          <span className="flex-shrink-0 flex items-center gap-1 text-xs text-text-muted">
             <span>#{pr.number}</span>
             <span
               aria-label={stateKey}
@@ -208,10 +208,10 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
         title={currentBranch}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="ml-auto flex items-center gap-1 text-text-muted hover:text-text hover:bg-bg-tertiary rounded transition-colors"
+        className="ml-auto flex items-center gap-1 text-text-muted hover:text-text hover:bg-bg-tertiary rounded-sm transition-colors"
         style={{ padding: '2px 6px', maxWidth: 140 }}
       >
-        <span className="text-[10px] truncate" style={{ maxWidth: 80 }}>
+        <span className="text-xs truncate" style={{ maxWidth: 80 }}>
           {currentBranch}
         </span>
         {triggerStateKey && (
@@ -237,7 +237,7 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
             width: pos.width,
             zIndex: 9999,
           }}
-          className="rounded border border-border bg-bg-secondary shadow-lg overflow-hidden"
+          className="rounded-sm border border-border bg-bg-secondary shadow-popover overflow-hidden"
         >
           {/* Search */}
           <div style={{ padding: '6px' }} className="border-b border-border">
@@ -246,7 +246,7 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search branches…"
-              className="w-full bg-bg border border-border rounded text-xs text-text focus:outline-none focus:border-accent"
+              className="w-full bg-bg border border-border rounded-sm text-sm text-text focus:outline-none focus:border-accent"
               style={{ padding: '5px 8px' }}
             />
           </div>
@@ -254,11 +254,11 @@ export function CodeBranchPicker({ repoPath, currentBranch, onSelect }: CodeBran
           {/* List */}
           <div className="overflow-y-auto" style={{ maxHeight: 320 }}>
             {loading ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '12px' }}>
+              <div className="text-text-muted text-sm text-center" style={{ padding: '12px' }}>
                 Loading branches…
               </div>
             ) : items.pinned.length === 0 && items.rest.length === 0 ? (
-              <div className="text-text-muted text-xs text-center" style={{ padding: '12px' }}>
+              <div className="text-text-muted text-sm text-center" style={{ padding: '12px' }}>
                 No matching branches
               </div>
             ) : (

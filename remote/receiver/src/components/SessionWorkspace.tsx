@@ -78,7 +78,7 @@ export function SessionWorkspace({ session }: { session: Session }) {
 
   return (
     <div className="h-full flex flex-col">
-      {error && <div className="text-xs text-danger px-3 py-1.5 bg-danger/10">{error}</div>}
+      {error && <div className="text-sm text-danger px-3 py-1.5 bg-danger-subtle">{error}</div>}
 
       {/* Workspace tab strip — h-14 on mobile for thumb-friendly tabs, scrolls horizontally if overflowing. */}
       <div
@@ -96,7 +96,7 @@ export function SessionWorkspace({ session }: { session: Session }) {
               onClick={() => setActiveTabId(t.tabId)}
               className={
                 'relative flex items-center justify-center gap-1.5 transition-colors shrink-0 ' +
-                'text-base md:text-xs md:px-2.5 md:py-2 ' +
+                'text-base md:text-sm md:px-2.5 md:py-2 ' +
                 (isActive
                   ? 'text-text bg-bg md:bg-transparent'
                   : 'text-text-muted hover:text-text')
@@ -105,7 +105,7 @@ export function SessionWorkspace({ session }: { session: Session }) {
             >
               {labelFor(t)}
               {isActive && (
-                <span className="absolute left-0 right-0 bottom-0 h-[3px] md:h-[2px] bg-accent rounded-t" />
+                <span className="absolute left-0 right-0 bottom-0 h-[3px] md:h-[2px] bg-accent rounded-t-sm" />
               )}
             </button>
           )
@@ -113,7 +113,7 @@ export function SessionWorkspace({ session }: { session: Session }) {
         <button
           onClick={handleSpawnShell}
           title="Open a new shell tab"
-          className="text-text-muted hover:text-text shrink-0 text-xl md:text-xs md:px-2.5 md:py-2"
+          className="text-text-muted hover:text-text shrink-0 text-lg md:text-sm md:px-2.5 md:py-2"
           style={{ paddingLeft: 20, paddingRight: 20 }}
         >
           +
@@ -122,14 +122,14 @@ export function SessionWorkspace({ session }: { session: Session }) {
 
       <div className="flex-1 min-h-0 bg-bg flex flex-col">
         {terminals && terminals.length === 0 ? (
-          <div className="text-sm text-text-muted" style={{ padding: 24 }}>
+          <div className="text-base text-text-muted" style={{ padding: 24 }}>
             No active terminals in this session. Open one on your desktop, or click "+" to start a
             remote shell.
           </div>
         ) : active ? (
           <RemoteTerminal key={active.terminalId} terminalId={active.terminalId} />
         ) : (
-          <div className="text-sm text-text-muted" style={{ padding: 24 }}>
+          <div className="text-base text-text-muted" style={{ padding: 24 }}>
             Loading…
           </div>
         )}

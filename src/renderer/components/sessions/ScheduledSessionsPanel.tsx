@@ -51,10 +51,10 @@ export function ScheduledSessionsPanel({ projectId }: Props) {
       >
         <div className="flex items-center gap-1.5">
           <ChevronIcon collapsed={collapsed} />
-          <h2 className="text-xs font-medium text-text-muted uppercase tracking-wide">
+          <h2 className="text-sm font-medium text-text-muted uppercase tracking-wide">
             Scheduled
           </h2>
-          <span className="bg-accent text-bg text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
+          <span className="bg-accent text-bg text-2xs font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">
             {projectQueued.length}
           </span>
         </div>

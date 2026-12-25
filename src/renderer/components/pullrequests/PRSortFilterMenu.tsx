@@ -137,7 +137,7 @@ export function PRSortFilterMenu({ repoPath }: Props) {
       <div ref={triggerRef} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }}>
         <IconButton
           label="Sort & filter pull requests"
-          className={`text-sm ${isNonDefault ? 'text-accent' : 'text-text-muted hover:text-text'}`}
+          className={`text-base ${isNonDefault ? 'text-accent' : 'text-text-muted hover:text-text'}`}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="4" y1="6" x2="16" y2="6" />
@@ -150,7 +150,7 @@ export function PRSortFilterMenu({ repoPath }: Props) {
         <div
           ref={menuRef}
           style={{ position: 'fixed', top: pos.top, left: pos.left, transform: 'translateX(-100%)', zIndex: 9998, padding: '6px 4px', minWidth: 200 }}
-          className="rounded border border-border bg-bg-secondary shadow-lg"
+          className="rounded-sm border border-border bg-bg-secondary shadow-popover"
           onClick={(e) => e.stopPropagation()}
         >
           {subView === 'main' ? (
@@ -247,7 +247,7 @@ function MainView({ view, currentUser, onSort, onStatus, onCI, onUnseen, onOpenP
           <Divider />
           <button
             style={{ padding: '5px 10px' }}
-            className="w-full text-left text-xs rounded text-text-muted hover:bg-bg-tertiary hover:text-text transition-colors"
+            className="w-full text-left text-sm rounded-sm text-text-muted hover:bg-bg-tertiary hover:text-text transition-colors"
             onClick={onReset}
           >
             Reset
@@ -294,7 +294,7 @@ function PersonView({ kind, current, currentUser, collaborators, query, setQuery
     <>
       <button
         style={{ padding: '5px 10px' }}
-        className="w-full text-left text-xs rounded text-text-muted hover:bg-bg-tertiary hover:text-text flex items-center gap-1.5"
+        className="w-full text-left text-sm rounded-sm text-text-muted hover:bg-bg-tertiary hover:text-text flex items-center gap-1.5"
         onClick={onBack}
       >
         <span>‹</span>
@@ -318,12 +318,12 @@ function PersonView({ kind, current, currentUser, collaborators, query, setQuery
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter…"
-            className="w-full bg-bg text-text text-xs border-b border-border focus:outline-none"
+            className="w-full bg-bg text-text text-sm border-b border-border focus:outline-none"
             style={{ padding: '6px 10px' }}
           />
           <div style={{ maxHeight: 220, overflowY: 'auto' }}>
             {filtered.length === 0 ? (
-              <div className="text-[10px] text-text-muted" style={{ padding: '6px 10px' }}>
+              <div className="text-xs text-text-muted" style={{ padding: '6px 10px' }}>
                 No matching collaborators
               </div>
             ) : (
@@ -346,7 +346,7 @@ function PersonView({ kind, current, currentUser, collaborators, query, setQuery
 
 function SectionHeader({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[10px] text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
+    <div className="text-xs text-text-muted uppercase tracking-wide font-medium px-2.5 pt-1 pb-1.5">
       {children}
     </div>
   )
@@ -366,7 +366,7 @@ function Row({ checked, onClick, children }: RowProps) {
   return (
     <button
       style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className={`w-full text-left text-xs rounded transition-colors flex items-center gap-2 ${
+      className={`w-full text-left text-sm rounded-sm transition-colors flex items-center gap-2 ${
         checked ? 'text-accent' : 'text-text hover:bg-bg-tertiary'
       }`}
       onClick={onClick}
@@ -387,11 +387,11 @@ function Checkbox({ checked, onChange, children }: CheckboxProps) {
   return (
     <button
       style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className="w-full text-left text-xs rounded transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
+      className="w-full text-left text-sm rounded-sm transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
       onClick={() => onChange(!checked)}
     >
       <span
-        className={`shrink-0 w-3 h-3 rounded-sm border flex items-center justify-center text-[9px] ${
+        className={`shrink-0 w-3 h-3 rounded-sm border flex items-center justify-center text-2xs ${
           checked ? 'bg-accent border-accent text-bg' : 'border-border'
         }`}
       >
@@ -413,12 +413,12 @@ function PersonRow({ label, value, active, onClick }: PersonRowProps) {
   return (
     <button
       style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}
-      className="w-full text-left text-xs rounded transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
+      className="w-full text-left text-sm rounded-sm transition-colors flex items-center gap-2 text-text hover:bg-bg-tertiary"
       onClick={onClick}
     >
       <span className="w-3 text-center" />
       <span className="flex-1">{label}</span>
-      <span className={`text-[10px] ${active ? 'text-accent' : 'text-text-muted'}`}>{value}</span>
+      <span className={`text-xs ${active ? 'text-accent' : 'text-text-muted'}`}>{value}</span>
       <span className="text-text-muted">›</span>
     </button>
   )

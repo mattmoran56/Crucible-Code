@@ -34,7 +34,7 @@ export const Open: Story = {
           <HamburgerButton onClick={() => setOpen(true)} />
           <span className="text-base font-semibold ml-2">Crucible Code</span>
         </header>
-        <main className="flex-1 flex items-center justify-center text-text-muted text-sm">
+        <main className="flex-1 flex items-center justify-center text-text-muted text-base">
           (workspace)
         </main>
         <MobileNav
@@ -61,7 +61,7 @@ export const Closed: Story = {
         <HamburgerButton onClick={() => {}} />
         <span className="text-base font-semibold ml-2">Crucible Code</span>
       </header>
-      <main className="flex-1 flex items-center justify-center text-text-muted text-sm">
+      <main className="flex-1 flex items-center justify-center text-text-muted text-base">
         Tap the hamburger to open the drawer.
       </main>
       <MobileNav

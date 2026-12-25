@@ -205,7 +205,7 @@ function Divider({
       onPointerDown={onPointerDown}
       onDoubleClick={() => setRatio(DEFAULT_BROWSER_RATIO)}
       onKeyDown={onKeyDown}
-      className="group relative z-10 -mx-[3px]! w-[6px] shrink-0 cursor-col-resize focus:outline-none"
+      className="group relative z-10 -mx-[3px] w-[6px] shrink-0 cursor-col-resize focus:outline-none"
       data-testid="agent-browser-divider"
     >
       <span
@@ -230,7 +230,7 @@ function Toolbar({ page, onClose }: { page: AgentBrowserPage; onClose: () => voi
   const current = nav.url || page.url
 
   return (
-    <div className="relative flex h-8 shrink-0 items-center gap-1 border-b border-border bg-bg-secondary px-1.5! text-[11px]">
+    <div className="relative flex h-8 shrink-0 items-center gap-1 border-b border-border bg-bg-secondary px-1.5 text-xs">
       <button type="button" className={TOOL_BTN} disabled={!nav.canGoBack} onClick={() => controls()?.back()} title="Back" aria-label="Back">
         <ChevronLeft size={12} />
       </button>
@@ -254,9 +254,9 @@ function Toolbar({ page, onClose }: { page: AgentBrowserPage; onClose: () => voi
         </button>
       )}
 
-      <div className="mx-1! flex min-w-0 flex-1 items-baseline gap-2 truncate" title={current}>
+      <div className="mx-1 flex min-w-0 flex-1 items-baseline gap-2 truncate" title={current}>
         {nav.title ? <span className="truncate font-medium text-text">{nav.title}</span> : null}
-        <span className="truncate font-mono text-[10.5px] text-text-muted" data-testid="agent-browser-url">
+        <span className="truncate font-mono text-xs text-text-muted" data-testid="agent-browser-url">
           {displayUrl(current)}
         </span>
       </div>
@@ -264,7 +264,7 @@ function Toolbar({ page, onClose }: { page: AgentBrowserPage; onClose: () => voi
       <button
         type="button"
         onClick={() => openInDefaultBrowser(current)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5! py-[2px]! text-[11px] text-text-muted transition-colors hover:border-accent/60 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-[2px] text-xs text-text-muted transition-colors hover:border-accent-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         title="Open this page in your default browser"
       >
         <ExternalIcon size={11} /> Open in browser
@@ -289,9 +289,9 @@ function PageSlot({ page, visible, embed }: { page: AgentBrowserPage; visible: b
   return (embed ?? canEmbedWebview()) ? (
     <Placeholder sessionId={page.sessionId} visible={visible} />
   ) : (
-    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-bg-secondary px-6! text-center" data-testid="agent-browser-stub">
-      <p className="text-[12.5px] text-text">The page opens here in the app.</p>
-      <code className="max-w-full break-all font-mono text-[10.5px] text-text-muted">{page.url}</code>
+    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-bg-secondary px-6 text-center" data-testid="agent-browser-stub">
+      <p className="text-sm text-text">The page opens here in the app.</p>
+      <code className="max-w-full break-all font-mono text-xs text-text-muted">{page.url}</code>
     </div>
   )
 }

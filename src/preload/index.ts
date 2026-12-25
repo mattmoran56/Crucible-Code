@@ -6,7 +6,7 @@ import type { CloudNoticeKind, CloudWebNotificationEvent } from '../shared/cloud
 import type { TabStripGeometry } from '../shared/tab-drag'
 import type { DeskPR, DeskTicketRef, DeskTicketsResult } from '../shared/prDesk'
 import type { SessionDispatchRequest, SessionDispatchResponse } from '../shared/session-dispatch'
-import type { Project, Session, Commit, FileDiff, PullRequest, PRFile, PRComment, PRReviewEvent, PRMergeMethod, UpdateStatus, Note, PRDetail, PRConversationComment, PRCheck, PRReviewThread, SessionUsage, UsageStats, SubscriptionInfo, FileEntry, FileStat, ClaudeAccount, CustomButton, CustomButtonGroup, ButtonActionType, ButtonExecutionMode, ContextKind, GitHubCollaborator, PRLabel, StartupPrompt, ReviewLoopConfig, ReviewLoopSettings, ReviewLoopState, QueuedSession, QueuedMessage, UsageLimitEvent, NotionDatabaseSchema, NotionFireTaskPayload, NotionIntegrationConfig, NotionRelationOption, NotionTaskPayload, NotionTestConnectionResult, NotionUser, CloudSessionResult, CloudTeleportResult, CloudTeleportState, CloudCreateState, CloudSessionMode, ClaudeEffort, SandboxJob, SandboxInfo, SandboxTeardownReport, SandboxerConfigCheck, WindowLayout, WindowSummary, SessionNameSuggestion } from '../shared/types'
+import type { Project, Session, Commit, FileDiff, PullRequest, PRFile, PRComment, PRReviewEvent, PRMergeMethod, UpdateStatus, Note, PRDetail, PRConversationComment, PRCheck, PRReviewThread, SessionUsage, UsageStats, PlanUsage, FileEntry, FileStat, ClaudeAccount, CustomButton, CustomButtonGroup, ButtonActionType, ButtonExecutionMode, ContextKind, GitHubCollaborator, PRLabel, StartupPrompt, ReviewLoopConfig, ReviewLoopSettings, ReviewLoopState, QueuedSession, QueuedMessage, UsageLimitEvent, NotionDatabaseSchema, NotionFireTaskPayload, NotionIntegrationConfig, NotionRelationOption, NotionTaskPayload, NotionTestConnectionResult, NotionUser, CloudSessionResult, CloudTeleportResult, CloudTeleportState, CloudCreateState, CloudSessionMode, ClaudeEffort, SandboxJob, SandboxInfo, SandboxTeardownReport, SandboxerConfigCheck, WindowLayout, WindowSummary, SessionNameSuggestion } from '../shared/types'
 
 // Multiplex many subscribers through a single ipcRenderer listener per channel.
 // Without this, each useTerminal/onData/onExit caller adds its own listener and
@@ -429,8 +429,8 @@ const api = {
       ipcRenderer.invoke(IPC.USAGE_GET_SESSION, sessionId),
     getStats: (configDir?: string): Promise<UsageStats | null> =>
       ipcRenderer.invoke(IPC.USAGE_GET_STATS, configDir),
-    getSubscription: (configDir?: string): Promise<SubscriptionInfo> =>
-      ipcRenderer.invoke(IPC.USAGE_GET_SUBSCRIPTION, configDir),
+    getPlan: (configDir?: string, opts?: { force?: boolean }): Promise<PlanUsage | null> =>
+      ipcRenderer.invoke(IPC.USAGE_GET_PLAN, configDir, opts),
     onSessionUpdate: (callback: (usage: SessionUsage) => void) => {
       const listener = (_e: unknown, usage: SessionUsage) => callback(usage)
       ipcRenderer.on(IPC.USAGE_SESSION_UPDATE, listener)

@@ -79,7 +79,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
         placeholder="Search icons..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="w-full text-xs bg-bg border border-border rounded px-2 py-1 text-text placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="w-full text-sm bg-bg border border-border rounded-sm px-2 py-1 text-text placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         style={{ marginBottom: 6 }}
       />
       <div
@@ -92,9 +92,9 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
             type="button"
             title={name}
             onClick={() => onChange(name)}
-            className={`w-7 h-7 rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`w-7 h-7 rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               value === name
-                ? 'bg-accent/20 text-accent'
+                ? 'bg-accent-subtle text-accent'
                 : 'text-text-muted hover:text-text hover:bg-bg-tertiary'
             }`}
           >
@@ -110,7 +110,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
           placeholder="Or type emoji..."
           value={emojiInput}
           onChange={(e) => setEmojiInput(e.target.value)}
-          className="flex-1 text-xs bg-bg border border-border rounded px-2 py-1 text-text placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex-1 text-sm bg-bg border border-border rounded-sm px-2 py-1 text-text placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
         <button
           type="button"
@@ -120,7 +120,7 @@ export function IconPicker({ value, onChange }: IconPickerProps) {
               setEmojiInput('')
             }
           }}
-          className="text-xs text-accent hover:text-accent-hover px-2 py-1"
+          className="text-sm text-accent hover:text-accent-hover px-2 py-1"
         >
           Use
         </button>

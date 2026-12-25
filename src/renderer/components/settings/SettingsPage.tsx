@@ -257,7 +257,7 @@ export function SettingsPage() {
             <polyline points="15 18 9 12 15 6" />
           </svg>
         </IconButton>
-        <span className="text-sm font-medium text-text ml-2">Settings</span>
+        <span className="text-base font-medium text-text ml-2">Settings</span>
       </div>
 
       {/* Body: sidebar + content */}
@@ -282,8 +282,8 @@ export function SettingsPage() {
                 style={{ padding: '10px 14px', marginBottom: 20 }}
               >
                 <div>
-                  <p className="text-xs font-medium text-text">Match System</p>
-                  <p className="text-[11px] text-text-muted">
+                  <p className="text-sm font-medium text-text">Match System</p>
+                  <p className="text-xs text-text-muted">
                     Automatically switch between light and dark with your OS
                   </p>
                 </div>
@@ -300,7 +300,7 @@ export function SettingsPage() {
               {matchSystem && (
                 <div className="flex gap-4" style={{ marginBottom: 20 }}>
                   <div className="flex-1 border border-border rounded-md" style={{ padding: '10px 14px' }}>
-                    <p className="text-[11px] font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 8 }}>
+                    <p className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 8 }}>
                       Light theme
                     </p>
                     <div className="flex gap-2 flex-wrap">
@@ -328,7 +328,7 @@ export function SettingsPage() {
                     </div>
                   </div>
                   <div className="flex-1 border border-border rounded-md" style={{ padding: '10px 14px' }}>
-                    <p className="text-[11px] font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 8 }}>
+                    <p className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 8 }}>
                       Dark theme
                     </p>
                     <div className="flex gap-2 flex-wrap">
@@ -414,8 +414,8 @@ export function SettingsPage() {
                 style={{ padding: '10px 14px', marginTop: 24 }}
               >
                 <div>
-                  <p className="text-xs font-medium text-text">Claude Code Theme</p>
-                  <p className="text-[11px] text-text-muted">
+                  <p className="text-sm font-medium text-text">Claude Code Theme</p>
+                  <p className="text-xs text-text-muted">
                     Theme used for Claude Code sessions
                   </p>
                 </div>
@@ -442,15 +442,15 @@ export function SettingsPage() {
                 style={{ padding: '10px 14px', marginBottom: 10 }}
               >
                 <div>
-                  <p className="text-xs font-medium text-text">Cleanup action</p>
-                  <p className="text-[11px] text-text-muted">
+                  <p className="text-sm font-medium text-text">Cleanup action</p>
+                  <p className="text-xs text-text-muted">
                     What to do with a session after its PR is merged
                   </p>
                 </div>
                 <select
                   value={mergedCleanupAction}
                   onChange={(e) => setMergedCleanupAction(e.target.value as typeof mergedCleanupAction)}
-                  className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent shrink-0"
+                  className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent shrink-0"
                   style={{ padding: '6px 10px', minWidth: 180 }}
                 >
                   <option value="nothing">Do nothing</option>
@@ -465,15 +465,15 @@ export function SettingsPage() {
                   style={{ padding: '10px 14px' }}
                 >
                   <div>
-                    <p className="text-xs font-medium text-text">Cleanup delay</p>
-                    <p className="text-[11px] text-text-muted">
+                    <p className="text-sm font-medium text-text">Cleanup delay</p>
+                    <p className="text-xs text-text-muted">
                       How long to wait after merge before cleaning up
                     </p>
                   </div>
                   <select
                     value={mergedCleanupDelay}
                     onChange={(e) => setMergedCleanupDelay(Number(e.target.value) as typeof mergedCleanupDelay)}
-                    className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent shrink-0"
+                    className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent shrink-0"
                     style={{ padding: '6px 10px', minWidth: 180 }}
                   >
                     <option value={0}>Immediately</option>
@@ -496,8 +496,8 @@ export function SettingsPage() {
                   style={{ padding: '10px 14px', marginBottom: 10 }}
                 >
                   <div>
-                    <p className="text-xs font-medium text-text">Auto‑queue 'continue'</p>
-                    <p className="text-[11px] text-text-muted">
+                    <p className="text-sm font-medium text-text">Auto‑queue 'continue'</p>
+                    <p className="text-xs text-text-muted">
                       When the limit is reached, queue 'continue' automatically without confirmation
                     </p>
                   </div>
@@ -516,8 +516,8 @@ export function SettingsPage() {
                   style={{ padding: '10px 14px' }}
                 >
                   <div>
-                    <p className="text-xs font-medium text-text">Reset delay</p>
-                    <p className="text-[11px] text-text-muted">
+                    <p className="text-sm font-medium text-text">Reset delay</p>
+                    <p className="text-xs text-text-muted">
                       Fire queued continues this many minutes after the window resets (safety margin)
                     </p>
                   </div>
@@ -528,7 +528,7 @@ export function SettingsPage() {
                     step={1}
                     value={usageResetDelayMinutes}
                     onChange={(e) => setUsageResetDelayMinutes(Number(e.target.value))}
-                    className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent shrink-0"
+                    className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent shrink-0"
                     style={{ padding: '6px 10px', width: 80 }}
                   />
                 </div>
@@ -547,8 +547,8 @@ export function SettingsPage() {
                 style={{ padding: '10px 14px' }}
               >
                 <div>
-                  <p className="text-xs font-medium text-text">Dictation style</p>
-                  <p className="text-[11px] text-text-muted">
+                  <p className="text-sm font-medium text-text">Dictation style</p>
+                  <p className="text-xs text-text-muted">
                     {smartDictation
                       ? 'Smart: only text your dictation app pastes sends; your own pastes wait for Enter'
                       : 'Normal: every text paste sends straight away'}
@@ -588,7 +588,7 @@ export function SettingsPage() {
                   {showAccountManager ? 'Done' : 'Manage'}
                 </Button>
               </div>
-              <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>
+              <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>
                 Named accounts map to separate Claude config directories, each with their own login.
               </p>
 
@@ -598,10 +598,10 @@ export function SettingsPage() {
                   style={{ padding: '8px 14px' }}
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-text">Default</p>
-                    <p className="text-[11px] text-text-muted">~/.claude</p>
+                    <p className="text-sm font-medium text-text">Default</p>
+                    <p className="text-xs text-text-muted">~/.claude</p>
                   </div>
-                  <div className="text-[11px] text-text-muted shrink-0" style={{ marginLeft: 12 }}>
+                  <div className="text-xs text-text-muted shrink-0" style={{ marginLeft: 12 }}>
                     {authStatuses['__default__']?.email ?? 'Not logged in'}
                   </div>
                 </div>
@@ -613,11 +613,11 @@ export function SettingsPage() {
                     style={{ padding: '8px 14px' }}
                   >
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium text-text">{account.label}</p>
-                      <p className="text-[11px] text-text-muted">{account.configDir}</p>
+                      <p className="text-sm font-medium text-text">{account.label}</p>
+                      <p className="text-xs text-text-muted">{account.configDir}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0" style={{ marginLeft: 12 }}>
-                      <span className="text-[11px] text-text-muted">
+                      <span className="text-xs text-text-muted">
                         {authStatuses[account.id]?.email ?? 'Not logged in'}
                       </span>
                       {showAccountManager && (
@@ -682,12 +682,12 @@ export function SettingsPage() {
 
                         {authTerminalActive && (
                           <div>
-                            <p className="text-xs font-medium text-text" style={{ marginBottom: 6 }}>
+                            <p className="text-sm font-medium text-text" style={{ marginBottom: 6 }}>
                               Logging in to {editingAccount.label} ({editingAccount.configDir})
                             </p>
                             <div
                               ref={authTerminalRef}
-                              className="border border-border rounded"
+                              className="border border-border rounded-sm"
                               style={{ height: 280, overflow: 'hidden' }}
                             />
                             <div className="flex gap-2" style={{ marginTop: 8 }}>
@@ -762,16 +762,16 @@ export function SettingsPage() {
                       <LocalEffortSetting project={selectedDefaultsProject} />
 
                       <div className="border border-border rounded-md" style={{ padding: '12px 14px' }}>
-                        <p className="text-xs font-medium text-text" style={{ marginBottom: 4 }}>
+                        <p className="text-sm font-medium text-text" style={{ marginBottom: 4 }}>
                           Claude account
                         </p>
-                        <p className="text-[11px] text-text-muted" style={{ marginBottom: 10 }}>
+                        <p className="text-xs text-text-muted" style={{ marginBottom: 10 }}>
                           Which Claude account to use for this project.
                         </p>
                         <select
                           value={selectedDefaultsProject.claudeAccountId ?? ''}
                           onChange={(e) => handleProjectAccountChange(selectedDefaultsProject.id, e.target.value)}
-                          className="bg-bg border border-border rounded-md text-xs text-text focus:outline-none focus:border-accent w-full"
+                          className="bg-bg border border-border rounded-md text-sm text-text focus:outline-none focus:border-accent w-full"
                           style={{ padding: '6px 10px' }}
                         >
                           <option value="">Default (~/.claude)</option>
@@ -785,7 +785,7 @@ export function SettingsPage() {
                           const accountId = selectedDefaultsProject.claudeAccountId ?? ''
                           const status = accountId ? authStatuses[accountId] : authStatuses['__default__']
                           return status?.email ? (
-                            <p className="text-[11px] text-text-muted" style={{ marginTop: 6 }}>
+                            <p className="text-xs text-text-muted" style={{ marginTop: 6 }}>
                               {status.email}
                               {status.orgName && <span> — {status.orgName}</span>}
                             </p>
@@ -879,20 +879,20 @@ export function SettingsPage() {
               />
 
               <div className="border border-border rounded-md" style={{ padding: '12px 14px', marginBottom: 20 }}>
-                <p className="text-xs font-medium text-text" style={{ marginBottom: 4 }}>Build</p>
-                <p className="text-[11px] text-text-muted">
+                <p className="text-sm font-medium text-text" style={{ marginBottom: 4 }}>Build</p>
+                <p className="text-xs text-text-muted">
                   {builtCommit ? builtCommit.slice(0, 7) : 'unknown'}
                 </p>
               </div>
 
-              <h2 className="text-xs font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 10 }}>
+              <h2 className="text-sm font-medium text-text-muted uppercase tracking-wide" style={{ marginBottom: 10 }}>
                 Palette — {activeTheme?.label}
               </h2>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(activeTheme?.colors ?? {}).map(([token, hex]) => (
                   <div
                     key={token}
-                    className="flex items-center gap-2 border border-border rounded"
+                    className="flex items-center gap-2 border border-border rounded-sm"
                     style={{ padding: '4px 8px' }}
                   >
                     <div
@@ -904,8 +904,8 @@ export function SettingsPage() {
                         border: '1px solid var(--color-border)',
                       }}
                     />
-                    <span className="text-[11px] text-text-muted">{token}</span>
-                    <span className="text-[10px] text-text-muted" style={{ opacity: 0.6 }}>
+                    <span className="text-xs text-text-muted">{token}</span>
+                    <span className="text-xs text-text-muted" style={{ opacity: 0.6 }}>
                       {hex}
                     </span>
                   </div>
@@ -927,7 +927,7 @@ function SectionHeader({ title, description }: { title: string; description: str
   return (
     <>
       <h1 className="text-lg font-semibold text-text" style={{ marginBottom: 4 }}>{title}</h1>
-      <p className="text-xs text-text-muted" style={{ marginBottom: 20 }}>{description}</p>
+      <p className="text-sm text-text-muted" style={{ marginBottom: 20 }}>{description}</p>
     </>
   )
 }

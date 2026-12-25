@@ -88,7 +88,7 @@ function useNow(active: boolean): number {
 /* --- session bar ----------------------------------------------------------- */
 
 const BAR_BTN =
-  'inline-flex items-center gap-1 rounded-md border border-transparent px-1.5! py-[2px]! text-[11px] text-text-muted transition-colors hover:border-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+  'inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-[2px] text-xs text-text-muted transition-colors hover:border-border hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 function SessionBar({
   snap,
@@ -108,7 +108,7 @@ function SessionBar({
   const ended = snap.state === 'done' || snap.state === 'failed'
 
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2.5 border-b border-border bg-bg-secondary px-3! text-[11px]">
+    <div className="flex h-8 shrink-0 items-center gap-2.5 border-b border-border bg-bg-secondary px-3 text-xs">
       <span className="flex items-center gap-1.5 font-medium text-text" role="status" aria-label={`Session ${state.word}`}>
         <span
           aria-hidden="true"
@@ -127,7 +127,7 @@ function SessionBar({
           <span className="text-text-muted" aria-hidden="true">
             ·
           </span>
-          <code className="font-mono text-[10.5px] text-text-muted" title={`Claude session ${snap.claudeSessionId}`}>
+          <code className="font-mono text-xs text-text-muted" title={`Claude session ${snap.claudeSessionId}`}>
             {snap.claudeSessionId.slice(0, 8)}
           </code>
         </>
@@ -155,7 +155,7 @@ function SessionBar({
               setConfirming(false)
               onEnd?.()
             }}
-            className={cn(BAR_BTN, 'border-danger/50 text-danger hover:border-danger hover:text-danger')}
+            className={cn(BAR_BTN, 'border-danger-border text-danger hover:border-danger hover:text-danger')}
           >
             End
           </button>
@@ -195,8 +195,8 @@ function TurnStatus({ snap }: { snap: VisualAgentSnapshot }) {
       role="status"
       aria-live="polite"
       className={cn(
-        'flex shrink-0 items-center gap-2 border-t border-border px-3! py-1! text-[11px]',
-        waiting ? 'bg-warning/10 text-warning' : 'text-text-muted',
+        'flex shrink-0 items-center gap-2 border-t border-border px-3 py-1 text-xs',
+        waiting ? 'bg-warning-subtle text-warning' : 'text-text-muted',
       )}
     >
       {waiting ? <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" /> : <Spinner className="size-2.5 text-accent" />}
@@ -431,7 +431,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
         <div
           aria-hidden="true"
           data-testid="attachment-drop-zone"
-          className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-accent/70 bg-bg/85 text-[13px] font-medium text-text"
+          className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-lg border-2 border-dashed border-accent-border bg-bg/85 text-base font-medium text-text"
         >
           {!canAttach ? 'Start the session to attach files' : cloud ? 'Drop images to attach' : 'Drop images or files to attach'}
         </div>
@@ -444,13 +444,13 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
       />
 
       {error ? (
-        <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-danger/40 bg-danger/10 px-3! py-1.5! text-[12px] text-danger">
+        <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-danger-border bg-danger-subtle px-3 py-1.5 text-sm text-danger">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           <button
             type="button"
             aria-label="Dismiss error"
             onClick={() => actions.clearError(agentId)}
-            className="grid size-5 shrink-0 place-items-center rounded hover:bg-danger/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+            className="grid size-5 shrink-0 place-items-center rounded-sm hover:bg-danger-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
           >
             <Close size={10} />
           </button>
@@ -470,7 +470,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           onPointerDown={noteUserIntent}
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <div ref={logContent} className="mx-auto! flex min-h-full w-full max-w-[920px] flex-col px-5! py-4!">
+          <div ref={logContent} className="mx-auto flex min-h-full w-full max-w-[920px] flex-col px-5 py-4">
             {empty ? (
               <EmptyState snap={snap} cwd={startOptions.cwd} cloud={cloud} />
             ) : (
@@ -482,7 +482,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
                     <StreamingText text={partialText} />
                   ) : cloud && snap.state === 'running' ? (
                     // A cloud session streams no partial text: show it is working until the reply lands.
-                    <p className="flex items-center gap-2 text-[12px] text-text-muted" data-testid="cloud-working">
+                    <p className="flex items-center gap-2 text-sm text-text-muted" data-testid="cloud-working">
                       <Spinner className="size-2.5 text-accent" /> Working…
                     </p>
                   ) : null
@@ -496,7 +496,7 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
           <button
             type="button"
             onClick={jumpToLatest}
-            className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-bg-secondary px-3! py-1! text-[11px] text-text shadow-lg hover:border-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent animate-[va-rise_150ms_ease-out]"
+            className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-bg-secondary px-3 py-1 text-xs text-text shadow-popover hover:border-accent-border focus:outline-none focus-visible:ring-2 focus-visible:ring-accent animate-[va-rise_150ms_ease-out]"
           >
             ↓ Jump to latest
           </button>
@@ -577,25 +577,25 @@ export function VisualAgentPanel({ agentId, startOptions, visible }: VisualAgent
 
 function EmptyState({ snap, cwd, cloud }: { snap: VisualAgentSnapshot; cwd: string; cloud: boolean }) {
   return (
-    <div className="m-auto! flex max-w-sm flex-col items-center gap-2 text-center">
+    <div className="m-auto flex max-w-sm flex-col items-center gap-2 text-center">
       {snap.state === 'starting' ? (
-        <p className="flex items-center gap-2 text-[12.5px] text-text-muted">
+        <p className="flex items-center gap-2 text-sm text-text-muted">
           <Spinner className="text-accent" /> {cloud ? 'Loading the cloud session…' : 'Starting Claude…'}
         </p>
       ) : cloud ? (
         <>
-          <p className="text-[14px] font-medium text-text">Nothing here yet</p>
-          <p className="text-[12px] leading-relaxed text-text-muted">
+          <p className="text-base font-medium text-text">Nothing here yet</p>
+          <p className="text-sm leading-relaxed text-text-muted">
             This session runs in the cloud on claude.ai. Its messages, tool calls and sub-agents show up here as it works.
           </p>
         </>
       ) : (
         <>
-          <p className="text-[14px] font-medium text-text">What should Claude work on?</p>
-          <p className="text-[12px] leading-relaxed text-text-muted">
-            Claude runs in <code className="font-mono text-[11px] text-text">{cwd}</code>. Tool calls, diffs and
-            sub-agents show up here as it works. Type <code className="font-mono text-[11px] text-text">/</code> for
-            commands, or <code className="font-mono text-[11px] text-text">/btw</code> to ask something on the side.
+          <p className="text-base font-medium text-text">What should Claude work on?</p>
+          <p className="text-sm leading-relaxed text-text-muted">
+            Claude runs in <code className="font-mono text-xs text-text">{cwd}</code>. Tool calls, diffs and
+            sub-agents show up here as it works. Type <code className="font-mono text-xs text-text">/</code> for
+            commands, or <code className="font-mono text-xs text-text">/btw</code> to ask something on the side.
           </p>
         </>
       )}

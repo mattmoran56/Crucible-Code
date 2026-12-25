@@ -243,25 +243,25 @@ export function buildDisplayLines(parsed: DiffLine[], opts: DisplayOptions): Dif
 
 const ROW_BODY: Record<string, string> = {
   header: 'bg-bg-tertiary text-text-muted',
-  hunk: 'bg-accent/8 text-accent',
+  hunk: 'bg-accent-subtle text-accent',
   context: '',
-  add: 'bg-success/8',
-  delete: 'bg-danger/8',
+  add: 'bg-success-subtle',
+  delete: 'bg-danger-subtle',
   expander: 'bg-bg-tertiary',
 }
 
 const ROW_GUTTER: Record<string, string> = {
-  add: 'bg-success/15 text-success/70',
-  delete: 'bg-danger/15 text-danger/70',
+  add: 'bg-success-subtle text-success/70',
+  delete: 'bg-danger-subtle text-danger/70',
   context: 'text-text-muted/60',
-  hunk: 'bg-accent/15 text-accent',
+  hunk: 'bg-accent-subtle text-accent',
   header: 'text-text-muted/60',
   expander: '',
 }
 
 const ROW_INDICATOR: Record<string, string> = {
-  add: 'bg-success/20 text-success',
-  delete: 'bg-danger/20 text-danger',
+  add: 'bg-success-subtle text-success',
+  delete: 'bg-danger-subtle text-danger',
   context: '',
   hunk: '',
   header: '',
@@ -432,13 +432,13 @@ function InlineCommentForm({
 
   return (
     <div className="flex flex-col gap-1.5 px-2 py-2 bg-bg-secondary border-y border-border">
-      <span className="text-[10px] text-text-muted">{rangeLabel}</span>
+      <span className="text-xs text-text-muted">{rangeLabel}</span>
       <div className="flex gap-2">
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Add a comment..."
-          className="flex-1 bg-bg text-text text-xs font-mono border border-border rounded resize-none focus:outline-none focus:border-accent"
+          className="flex-1 bg-bg text-text text-sm font-mono border border-border rounded-sm resize-none focus:outline-none focus:border-accent"
           style={{ padding: '8px 10px' }}
           rows={2}
           autoFocus
@@ -452,7 +452,7 @@ function InlineCommentForm({
         />
         <div className="flex flex-col gap-1.5">
           <button
-            className="bg-accent text-bg text-xs rounded hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="bg-accent text-bg text-sm rounded-sm hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             style={{ padding: '4px 10px' }}
             onClick={() => {
               if (text.trim()) onSubmit(text.trim())
@@ -461,7 +461,7 @@ function InlineCommentForm({
             Comment
           </button>
           <button
-            className="text-text-muted text-xs rounded hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="text-text-muted text-sm rounded-sm hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             style={{ padding: '4px 10px' }}
             onClick={onCancel}
           >
@@ -498,7 +498,7 @@ function ExpanderRow({ meta, onExpand, enabled }: ExpanderRowProps) {
   const defaultDirection: 'up' | 'down' | 'all' = hasUpper ? 'all' : 'down'
 
   const arrowBtn =
-    'relative z-10 flex items-center justify-center text-text-muted hover:text-accent hover:bg-accent/10 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
+    'relative z-10 flex items-center justify-center text-text-muted hover:text-accent hover:bg-accent-subtle disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
 
   const handleRowKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!enabled) return
@@ -513,8 +513,8 @@ function ExpanderRow({ meta, onExpand, enabled }: ExpanderRowProps) {
       role="button"
       tabIndex={enabled ? 0 : -1}
       aria-label={label}
-      className={`group flex items-stretch leading-5 bg-accent/5 border-y border-border text-[10px] text-text-muted select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-        enabled ? 'cursor-pointer hover:bg-accent/10 hover:text-accent' : 'cursor-not-allowed'
+      className={`group flex items-stretch leading-5 bg-accent-subtle border-y border-border text-xs text-text-muted select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+        enabled ? 'cursor-pointer hover:bg-accent-subtle hover:text-accent' : 'cursor-not-allowed'
       }`}
       style={{ minHeight: 24 }}
       title={enabled ? label : 'Loading file content needed to expand context…'}
@@ -522,7 +522,7 @@ function ExpanderRow({ meta, onExpand, enabled }: ExpanderRowProps) {
       onClick={() => enabled && onExpand(defaultDirection, meta)}
       onKeyDown={handleRowKey}
     >
-      <div className="flex items-stretch w-[80px] shrink-0 border-r border-border/40 bg-accent/10">
+      <div className="flex items-stretch w-[80px] shrink-0 border-r border-border/40 bg-accent-subtle">
         {hasUpper && (
           <button
             type="button"
@@ -699,7 +699,7 @@ function UnifiedView({
             style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${virtualRow.start}px)` }}
           >
             <div
-              className={`group flex leading-5 ${highlighted ? 'bg-accent/15' : ''} ${isHunkRow ? 'cursor-pointer hover:bg-accent/15' : ''}`}
+              className={`group flex leading-5 ${highlighted ? 'bg-accent-subtle' : ''} ${isHunkRow ? 'cursor-pointer hover:bg-accent-subtle' : ''}`}
               onMouseEnter={() => lineNum != null && extendDrag(lineNum, side)}
               onClick={isHunkRow && line.hunkId != null ? () => onToggleHunk(line.hunkId!) : undefined}
               title={isHunkRow ? (isCollapsed ? 'Expand hunk' : 'Collapse hunk') : undefined}
@@ -775,13 +775,13 @@ function SplitView({
   }, [lines])
 
   const cellBodyClass = (line: DiffLine | null, highlighted: boolean) => {
-    if (highlighted) return 'bg-accent/15'
+    if (highlighted) return 'bg-accent-subtle'
     if (!line) return 'bg-bg-tertiary/30'
     return ROW_BODY[line.type] || ''
   }
 
   const cellGutterClass = (line: DiffLine | null, highlighted: boolean) => {
-    if (highlighted) return 'bg-accent/20 text-accent'
+    if (highlighted) return 'bg-accent-subtle text-accent'
     if (!line) return 'bg-bg-tertiary/30'
     return ROW_GUTTER[line.type] || ''
   }
@@ -860,7 +860,7 @@ function SplitView({
               title={isHunkRow ? (isCollapsed ? 'Expand hunk' : 'Collapse hunk') : undefined}
             >
               <div
-                className={`flex w-1/2 border-r border-border ${isHunkRow ? 'hover:bg-accent/15' : ''}`}
+                className={`flex w-1/2 border-r border-border ${isHunkRow ? 'hover:bg-accent-subtle' : ''}`}
                 onMouseEnter={() => leftLineNum != null && extendDrag(leftLineNum, 'LEFT')}
               >
                 <span className={`flex shrink-0 ${cellGutterClass(row.left, leftHighlighted)}`}>
@@ -888,7 +888,7 @@ function SplitView({
                 </pre>
               </div>
               <div
-                className={`flex w-1/2 ${isHunkRow ? 'hover:bg-accent/15' : ''}`}
+                className={`flex w-1/2 ${isHunkRow ? 'hover:bg-accent-subtle' : ''}`}
                 onMouseEnter={() => rightLineNum != null && extendDrag(rightLineNum, 'RIGHT')}
               >
                 <span className={`flex shrink-0 ${cellGutterClass(row.right, rightHighlighted)}`}>
@@ -997,11 +997,11 @@ function DiffHeader({
 }) {
   return (
     <div className="bg-bg-tertiary border-b border-border flex items-center justify-between" style={{ padding: '6px 12px' }}>
-      <span className="text-xs text-text-muted truncate mr-3">{filePath}</span>
+      <span className="text-sm text-text-muted truncate mr-3">{filePath}</span>
       <div className="flex items-center gap-2">
         {onCollapseAll && (
           <button
-            className="text-[10px] text-text-muted hover:text-text rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="text-xs text-text-muted hover:text-text rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             style={{ padding: '2px 6px' }}
             onClick={onCollapseAll}
             title={collapseAllLabel}
@@ -1054,7 +1054,7 @@ export function DiffViewer({ repoPath }: { repoPath?: string }) {
 
   if (!selectedFilePath) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Select a file to view diff
       </div>
     )
@@ -1062,7 +1062,7 @@ export function DiffViewer({ repoPath }: { repoPath?: string }) {
 
   if (filePatch === null) {
     return (
-      <div className="flex-1 flex items-center justify-center text-text-muted text-xs">
+      <div className="flex-1 flex items-center justify-center text-text-muted text-sm">
         Loading...
       </div>
     )
@@ -1094,7 +1094,7 @@ export function DiffViewer({ repoPath }: { repoPath?: string }) {
         onCollapseAll={onCollapseAll}
         collapseAllLabel={collapsedHunks.size > 0 ? 'Expand all hunks' : 'Collapse hunks'}
       />
-      <div ref={scrollRef} className="flex-1 overflow-auto font-mono text-xs">
+      <div ref={scrollRef} className="flex-1 overflow-auto font-mono text-sm">
         <DiffErrorBoundary filePath={selectedFilePath}>
           {mode === 'unified' ? (
             <UnifiedView
@@ -1206,7 +1206,7 @@ export function PRDiffViewer({
         onCollapseAll={onCollapseAll}
         collapseAllLabel={collapsedHunks.size > 0 ? 'Expand all hunks' : 'Collapse hunks'}
       />
-      <div ref={scrollRef} className="flex-1 overflow-auto font-mono text-xs">
+      <div ref={scrollRef} className="flex-1 overflow-auto font-mono text-sm">
         <DiffErrorBoundary filePath={filePath}>
           {mode === 'unified' ? (
             <UnifiedView

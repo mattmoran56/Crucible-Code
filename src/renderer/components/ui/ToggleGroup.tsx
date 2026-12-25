@@ -1,8 +1,11 @@
 import React from 'react'
+import { cn } from '../../lib/cn'
+import type { IconComponent } from './icons'
 
 interface ToggleOption<T extends string> {
   value: T
   label: string
+  icon?: IconComponent
 }
 
 interface ToggleGroupProps<T extends string> {
@@ -10,21 +13,31 @@ interface ToggleGroupProps<T extends string> {
   value: T
   onChange: (value: T) => void
   className?: string
+  /** Accessible name of the group. */
+  label?: string
 }
 
+/**
+ * Pick one of a few (two to four) views or modes. For on/off use Switch. The
+ * selected option is a raised chip, not a solid accent: it is state, and must
+ * not compete with the primary action beside it.
+ */
 export function ToggleGroup<T extends string>({
   options,
   value,
   onChange,
-  className = '',
+  className,
+  label,
 }: ToggleGroupProps<T>) {
   return (
     <div
-      className={`inline-flex rounded-md border border-border overflow-hidden ${className}`}
       role="radiogroup"
+      aria-label={label}
+      className={cn('inline-flex shrink-0 gap-0.5 rounded-md bg-bg-tertiary p-0.5', className)}
     >
       {options.map((option) => {
         const active = option.value === value
+        const Icon = option.icon
         return (
           <button
             key={option.value}
@@ -32,13 +45,14 @@ export function ToggleGroup<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(option.value)}
-            className={`transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+            className={cn(
+              'inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-sm px-2 text-xs transition-colors focus-ring',
               active
-                ? 'bg-accent text-bg'
-                : 'bg-bg-secondary text-text-muted hover:text-text hover:bg-bg-tertiary'
-            }`}
-            style={{ padding: '4px 12px', fontSize: '11px' }}
+                ? 'bg-bg font-medium text-text ring-1 ring-border-strong'
+                : 'text-text-muted hover:text-text'
+            )}
           >
+            {Icon ? <Icon size={12} /> : null}
             {option.label}
           </button>
         )

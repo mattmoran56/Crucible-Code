@@ -14,7 +14,7 @@ export function CommitList({ repoPath }: Props) {
   const newBranchSet = new Set(commitStatuses.newBranchHashes)
 
   if (loading && commits.length === 0) {
-    return <div className="p-3 text-text-muted text-xs">Loading commits...</div>
+    return <div className="p-3 text-text-muted text-sm">Loading commits...</div>
   }
 
   return (
@@ -35,7 +35,7 @@ export function CommitList({ repoPath }: Props) {
         key={WORKING_CHANGES_HASH}
         selected={selectedCommitHash === WORKING_CHANGES_HASH}
         onClick={() => selectCommit(repoPath, WORKING_CHANGES_HASH)}
-        className="border-b border-border text-xs"
+        className="border-b border-border text-sm"
         style={{ padding: '8px 12px' }}
       >
         <div className="flex items-center justify-between">
@@ -43,12 +43,12 @@ export function CommitList({ repoPath }: Props) {
             Uncommitted Changes
           </span>
           {workingFiles.length > 0 && (
-            <span className="text-[10px] bg-warning/20 text-warning px-1.5 py-0.5 rounded-full font-mono">
+            <span className="text-xs bg-warning-subtle text-warning px-1.5 py-0.5 rounded-full font-mono">
               {workingFiles.length}
             </span>
           )}
         </div>
-        <div className="text-text-muted text-[10px] mt-1">
+        <div className="text-text-muted text-xs mt-1">
           {workingFiles.length === 0
             ? 'No changes'
             : `${workingFiles.length} file${workingFiles.length !== 1 ? 's' : ''} modified`}
@@ -56,14 +56,14 @@ export function CommitList({ repoPath }: Props) {
       </ListItem>
 
       {commits.length === 0 ? (
-        <div className="p-3 text-text-muted text-xs">No commits yet</div>
+        <div className="p-3 text-text-muted text-sm">No commits yet</div>
       ) : (
         commits.map((commit) => (
           <ListItem
             key={commit.hash}
             selected={commit.hash === selectedCommitHash}
             onClick={() => selectCommit(repoPath, commit.hash)}
-            className="border-b border-border text-xs"
+            className="border-b border-border text-sm"
             style={{ padding: '8px 12px' }}
           >
             <div className="flex items-start gap-1">
@@ -72,18 +72,18 @@ export function CommitList({ repoPath }: Props) {
                 <div className="flex items-center gap-0.5 shrink-0 mt-px">
                   {unpushedSet.has(commit.hash) && (
                     <Tooltip content="Not pushed to remote">
-                      <span className="text-text-muted text-[11px] leading-none cursor-default">↑</span>
+                      <span className="text-text-muted text-xs leading-none cursor-default">↑</span>
                     </Tooltip>
                   )}
                   {newBranchSet.has(commit.hash) && (
                     <Tooltip content="New commit — not on base branch">
-                      <span className="text-accent text-[9px] leading-none cursor-default">◆</span>
+                      <span className="text-accent text-2xs leading-none cursor-default">◆</span>
                     </Tooltip>
                   )}
                 </div>
               )}
             </div>
-            <div className="flex gap-2 mt-1 text-text-muted text-[10px]">
+            <div className="flex gap-2 mt-1 text-text-muted text-xs">
               <span className="font-mono">{commit.hash.slice(0, 7)}</span>
               <span>{commit.author}</span>
               <span>{new Date(commit.date).toLocaleDateString()}</span>

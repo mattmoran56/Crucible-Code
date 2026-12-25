@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useRef, useState, useMemo } from 'react'
-import { createPortal } from 'react-dom'
+import { cn } from '../../lib/cn'
+import { Field, TextInput } from './Field'
+import { Popover } from './Popover'
 
 interface BranchComboboxProps {
   label: string
@@ -28,15 +30,10 @@ export function BranchCombobox({
   autoFocus,
   error,
 }: BranchComboboxProps) {
-  const inputId = useId()
   const listId = useId()
-  const descId = useId()
-  const hasDesc = !!(error || hint)
 
   const [open, setOpen] = useState(false)
   const [highlightIndex, setHighlightIndex] = useState(0)
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 })
-
   const inputRef = useRef<HTMLInputElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -50,52 +47,6 @@ export function BranchCombobox({
   useEffect(() => {
     setHighlightIndex(0)
   }, [filtered.length, value])
-
-  // Position the dropdown
-  useEffect(() => {
-    if (!open || !inputRef.current) return
-
-    const update = () => {
-      const rect = inputRef.current!.getBoundingClientRect()
-      let top = rect.bottom + 2
-      const left = rect.left
-      const width = rect.width
-
-      // Flip above if near bottom
-      if (dropdownRef.current) {
-        const dh = dropdownRef.current.getBoundingClientRect().height
-        if (top + dh > window.innerHeight - 4) {
-          top = rect.top - dh - 2
-        }
-      }
-
-      setPos({ top, left, width })
-    }
-
-    update()
-    // Reposition on scroll/resize
-    window.addEventListener('scroll', update, true)
-    window.addEventListener('resize', update)
-    return () => {
-      window.removeEventListener('scroll', update, true)
-      window.removeEventListener('resize', update)
-    }
-  }, [open, filtered.length])
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return
-    const handle = (e: MouseEvent) => {
-      if (
-        inputRef.current && !inputRef.current.contains(e.target as Node) &&
-        dropdownRef.current && !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handle)
-    return () => document.removeEventListener('mousedown', handle)
-  }, [open])
 
   // Scroll highlighted item into view
   useEffect(() => {
@@ -144,91 +95,66 @@ export function BranchCombobox({
   const activeDescendant = open && filtered.length > 0 ? `${listId}-${highlightIndex}` : undefined
 
   return (
-    <div className={className}>
-      <label htmlFor={inputId} className="block text-xs text-text-muted mb-1.5">
-        {label}
-      </label>
-      <input
-        ref={inputRef}
-        id={inputId}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-activedescendant={activeDescendant}
-        aria-describedby={hasDesc ? descId : undefined}
-        aria-invalid={!!error || undefined}
-        autoComplete="off"
-        autoFocus={autoFocus}
-        className={`w-full bg-bg border rounded-md text-xs text-text focus:outline-none ${
-          error ? 'border-danger focus:border-danger' : 'border-border focus:border-accent'
-        }`}
-        style={{ padding: '8px 14px' }}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value)
-          setOpen(true)
-        }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={handleKeyDown}
-      />
-      {hasDesc && (
-        <p
-          id={descId}
-          className={`text-[10px] mt-1 ${error ? 'text-danger' : 'text-text-muted'}`}
-        >
-          {error || hint}
-        </p>
-      )}
-
-      {open && createPortal(
-        <div
-          ref={dropdownRef}
-          id={listId}
-          role="listbox"
-          style={{
-            position: 'fixed',
-            top: pos.top,
-            left: pos.left,
-            width: pos.width,
-            zIndex: 9999,
-            maxHeight: 240,
-            overflowY: 'auto',
-          }}
-          className="rounded border border-border bg-bg-secondary shadow-lg"
-        >
-          {loading ? (
-            <div className="text-xs text-text-muted" style={{ padding: '8px 10px' }}>
-              Loading branches...
+    <Field label={label} hint={hint} error={error} className={className}>
+      {(ids) => (
+        <>
+          <TextInput
+            ref={inputRef}
+            {...ids}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={activeDescendant}
+            autoComplete="off"
+            autoFocus={autoFocus}
+            placeholder={placeholder}
+            value={value}
+            onChange={(e) => {
+              onChange(e.target.value)
+              setOpen(true)
+            }}
+            // Not on focus: an autofocused field would open over the dialog's
+            // own buttons before the person has done anything.
+            onClick={() => setOpen(true)}
+            onKeyDown={handleKeyDown}
+          />
+          <Popover
+            open={open}
+            onClose={() => setOpen(false)}
+            anchorRef={inputRef}
+            matchWidth
+            style={{ maxHeight: 240 }}
+          >
+            <div ref={dropdownRef} id={listId} role="listbox" aria-label={label} className="p-1">
+              {loading || filtered.length === 0 ? (
+                <div className="px-2 py-1.5 text-sm text-text-muted">
+                  {loading ? 'Loading branches...' : 'No matching branches'}
+                </div>
+              ) : (
+                filtered.map((branch, i) => (
+                  <div
+                    key={branch}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    aria-selected={i === highlightIndex}
+                    className={cn(
+                      'truncate rounded-sm px-2 py-1.5 text-sm text-text',
+                      i === highlightIndex && 'bg-hover'
+                    )}
+                    onMouseEnter={() => setHighlightIndex(i)}
+                    onMouseDown={(e) => {
+                      e.preventDefault() // prevent input blur
+                      selectBranch(branch)
+                    }}
+                  >
+                    {branch}
+                  </div>
+                ))
+              )}
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-xs text-text-muted" style={{ padding: '8px 10px' }}>
-              No matching branches
-            </div>
-          ) : (
-            filtered.map((branch, i) => (
-              <div
-                key={branch}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={i === highlightIndex}
-                className={`text-xs cursor-pointer ${
-                  i === highlightIndex ? 'bg-accent/15 text-accent' : 'text-text hover:bg-bg-tertiary'
-                }`}
-                style={{ padding: '6px 10px' }}
-                onMouseEnter={() => setHighlightIndex(i)}
-                onMouseDown={(e) => {
-                  e.preventDefault() // prevent input blur
-                  selectBranch(branch)
-                }}
-              >
-                {branch}
-              </div>
-            ))
-          )}
-        </div>,
-        document.body
+          </Popover>
+        </>
       )}
-    </div>
+    </Field>
   )
 }

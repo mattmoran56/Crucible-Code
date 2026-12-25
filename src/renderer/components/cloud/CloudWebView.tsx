@@ -75,8 +75,8 @@ function WebStub({ url }: { url: string }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg-secondary text-center" data-testid="cloud-web-stub">
       <CloudIcon size={22} className="text-accent" />
-      <p className="text-[12.5px] text-text">The claude.ai session page appears here in the app.</p>
-      <code className="font-mono text-[10.5px] text-text-muted">{url}</code>
+      <p className="text-sm text-text">The claude.ai session page appears here in the app.</p>
+      <code className="font-mono text-xs text-text-muted">{url}</code>
     </div>
   )
 }

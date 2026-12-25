@@ -25,12 +25,12 @@ export function DirtyCheckoutDialog({
 }: DirtyCheckoutDialogProps) {
   return (
     <Dialog open={open} onClose={busy ? () => {} : onCancel} title="Switch branch with uncommitted changes" width="30rem">
-      <p className="text-text text-xs" style={{ marginBottom: 8 }}>
+      <p className="text-text text-sm" style={{ marginBottom: 8 }}>
         You have uncommitted changes on{' '}
         <span className="font-mono text-accent">{fromBranch}</span>. Switching to{' '}
         <span className="font-mono text-accent">{targetBranch}</span> — what should happen to them?
       </p>
-      <ul className="text-text-muted text-[11px]" style={{ marginBottom: 16, paddingLeft: 14, listStyle: 'disc' }}>
+      <ul className="text-text-muted text-xs" style={{ marginBottom: 16, paddingLeft: 14, listStyle: 'disc' }}>
         <li>
           <strong className="text-text">Leave them here</strong> stashes your changes on{' '}
           <span className="font-mono">{fromBranch}</span> — restore later with <code>git stash pop</code>.

@@ -70,7 +70,7 @@ export function TextBubble({ event }: { event: EventOf<'text'> }) {
               <li
                 key={`${i}-${file}`}
                 title={file}
-                className="flex max-w-[240px] items-center gap-1.5 rounded-md border border-accent/25 bg-accent/8 px-2! py-1! text-[11.5px] text-text"
+                className="flex max-w-[240px] items-center gap-1.5 rounded-md border border-accent-border bg-accent-subtle px-2 py-1 text-sm text-text"
               >
                 {IMAGE_FILE.test(file) ? <ImageIcon size={12} className="shrink-0 text-accent" /> : <FileIcon size={12} className="shrink-0 text-accent" />}
                 <span className="min-w-0 truncate">{attachmentName(file)}</span>
@@ -79,7 +79,7 @@ export function TextBubble({ event }: { event: EventOf<'text'> }) {
           </ul>
         ) : null}
         {text.trim() ? (
-          <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-[12px] rounded-br-[4px] border border-accent/25 bg-accent/12 px-3! py-2! text-[13px] leading-relaxed text-text">
+          <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-lg rounded-br-[4px] border border-accent-border bg-accent-subtle px-3 py-2 text-base leading-relaxed text-text">
             {text}
           </div>
         ) : null}
@@ -103,26 +103,26 @@ export function Thinking({ event, live = false }: { event: EventOf<'thinking'>; 
   const has = event.text.trim() !== ''
   if (!has) {
     return (
-      <p className="flex items-center gap-1.5 text-[12px] italic text-text-muted">
+      <p className="flex items-center gap-1.5 text-sm italic text-text-muted">
         <Sparkle size={11} />
         {live ? 'thinking…' : 'thought about it'}
       </p>
     )
   }
   return (
-    <div className="text-[12px] italic text-text-muted">
+    <div className="text-sm italic text-text-muted">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
-        className="inline-flex items-center gap-1.5 rounded px-1! py-0.5! hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <ChevronRight size={11} className={cn('transition-transform', open && 'rotate-90')} />
         <Sparkle size={11} />
         {live ? 'thinking…' : 'thinking'}
       </button>
       {open ? (
-        <p className="mt-1! whitespace-pre-wrap break-words border-l border-border pl-3! leading-relaxed">{event.text}</p>
+        <p className="mt-1 whitespace-pre-wrap break-words border-l border-border pl-3 leading-relaxed">{event.text}</p>
       ) : null}
     </div>
   )
@@ -133,21 +133,21 @@ export function NoteMark({ event }: { event: EventOf<'note'> }) {
   const [open, setOpen] = useState(false)
   const has = event.text.trim() !== ''
   return (
-    <div className="text-[12px] text-text-muted">
+    <div className="text-sm text-text-muted">
       <button
         type="button"
         aria-expanded={has ? open : undefined}
         disabled={!has}
         onClick={() => setOpen((was) => !was)}
-        className="inline-flex max-w-full items-center gap-1.5 rounded px-1! py-0.5! enabled:hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-sm px-1 py-0.5 enabled:hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         {has ? <ChevronRight size={11} className={cn('shrink-0 transition-transform', open && 'rotate-90')} /> : null}
         <Fold size={11} className="shrink-0" />
-        <span className="shrink-0 text-[10px] uppercase tracking-wide opacity-80">{event.source}</span>
+        <span className="shrink-0 text-xs uppercase tracking-wide opacity-80">{event.source}</span>
         <span className="truncate">{event.label}</span>
       </button>
       {open ? (
-        <pre className="mt-1! max-h-80 overflow-auto whitespace-pre-wrap break-words border-l border-border pl-3! font-mono text-[11px] leading-relaxed">
+        <pre className="mt-1 max-h-80 overflow-auto whitespace-pre-wrap break-words border-l border-border pl-3 font-mono text-xs leading-relaxed">
           {event.text}
         </pre>
       ) : null}
@@ -163,7 +163,7 @@ function SubagentTag({ thread }: { thread: Thread }) {
     .filter(Boolean)
     .join(' · ')
   return tag ? (
-    <span className="shrink-0 rounded bg-bg-secondary px-1! font-mono text-[10px] text-text-muted">{tag}</span>
+    <span className="shrink-0 rounded-sm bg-bg-secondary px-1 font-mono text-xs text-text-muted">{tag}</span>
   ) : null
 }
 
@@ -173,10 +173,10 @@ export function SubagentRef({ thread, onFocusChip }: { thread: Thread; onFocusCh
       type="button"
       onClick={onFocusChip}
       title="Show this sub-agent in the tray below"
-      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-accent/50 bg-accent/8 px-2.5! py-1! text-left text-[11.5px] text-text-muted hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-accent-border bg-accent-subtle px-2.5 py-1 text-left text-sm text-text-muted hover:bg-accent-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <Sparkle size={11} className="shrink-0 text-accent" />
-      <span className="shrink-0 font-mono text-[11px] text-text">{thread.tool || 'subagent'}</span>
+      <span className="shrink-0 font-mono text-xs text-text">{thread.tool || 'subagent'}</span>
       {thread.brief ? <span className="min-w-0 truncate">{thread.brief}</span> : null}
       <SubagentTag thread={thread} />
       <StatusDot status={thread.status} />
@@ -193,10 +193,10 @@ export function AsideRef({ aside, onOpen }: { aside: Aside; onOpen: () => void }
       type="button"
       onClick={onOpen}
       aria-label={`Side question asked here: ${aside.question} (${status.word})`}
-      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-border bg-bg-secondary px-2.5! py-1! text-left text-[11.5px] text-text-muted hover:border-accent/60 hover:bg-accent/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed border-border bg-bg-secondary px-2.5 py-1 text-left text-sm text-text-muted hover:border-accent-border hover:bg-accent-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="shrink-0 text-accent">✦</span>
-      <span className="shrink-0 font-mono text-[11px] text-text">btw</span>
+      <span className="shrink-0 font-mono text-xs text-text">btw</span>
       <span className="min-w-0 truncate">{oneLine(aside.question, 60)}</span>
       <StatusDot status={aside.status} />
       <span className="shrink-0">{aside.status === 'running' ? 'asking…' : 'open the aside'}</span>
@@ -206,9 +206,9 @@ export function AsideRef({ aside, onOpen }: { aside: Aside; onOpen: () => void }
 
 function LooseResult({ event }: { event: EventOf<'tool-result'> }) {
   return (
-    <div className="w-full rounded-md border border-border bg-bg-secondary px-3! py-2!">
-      <p className="text-[11px] text-text-muted">A result for a tool call this panel did not see</p>
-      <pre className={cn('mt-1.5! max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px]', event.ok ? 'text-text-muted' : 'text-danger')}>
+    <div className="w-full rounded-md border border-border bg-bg-secondary px-3 py-2">
+      <p className="text-xs text-text-muted">A result for a tool call this panel did not see</p>
+      <pre className={cn('mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs', event.ok ? 'text-text-muted' : 'text-danger')}>
         {event.text}
       </pre>
     </div>
@@ -218,7 +218,7 @@ function LooseResult({ event }: { event: EventOf<'tool-result'> }) {
 function SessionNote({ event }: { event: EventOf<'session'> }) {
   if (!event.mcpFailed.length) return null
   return (
-    <p className="w-full rounded-md border border-danger/40 bg-danger/10 px-3! py-2! text-[12px] text-danger">
+    <p className="w-full rounded-md border border-danger-border bg-danger-subtle px-3 py-2 text-sm text-danger">
       {event.mcpFailed.join(', ')} — {event.mcpFailed.length === 1 ? 'this MCP server' : 'these MCP servers'} failed to
       start, so none of {event.mcpFailed.length === 1 ? 'its' : 'their'} tools are available in this session.
     </p>
@@ -229,7 +229,7 @@ function ResultFoot({ event }: { event: EventOf<'result'> }) {
   if (event.ok) return null
   const parts = [costOf(event.costUsd), spanOf(event.durationMs)].filter(Boolean)
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-danger/40 bg-danger/8 px-3! py-2! text-[12px] text-danger">
+    <div className="flex flex-col gap-1 rounded-md border border-danger-border bg-danger-subtle px-3 py-2 text-sm text-danger">
       <p className="flex flex-wrap gap-x-3">
         <span className="font-medium">The turn did not finish</span>
         {parts.map((part) => (
@@ -247,11 +247,11 @@ function CompactionMark({ event }: { event: EventOf<'compacted'> }) {
   const before = typeof event.tokensBefore === 'number' ? tokensOf(event.tokensBefore) : null
   const why = event.trigger === 'manual' ? 'You asked for it' : event.trigger === 'auto' ? 'The context had filled up' : null
   return (
-    <div className="flex flex-col items-center gap-1 py-1! text-text-muted">
+    <div className="flex flex-col items-center gap-1 py-1 text-text-muted">
       <div className="flex w-full items-center gap-3">
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
         <span
-          className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border bg-bg-secondary px-2.5! py-1! text-[11px]"
+          className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border bg-bg-secondary px-2.5 py-1 text-xs"
           {...(why ? { title: why } : {})}
         >
           <Fold size={11} />
@@ -260,14 +260,14 @@ function CompactionMark({ event }: { event: EventOf<'compacted'> }) {
         </span>
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </div>
-      <p className="text-center text-[11px]">Claude keeps a summary of everything above this line, not the words themselves.</p>
+      <p className="text-center text-xs">Claude keeps a summary of everything above this line, not the words themselves.</p>
     </div>
   )
 }
 
 function ErrorNote({ event }: { event: EventOf<'error'> }) {
   return (
-    <p role="alert" className="w-full rounded-md border border-danger/40 bg-danger/10 px-3! py-2! text-[12.5px] text-danger">
+    <p role="alert" className="w-full rounded-md border border-danger-border bg-danger-subtle px-3 py-2 text-sm text-danger">
       {event.message}
     </p>
   )
@@ -275,7 +275,7 @@ function ErrorNote({ event }: { event: EventOf<'error'> }) {
 
 function RetryNote({ event }: { event: EventOf<'retry'> }) {
   return (
-    <p className="flex items-center gap-2 text-[11.5px] text-text-muted">
+    <p className="flex items-center gap-2 text-sm text-text-muted">
       <Spinner />
       Retrying ({event.attempt}/{event.max}) in {spanOf(event.delayMs) || 'a moment'} — {event.reason}
     </p>
@@ -328,7 +328,7 @@ function RowView({ row, live, ctx }: { row: Row; live: boolean; ctx: RowsContext
       )
     case 'ask-result':
       return (
-        <p className="text-[11.5px] text-text-muted">
+        <p className="text-sm text-text-muted">
           A permission request was {event.decision === 'deny' ? 'denied' : 'allowed'} before this panel opened
         </p>
       )
@@ -373,7 +373,7 @@ export function Rows({ rows, ctx, tail }: { rows: Row[]; ctx: RowsContext; tail?
             key={keyOf(piece, index)}
             className={cn(
               'min-w-0',
-              index > 0 && (close ? 'mt-1.5!' : 'mt-3.5!'),
+              index > 0 && (close ? 'mt-1.5' : 'mt-3.5'),
             )}
           >
             {piece.kind === 'aside' ? (
@@ -386,7 +386,7 @@ export function Rows({ rows, ctx, tail }: { rows: Row[]; ctx: RowsContext; tail?
           </div>
         )
       })}
-      {tail ? <div className={cn(pieces.length > 0 && 'mt-3.5!')}>{tail}</div> : null}
+      {tail ? <div className={cn(pieces.length > 0 && 'mt-3.5')}>{tail}</div> : null}
     </div>
   )
 }

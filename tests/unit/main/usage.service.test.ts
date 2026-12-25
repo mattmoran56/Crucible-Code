@@ -5,7 +5,6 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import {
   getSessionUsage,
-  getSubscriptionInfo,
   getUsageStats,
   getUsageTempPath,
   registerSession,
@@ -122,8 +121,8 @@ describe('usage.service getSessionUsage', () => {
     })
     const usage = getSessionUsage(id)
     expect(usage?.rateLimits).toEqual({
-      fiveHour: { usedPercentage: 42, resetsAt: 1700000000 },
-      sevenDay: { usedPercentage: 7, resetsAt: 1700600000 },
+      fiveHour: { usedPercentage: 42, resetsAt: 1700000000, observedAt: usage?.updatedAt },
+      sevenDay: { usedPercentage: 7, resetsAt: 1700600000, observedAt: usage?.updatedAt },
     })
   })
 
@@ -190,7 +189,7 @@ describe('usage.service agent-tab (stream-json) reports', () => {
     register(id)
     reportRateLimits(id, { sevenDay: { usedPercentage: 47, resetsAt: 1794308400 } })
     reportAgentSpend(id, `${id}:a`, { costUsd: 0.1, durationMs: 10, apiDurationMs: 5 })
-    expect(getSessionUsage(id)?.rateLimits?.sevenDay).toEqual({ usedPercentage: 47, resetsAt: 1794308400 })
+    expect(getSessionUsage(id)?.rateLimits?.sevenDay).toMatchObject({ usedPercentage: 47, resetsAt: 1794308400 })
   })
 
   it('a stale statusLine file left on disk does not overwrite fresher stream data', () => {
@@ -201,6 +200,23 @@ describe('usage.service agent-tab (stream-json) reports', () => {
     utimesSync(getUsageTempPath(id), earlier, earlier)
     reportAgentSpend(id, `${id}:a`, { costUsd: 0.2, durationMs: 10, apiDurationMs: 5 })
     expect(getSessionUsage(id)?.cost.totalCostUsd).toBe(0.2)
+  })
+
+  it('keeps per-model windows when a newer statusLine file only has the account-wide ones', () => {
+    const id = freshSessionId()
+    registerSession(id)
+    reportRateLimits(id, {
+      fiveHour: { usedPercentage: 1, resetsAt: 5 },
+      sevenDayOpus: { usedPercentage: 38, resetsAt: 9 },
+    })
+    writeStatusLine(id, { rate_limits: { five_hour: { used_percentage: 50, resets_at: 5 } } })
+    const later = new Date(Date.now() + 5000)
+    utimesSync(getUsageTempPath(id), later, later)
+    expect(getSessionUsage(id)?.rateLimits).toMatchObject({
+      fiveHour: { usedPercentage: 50 },
+      sevenDayOpus: { usedPercentage: 38 },
+    })
+    unregisterSession(id)
   })
 
   it('pushes USAGE_SESSION_UPDATE to the window on each report', () => {
@@ -217,7 +233,7 @@ describe('usage.service agent-tab (stream-json) reports', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0].channel).toBe(IPC.USAGE_SESSION_UPDATE)
     expect((sent[0].payload as { rateLimits: unknown }).rateLimits).toEqual({
-      fiveHour: { usedPercentage: 12, resetsAt: 1 },
+      fiveHour: { usedPercentage: 12, resetsAt: 1, observedAt: expect.any(Number) },
     })
   })
 })
@@ -334,38 +350,5 @@ describe('usage.service getUsageStats', () => {
   it('returns null for malformed stats JSON', async () => {
     await writeFile(join(configDir, 'stats-cache.json'), 'nope{')
     expect(getUsageStats(configDir)).toBeNull()
-  })
-})
-
-describe('usage.service getSubscriptionInfo', () => {
-  it('reads subscription fields from settings.json in a custom config dir', async () => {
-    await writeFile(
-      join(configDir, 'settings.json'),
-      JSON.stringify({ subscriptionType: 'max', rateLimitTier: 'tier-20x' })
-    )
-    expect(getSubscriptionInfo(configDir)).toEqual({
-      subscriptionType: 'max',
-      rateLimitTier: 'tier-20x',
-    })
-  })
-
-  it('returns nulls when the custom config dir has no settings.json', () => {
-    expect(getSubscriptionInfo(configDir)).toEqual({
-      subscriptionType: null,
-      rateLimitTier: null,
-    })
-  })
-
-  it('returns nulls for malformed settings.json', async () => {
-    await writeFile(join(configDir, 'settings.json'), '!!')
-    expect(getSubscriptionInfo(configDir)).toEqual({
-      subscriptionType: null,
-      rateLimitTier: null,
-    })
-  })
-
-  it('returns nulls for the default account on non-macOS platforms (no keychain)', () => {
-    // This suite runs on Linux, so the darwin keychain branch is skipped.
-    expect(getSubscriptionInfo()).toEqual({ subscriptionType: null, rateLimitTier: null })
   })
 })

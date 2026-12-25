@@ -55,7 +55,7 @@ export function CustomButtonRenderer({
 
   const buttonClassName = `${
     isVertical ? 'w-8 h-8' : 'h-7 px-2 gap-1.5'
-  } rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
+  } rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
     isRunning ? 'text-accent' : ''
   }`
 
@@ -67,7 +67,7 @@ export function CustomButtonRenderer({
         renderButtonIcon(button.icon, isVertical ? 16 : 14)
       )}
       {!isVertical && (
-        <span className="text-xs whitespace-nowrap">{button.label}</span>
+        <span className="text-sm whitespace-nowrap">{button.label}</span>
       )}
     </>
   )
@@ -99,7 +99,7 @@ export function CustomButtonRenderer({
             >
               <SpinnerIcon size={isVertical ? 16 : 14} />
               {!isVertical && (
-                <span className="text-xs whitespace-nowrap">{button.label}</span>
+                <span className="text-sm whitespace-nowrap">{button.label}</span>
               )}
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="flex-shrink-0 opacity-60">
                 <polyline points="6 9 12 15 18 9" />
@@ -129,7 +129,7 @@ export function CustomButtonRenderer({
         title="Confirm Action"
         onClose={() => setShowConfirm(false)}
       >
-        <p className="text-sm text-text" style={{ marginBottom: 16 }}>
+        <p className="text-base text-text" style={{ marginBottom: 16 }}>
           {button.confirmMessage}
         </p>
         <div className="flex justify-end gap-2">
@@ -188,7 +188,7 @@ export function ButtonGroupRenderer({
             aria-label={group.label}
             className={`${
               isVertical ? 'w-8 h-8' : 'h-7 px-2 gap-1.5'
-            } rounded flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
+            } rounded-sm flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-text-muted hover:text-text hover:bg-bg-tertiary ${
               anyRunning ? 'text-accent' : ''
             }`}
             style={isVertical ? { marginTop: 4 } : undefined}
@@ -200,7 +200,7 @@ export function ButtonGroupRenderer({
             )}
             {!isVertical && (
               <>
-                <span className="text-xs whitespace-nowrap">{group.label}</span>
+                <span className="text-sm whitespace-nowrap">{group.label}</span>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
@@ -215,7 +215,7 @@ export function ButtonGroupRenderer({
         title="Confirm Action"
         onClose={() => setConfirmButton(null)}
       >
-        <p className="text-sm text-text" style={{ marginBottom: 16 }}>
+        <p className="text-base text-text" style={{ marginBottom: 16 }}>
           {confirmButton?.confirmMessage}
         </p>
         <div className="flex justify-end gap-2">
