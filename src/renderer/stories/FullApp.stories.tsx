@@ -243,20 +243,23 @@ function OpenNewSessionDialogAfterMount() {
   return null
 }
 
-/** Opens the dialog and clicks the chip with the given label so the input field appears. */
+/** Opens the dialog and picks the startup prompt with the given label, so its input appears. */
 function PickStartupPromptAfterMount({ label }: { label: string }) {
   useEffect(() => {
-    const id = setTimeout(() => {
-      window.dispatchEvent(new Event('app:create-session'))
-      setTimeout(() => {
-        const dialog = document.querySelector<HTMLElement>('[role="dialog"]')
-        if (!dialog) return
-        const buttons = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
-        const chip = buttons.find((b) => b.textContent?.trim() === label)
-        chip?.click()
-      }, 250)
-    }, 200)
-    return () => clearTimeout(id)
+    const open = setTimeout(() => window.dispatchEvent(new Event('app:create-session')), 200)
+    const pick = setInterval(() => {
+      const select = document.querySelector<HTMLSelectElement>('[role="dialog"] select')
+      const option = Array.from(select?.options ?? []).find((o) => o.text === label)
+      if (!select || !option) return
+      clearInterval(pick)
+      // React only sees a value set through the element's own setter.
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, option.value)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }, 250)
+    return () => {
+      clearTimeout(open)
+      clearInterval(pick)
+    }
   }, [label])
   return null
 }
@@ -291,7 +294,7 @@ export const NewSessionDialogWithInput: Story = {
 
 /** Opens the rename dialog for the first session card by programmatically
  *  clicking its Actions button (invisible until hover, but clickable via JS)
- *  and then the "Rename" menu item. */
+ *  and then the "Rename…" menu item. */
 // Storybook re-mounts decorators on HMR, so we guard with a window flag and
 // drive the click chain via a global setTimeout (immune to React unmount
 // cleanup) until a dialog appears. The DropdownMenu's outside-click handler
@@ -312,9 +315,9 @@ function OpenRenameDialogAfterMount() {
 
     const start = Date.now()
     const tick = () => {
-      if (document.querySelector('[role="dialog"]')) return
+      if (document.querySelector('[role="dialog"]:not([aria-hidden="true"])')) return
       const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
-      const rename = items.find((b) => b.textContent?.trim() === 'Rename')
+      const rename = items.find((b) => b.textContent?.trim() === 'Rename…')
       if (rename) {
         fireFull(rename)
       } else {
@@ -416,12 +419,26 @@ export const ReviewLoopHeadless: Story = {
   ],
 }
 
+/** A terminal showing the worker's side of the loop. */
+const workerTerminal = (): string => {
+  const mock = (window as unknown as { api: { __mock: { pty: (lines: string[]) => string } } }).api.__mock
+  return mock.pty([
+    '\x1b[1;36m>\x1b[0m Round 1 found 2 issues. Triage them, fix what is real, then commit and push.\r\n\r\n',
+    '\x1b[1;33m⏺\x1b[0m Both are real and both came in on this branch. Fixing them.\r\n\r\n',
+    '  \x1b[33mEdit\x1b[0m src/renderer/stores/prStore.ts\r\n',
+    '  \x1b[33mEdit\x1b[0m src/renderer/components/pullrequests/PRCard.tsx\r\n',
+    '  \x1b[32m✓\x1b[0m 2 fixed, committed and pushed\r\n\r\n',
+    '\x1b[1;36m>\x1b[0m Round 2 found 1 issue. Triage it.\r\n\r\n',
+    '\x1b[1;33m⏺\x1b[0m Checking whether the listener outlives the component.\r\n',
+  ])
+}
+
 export const ReviewLoopEfficient: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({
         activeWorkspaceTab: 'review-loop',
-        reviewLoopState: mockReviewLoopEfficient,
+        reviewLoopState: { ...mockReviewLoopEfficient, persistentTerminalId: workerTerminal() },
       })
       return <Story />
     },
@@ -466,6 +483,16 @@ export const CloudSession: Story = {
   decorators: [
     (Story) => {
       setupStoresForStory({ cloudSession: true })
+      return <Story />
+    },
+  ],
+}
+
+/** An agent without a worktree: it runs in the project's own checkout, so it has only an Agent tab. */
+export const RepoAgent: Story = {
+  decorators: [
+    (Story) => {
+      setupStoresForStory({ repoAgent: true, visualAgent: {} })
       return <Story />
     },
   ],

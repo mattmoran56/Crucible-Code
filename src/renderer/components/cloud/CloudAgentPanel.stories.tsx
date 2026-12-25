@@ -4,9 +4,11 @@ import type { CloudTeleportState, Session } from '../../../shared/types'
 import type { CloudNotice } from '../../../shared/cloud-session'
 import type { CloudNativeStatus } from '../../../shared/cloud-native'
 import { cloudAgentId, cloudAgentStartOptions, decideCloudView } from '../../lib/cloudView'
+import { useSessionStore } from '../../stores/sessionStore'
 import { useVisualAgentStore } from '../../stores/visualAgentStore'
 import { conversationSnapshot } from '../visual-agent/__fixtures__/demo'
 import { CloudViewSetting } from '../settings/CloudViewSetting'
+import { CloudWebPool } from './CloudWebPool'
 import { CloudAgentPanel, type BranchNotice, type CloudAgentPhase, type CloudNativeView } from './CloudAgentPanel'
 
 /** A fixed cloud session — no clock-dependent fields, so baselines stay stable. */
@@ -183,6 +185,8 @@ function Harness({
   const native = useNativeView(session, nativeCase)
   const [terminalId, setTerminalId] = useState<string | null>(null)
   const [ready, setReady] = useState(!transcript)
+  // The page pool drops pages of sessions that no longer exist.
+  useState(() => useSessionStore.setState({ sessions: [session] }))
   useLayoutEffect(() => {
     if (!transcript) return
     const pty = (window as unknown as { api?: MockBridge }).api?.__mock?.pty
@@ -191,15 +195,23 @@ function Harness({
   }, [transcript])
   useEffect(() => {
     if (!failLoad) return
-    const view = document.querySelector('[data-testid="cloud-webview"]')
-    view?.dispatchEvent(
-      Object.assign(new Event('did-fail-load'), { errorCode: -106, errorDescription: 'ERR_INTERNET_DISCONNECTED', isMainFrame: true })
-    )
+    // The pool mounts the page a render or two after the panel claims it.
+    const timer = setInterval(() => {
+      const view = document.querySelector('[data-testid="cloud-webview"]')
+      if (!view) return
+      clearInterval(timer)
+      view.dispatchEvent(
+        Object.assign(new Event('did-fail-load'), { errorCode: -106, errorDescription: 'ERR_INTERNET_DISCONNECTED', isMainFrame: true })
+      )
+    }, 20)
+    return () => clearInterval(timer)
   }, [failLoad, ready])
   if (!ready) return null
   const noop = () => {}
   return (
     <div className="flex h-screen w-full flex-col bg-bg">
+      {/* Hosts the real <webview>, as App does. */}
+      {embedWebview ? <CloudWebPool /> : null}
       <CloudAgentPanel
         session={session}
         visible

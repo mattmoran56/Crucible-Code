@@ -60,7 +60,7 @@ const trigger = () => screen.getByRole('button', { name: 'Remote connection' })
 const open = async () => {
   await waitFor(() => expect(remote.getStatus).toHaveBeenCalled())
   await userEvent.click(trigger())
-  return screen.findByRole('dialog', { name: 'Remote access' })
+  return screen.findByRole('dialog', { name: 'Remote connection' })
 }
 
 const originalApi = (window as unknown as { api: unknown }).api
@@ -76,7 +76,7 @@ describe('RemoteTogglePopover', () => {
     await userEvent.click(within(panel).getByRole('switch', { name: 'On this network' }))
     expect(remote.setEnabled).toHaveBeenCalledWith(true)
     expect(within(panel).queryByText('Pair a device')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Remote access is on')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Remote connection is on')).not.toBeInTheDocument()
   })
 
   it('shows the QR code on the local network without needing the relay', async () => {
@@ -84,7 +84,7 @@ describe('RemoteTogglePopover', () => {
     const panel = await open()
     expect(await within(panel).findByAltText('Pairing QR code')).toBeInTheDocument()
     expect(within(panel).getByText('http://192.168.1.42:7878/')).toBeInTheDocument()
-    expect(screen.getByLabelText('Remote access is on')).toBeInTheDocument()
+    expect(screen.getByLabelText('Remote connection is on')).toBeInTheDocument()
   })
 
   it('shows one code when both routes are on', async () => {
@@ -104,7 +104,7 @@ describe('RemoteTogglePopover', () => {
     setup({ ...lan, requireApproval: true, pendingPairings: pending })
     expect(await screen.findByLabelText('1 waiting for approval')).toBeInTheDocument()
     act(() => requested(pending))
-    const panel = await screen.findByRole('dialog', { name: 'Remote access' })
+    const panel = await screen.findByRole('dialog', { name: 'Remote connection' })
     expect(panel).not.toHaveFocus()
     await userEvent.click(within(panel).getByRole('button', { name: 'Approve' }))
     expect(remote.approvePairing).toHaveBeenCalledWith('p1')

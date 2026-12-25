@@ -164,6 +164,16 @@ describe('file.service read/write/create/move', () => {
     await expect(readFile(taken, 'utf-8')).resolves.toBe('keep me')
   })
 
+  it('moveFile changes the case of a name, but not onto a different file', async () => {
+    const lower = join(root, 'a.txt')
+    await writeFile(lower, 'lower')
+    await moveFile(lower, join(root, 'A.txt'), root)
+    await expect(readFile(join(root, 'A.txt'), 'utf-8')).resolves.toBe('lower')
+    if (existsSync(lower)) return // a case-insensitive disk has only the one file
+    await writeFile(lower, 'another')
+    await expect(moveFile(lower, join(root, 'A.txt'), root)).rejects.toThrow('already exists')
+  })
+
   it('moveFile renames a file, creating the destination directory', async () => {
     const src = join(root, 'src.txt')
     await writeFile(src, 'moving')

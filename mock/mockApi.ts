@@ -397,9 +397,11 @@ export const mockApi = {
     list: async (projectId: string) =>
       (globalThis as any).__mockSessions?.[projectId] ?? mockSessions[projectId] ?? [],
     save: async () => {},
+    touch: async () => {},
     dispose: async () => {},
     saveContext: async () => {},
-    getContext: async () => null,
+    /** Stories pin what was open last with `window.__mockContexts = { [projectId]: context }`. */
+    getContext: async (projectId: string) => (globalThis as any).__mockContexts?.[projectId] ?? null,
     suggestName: async () => ({ name: 'Fix login redirect', branch: 'fix/login-redirect' }),
   },
 

@@ -67,8 +67,10 @@ export async function moveFile(oldPath: string, newPath: string, rootPath: strin
   validatePath(newPath, rootPath)
   const dir = newPath.substring(0, newPath.lastIndexOf('/'))
   await mkdir(dir, { recursive: true })
-  // rename() replaces what is there; on a case-only rename that is the file itself.
-  if (oldPath.toLowerCase() !== newPath.toLowerCase() && (await getFileStat(newPath)).exists) {
+  // rename() replaces what is there. A case-only rename on a case-insensitive
+  // disk finds the file itself, which is fine.
+  const [from, there] = await Promise.all([lstat(oldPath), lstat(newPath).catch(() => null)])
+  if (there && !(there.ino === from.ino && there.dev === from.dev)) {
     throw new Error(`${basename(newPath)} already exists there`)
   }
   await rename(oldPath, newPath)

@@ -62,7 +62,7 @@ function TextBubble({ event }: { event: EventOf<'text'> }) {
         </ul>
       ) : null}
       {text.trim() ? (
-        <div className="whitespace-pre-wrap break-words rounded-lg bg-bg-tertiary px-3 py-2 text-base text-text">{text}</div>
+        <div className="border border-border whitespace-pre-wrap break-words rounded-lg bg-bg-tertiary px-3 py-2 text-base text-text">{text}</div>
       ) : null}
     </div>
   )

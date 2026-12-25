@@ -404,6 +404,9 @@ const api = {
       ipcRenderer.invoke(IPC.SESSION_LIST, projectId),
     save: (projectId: string, sessions: Session[]) =>
       ipcRenderer.invoke(IPC.SESSION_SAVE, projectId, sessions),
+    /** Record when sessions were last active: session id → ISO time. */
+    touch: (projectId: string, times: Record<string, string>): Promise<void> =>
+      ipcRenderer.invoke(IPC.SESSION_TOUCH, projectId, times),
     /** A session was deleted: the main process drops its agents, runs, usage polling and notification context. */
     dispose: (sessionId: string): Promise<void> => ipcRenderer.invoke(IPC.SESSION_DISPOSE, sessionId),
     saveContext: (projectId: string, context: Record<string, unknown>) =>

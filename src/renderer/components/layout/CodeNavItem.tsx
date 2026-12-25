@@ -79,7 +79,7 @@ export function CodeNavItem({ project }: { project: Project }) {
           setEditorMode(true)
           clearContextStatuses(contextId)
         }}
-        className="flex h-full min-w-16 flex-1 items-center gap-2 rounded-none pl-3 text-sm font-medium text-text"
+        className="flex h-full min-w-fit flex-1 items-center gap-2 rounded-none pl-3 text-sm font-medium text-text"
       >
         <CodeIcon className="text-text-muted" />
         Code

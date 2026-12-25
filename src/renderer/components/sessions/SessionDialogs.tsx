@@ -39,7 +39,7 @@ export function RenameSessionDialog({
 
   const hint = session.repoRoot
     ? undefined
-    : renameMovesBranch(session)
+    : renameMovesBranch(session) && name.trim() !== session.name
       ? `The git branch will be renamed to ${defaultSessionBranch(name.trim() || '<new name>')}`
       : `The git branch stays ${session.branchName}`
 

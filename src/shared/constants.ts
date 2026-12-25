@@ -73,6 +73,7 @@ export const IPC = {
   // Sessions
   SESSION_LIST: 'session:list',
   SESSION_SAVE: 'session:save',
+  SESSION_TOUCH: 'session:touch',
   SESSION_CONTEXT_SAVE: 'session:context:save',
   SESSION_CONTEXT_GET: 'session:context:get',
   SESSION_SUGGEST_NAME: 'session:suggest-name',

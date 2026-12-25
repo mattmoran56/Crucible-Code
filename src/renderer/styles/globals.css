@@ -280,6 +280,8 @@
 @layer base {
   button { cursor: default; }
   button:disabled { cursor: not-allowed; }
+  /* A high-contrast tint has to stay so faint that what is selected needs an outline. */
+  [data-theme$="-hc"] .bg-accent-subtle { box-shadow: inset 0 0 0 1px var(--color-accent); }
 }
 
 html, body, #root {
@@ -390,6 +392,12 @@ body {
 .markdown-body ol { list-style-type: decimal; }
 .markdown-body li {
   margin: 3px 0;
+}
+/* A task's box is its bullet. */
+.markdown-body li:has(> [role='img']:first-child),
+.markdown-body li:has(> p:first-child > [role='img']:first-child) {
+  list-style: none;
+  margin-left: -18px;
 }
 .markdown-body li > ul,
 .markdown-body li > ol {

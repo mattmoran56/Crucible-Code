@@ -34,7 +34,7 @@ export function RightActivityBar({ activePanel, onToggle }: RightActivityBarProp
   )
 
   return (
-    <div className="flex w-11 shrink-0 flex-col items-center gap-1 border-l border-border bg-bg-secondary pt-2">
+    <div className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto border-l border-border bg-bg-secondary pt-2">
       {panelButton('notes', 'Notes', NotesIcon)}
       <UsageButton active={activePanel === 'usage'} onClick={() => onToggle('usage')} />
       {sandboxerEnabled ? panelButton('sandbox', 'Sandbox', SandboxIcon) : null}

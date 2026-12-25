@@ -88,7 +88,7 @@ export function RemoteTogglePopover() {
               className="bg-warning text-on-accent"
             />
           ) : on ? (
-            <StatusDot tone="success" label="Remote access is on" className="m-1 ring-2 ring-bg-secondary" />
+            <StatusDot tone="success" label="Remote connection is on" className="m-1 ring-2 ring-bg-secondary" />
           ) : null}
         </span>
       </div>
@@ -100,12 +100,12 @@ export function RemoteTogglePopover() {
         align="end"
         autoFocus={open === 'click'}
         role="dialog"
-        aria-label="Remote access"
+        aria-label="Remote connection"
         className="w-88 rounded-lg"
       >
         {status ? (
           <>
-            <PanelHeader title="Remote access" className="pl-4" />
+            <PanelHeader title="Remote connection" className="pl-4" />
 
             {status.pendingPairings.map((request) => (
               <Banner

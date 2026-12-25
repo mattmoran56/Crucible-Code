@@ -56,6 +56,17 @@ function keepActive(tabs: WorkspaceTab[], active: WorkspaceTab | undefined): Wor
   return active && tabs.includes(active) ? active : tabs[0]
 }
 
+/**
+ * A layout as it should come back after a restart: never with Review in front.
+ * Showing that tab starts a paid run, so it takes a click. A column holding
+ * nothing else is dropped, and `resetLayout` puts the tab back in the first.
+ */
+function withReviewBehind(columns: WorkspaceColumn[]): WorkspaceColumn[] {
+  return columns
+    .filter((c) => c.tabs.some((t) => t !== 'review'))
+    .map((c) => (c.activeTab === 'review' ? { ...c, activeTab: c.tabs.find((t) => t !== 'review') } : c))
+}
+
 /** Columns without `tab`, dropping any left empty. */
 function withoutTab(columns: WorkspaceColumn[], tab: WorkspaceTab): WorkspaceColumn[] {
   return columns
@@ -337,7 +348,9 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>()(
     {
       name: 'codecrucible-workspace-layout',
       partialize: (state): PersistedLayoutState => ({
-        savedLayouts: state.savedLayouts,
+        savedLayouts: Object.fromEntries(
+          Object.entries(state.savedLayouts).map(([id, columns]) => [id, withReviewBehind(columns)])
+        ),
         dynamicAgentCounter,
         dynamicTerminalCounter,
       }),

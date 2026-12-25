@@ -86,6 +86,8 @@ interface StorySetupOptions {
    * Agent tab shows the cloud panel attached to the mock cloud PTY.
    */
   cloudSession?: boolean
+  /** Make the active session an agent without a worktree, in the project's own checkout. */
+  repoAgent?: boolean
 }
 
 /** Fixed cloud link for story sessions (deterministic for visual baselines). */
@@ -120,13 +122,24 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
 
   // Session store
   const activeSessionForStore = options.activePRNumber ? null : sessionId
+  const activeOverride: Partial<Session> | null = options.cloudSession
+    ? { location: 'cloud', cloud: STORY_CLOUD_LINK }
+    : options.repoAgent
+      ? {
+          name: 'Planning chat',
+          branchName: '',
+          worktreePath: mockProjects.find((p) => p.id === projectId)?.repoPath ?? '',
+          repoRoot: true,
+          prNumber: undefined,
+        }
+      : null
   const sessions = ((mockSessions[projectId] ?? []) as Session[]).map((s) =>
-    options.cloudSession && s.id === sessionId ? { ...s, location: 'cloud' as const, cloud: STORY_CLOUD_LINK } : s
+    activeOverride && s.id === sessionId ? { ...s, ...activeOverride } : s
   )
   // App.tsx reloads sessions through the mock bridge on mount; pin the list
-  // there too so the cloud session survives the reload.
+  // there too so the changed session survives the reload.
   if (typeof window !== 'undefined') {
-    if (options.cloudSession) (window as any).__mockSessions = { [projectId]: sessions }
+    if (activeOverride) (window as any).__mockSessions = { [projectId]: sessions }
     else delete (window as any).__mockSessions
   }
   useSessionStore.setState({
@@ -140,18 +153,12 @@ export function setupStoresForStory(options: StorySetupOptions = {}) {
     didStash: options.didStash ?? false,
   })
 
-  // Seed localStorage so sessionStore.loadSessions() restores the right context
-  // when App.tsx triggers it on mount
-  const savedContexts: Record<string, any> = {}
-  savedContexts[projectId] = {
-    sessionId: activeSessionForStore,
-    prNumber: options.activePRNumber ?? null,
-    openedAsMainBranch: options.openedAsMainBranch ?? null,
-    previousMainBranch: null,
-    detachedWorktree: null,
-    didStash: options.didStash ?? false,
+  // App.tsx reloads the sessions on mount, which goes back to what was open last.
+  if (typeof window !== 'undefined') {
+    if (options.activePRNumber) {
+      (window as any).__mockContexts = { [projectId]: { sessionId: null, prNumber: options.activePRNumber } }
+    } else delete (window as any).__mockContexts
   }
-  localStorage.setItem('codecrucible-last-active-context', JSON.stringify(savedContexts))
 
   // Git store
   useGitStore.setState({

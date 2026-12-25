@@ -22,7 +22,7 @@ export function PRFilesTab() {
     selectFile, stepFile, selectCommit, nextCommit, prevCommit, setViewMode, setCommentFilter,
   } = usePRReviewStore()
   const [treeOpen, setTreeOpen] = useState(true)
-  const treeCol = useResizable({ direction: 'horizontal', initialSize: 240, minSize: 160, maxSize: 400 })
+  const treeCol = useResizable({ direction: 'horizontal', initialSize: 280, minSize: 160, maxSize: 400 })
   const root = useRef<HTMLDivElement>(null)
 
   const onlyUnresolved = commentFilter === 'unresolved' && unresolvedFiles.size > 0

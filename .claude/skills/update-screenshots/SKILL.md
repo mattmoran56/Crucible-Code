@@ -46,7 +46,7 @@ If you need new screenshots, edit `scripts/capture-screenshots.ts`:
 npm run screenshots
 ```
 
-This runs Playwright headless against the running Storybook and saves PNGs to `docs/screenshots/`. To redo only some, name them: `SCREENSHOT_ONLY=hero,sessions npm run screenshots` (theme shots are `theme-<name>`, e.g. `theme-light`).
+This runs Playwright headless against the running Storybook and saves PNGs to `docs/screenshots/`. To redo only some, give the start of their names: `SCREENSHOT_ONLY=hero,visual-agent npm run screenshots` (theme shots are `theme-<name>`). The run fails and lists any target whose story did not render or whose button was not there.
 
 ### 5. Review screenshots
 

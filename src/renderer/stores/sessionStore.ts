@@ -283,10 +283,7 @@ async function saveActivity(): Promise<void> {
   unsavedActivity.clear()
   for (const [projectId, times] of pending) {
     try {
-      const listed = await window.api.session.list(projectId)
-      // The project on screen may hold changes that aren't on disk yet.
-      const { currentProjectId, sessions } = useSessionStore.getState()
-      await window.api.session.save(projectId, withActivity(currentProjectId === projectId ? sessions : listed, times))
+      await window.api.session.touch(projectId, Object.fromEntries(times))
     } catch {
       // Only a timestamp: the next event writes it again.
     }

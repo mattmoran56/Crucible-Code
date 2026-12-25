@@ -228,8 +228,6 @@ Open multiple git repositories as projects. Each project gets its own tab in the
 
 Projects can be split across as many windows as you like, each with its own tab strip, and the same project can be open in more than one window — e.g. one worktree (session) in each, side by side.
 
-![Two windows, with web-app open in both on different worktrees](docs/screenshots/multi-window-side-by-side.png)
-
 - **Reorder** — Drag a tab along the strip; the other tabs make room as you go
 - **Tear off** — Drag a tab up or down out of the strip and it pops out into its own window straight away, which follows the cursor until you let go. The tab leaves the old window. Dragging a window's only tab just moves that window
 - **Move between windows** — While dragging, move over another window's tab strip and the tab joins it at that spot (you can keep reordering there); let go to leave it. It's a move: the tab leaves the old window, and a window left with no tabs closes. Drag back out to tear it off again. Hold **Option** as you let go to copy instead, keeping it in both windows

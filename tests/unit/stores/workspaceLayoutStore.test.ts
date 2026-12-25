@@ -198,6 +198,21 @@ describe('workspaceLayoutStore.saveLayout / canSplit', () => {
     expect(useWorkspaceLayoutStore.getState().savedLayouts.ctx1).toHaveLength(1)
   })
 
+  it('writes a layout to disk without Review in front, since showing it starts a paid run', () => {
+    useWorkspaceLayoutStore.setState({
+      columns: [
+        { id: 'c1', tabs: ['agent', 'review'], activeTab: 'review', flex: 1 },
+        { id: 'c2', tabs: ['git'], activeTab: 'git', flex: 1 },
+      ],
+    })
+    useWorkspaceLayoutStore.getState().saveLayout('ctx1')
+    // This run keeps what the person is looking at...
+    expect(useWorkspaceLayoutStore.getState().savedLayouts.ctx1[0].activeTab).toBe('review')
+    // ...the next one waits for a click.
+    const stored = JSON.parse(localStorage.getItem('codecrucible-workspace-layout')!)
+    expect(stored.state.savedLayouts.ctx1.map((c: { activeTab: string }) => c.activeTab)).toEqual(['agent', 'git'])
+  })
+
   it('canSplit is true when there is at least one column', () => {
     expect(useWorkspaceLayoutStore.getState().canSplit()).toBe(false)
     useWorkspaceLayoutStore.setState({

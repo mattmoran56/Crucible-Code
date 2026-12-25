@@ -1,81 +1,60 @@
 /**
- * Capture screenshots from running Storybook for README documentation.
+ * Capture the README's screenshots from a running Storybook.
  *
- * Usage:
- *   1. Start Storybook: npm run storybook
- *   2. Run this script: npx tsx scripts/capture-screenshots.ts
+ *   npm run storybook
+ *   npm run screenshots
  *
- * Screenshots are saved to docs/screenshots/
+ * SCREENSHOT_ONLY=hero,visual-agent captures only the targets whose names start
+ * with one of those prefixes. Images go to docs/screenshots/<name>.png.
  */
 
-import { chromium, type Page } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import path from 'path'
 import fs from 'fs'
 
 const STORYBOOK_URL = process.env.STORYBOOK_URL ?? 'http://localhost:6006'
 const OUTPUT_DIR = path.resolve(__dirname, '../docs/screenshots')
 const VIEWPORT = { width: 1440, height: 900 }
+const PHONE = { width: 390, height: 844 }
+const PARALLEL_PAGES = 3
+const MAX_BYTES = 1_000_000
+const DEFAULT_DELAY = 800
+
+const THEMES = [
+  'dark',
+  'light',
+  'soft-light',
+  'ultra-dark',
+  'dark-hc',
+  'light-hc',
+  'soft-light-hc',
+  'ultra-dark-hc',
+] as const
 
 interface ScreenshotTarget {
+  /** The file's path under docs/screenshots, without `.png`. */
   name: string
   storyId: string
   theme?: string
+  /** How long to let the story settle, in ms. */
   delay?: number
   viewport?: { width: number; height: number }
-  /** CSS selector to scroll into view before capture */
-  scrollTo?: string
-  /** Click a sidebar nav button (by exact text) before capture — used for the
-   * Settings page where each section is a separate panel. */
-  clickNav?: string
-  /** Right-click the demo container to trigger a context menu before capture. */
+  /** A phone: touch, and the phone viewport. */
+  mobile?: boolean
+  // What to do before the capture, in this order. A missing element fails the target.
+  /** Right-click the context menu demo. */
   rightClickDemo?: boolean
-  /** Click an element matching this selector before capture. */
+  /** Click a page in the Settings sidebar, by its exact label. */
+  clickNav?: string
   clickSelector?: string
-  /** Click a button whose text matches this string before capture. */
+  /** Click a button by its exact text. */
   clickButtonText?: string
-}
-
-/**
- * Apply a theme by setting data-theme AND calling the settings store
- * so the terminal theme updates too (xterm reads from the store).
- */
-async function applyTheme(page: Page, theme: string) {
-  await page.evaluate((t) => {
-    document.documentElement.setAttribute('data-theme', t)
-    // Also update the Zustand settings store so terminal theme syncs
-    try {
-      const store = (window as any).__ZUSTAND_SETTINGS_STORE__
-      if (store) store.getState().setTheme(t)
-    } catch {}
-  }, theme)
-  await page.waitForTimeout(500)
-}
-
-/**
- * Inject a hook into the page that exposes the settings store globally,
- * so we can change themes programmatically including terminal theme.
- */
-async function exposeSettingsStore(page: Page) {
-  await page.evaluate(() => {
-    // The settings store is imported by many components. Find it via Zustand's
-    // internal API. As a simpler approach, we just call setTheme which is
-    // already wired to update data-theme AND terminal colors.
-    const interval = setInterval(() => {
-      try {
-        // Try to access the store via module scope — this works because
-        // Zustand stores are singletons in the module graph
-        const storeModule = (window as any).__SETTINGS_STORE_REF__
-        if (storeModule) clearInterval(interval)
-      } catch {}
-    }, 100)
-    setTimeout(() => clearInterval(interval), 5000)
-  })
 }
 
 const targets: ScreenshotTarget[] = [
   {
     name: 'hero',
-    storyId: 'app-full-layout--default',
+    storyId: 'app-full-layout--visual-agent',
     delay: 3000,
   },
   {
@@ -193,7 +172,6 @@ const targets: ScreenshotTarget[] = [
     name: 'button-settings',
     storyId: 'app-full-layout--button-settings',
     delay: 2000,
-    clickNav: 'Custom buttons',
   },
   {
     name: 'new-session-dialog',
@@ -209,32 +187,32 @@ const targets: ScreenshotTarget[] = [
     name: 'new-session-dialog-orchestrator',
     storyId: 'sessions-createsessiondialog--advanced-open',
     delay: 1000,
-    viewport: { width: 900, height: 1040 },
+    viewport: { width: 640, height: 820 },
     clickSelector: '[role="radio"]:has-text("Orchestrator")',
   },
   {
     name: 'new-session-dialog-local-orchestrator',
     storyId: 'sessions-createsessiondialog--project-defaults',
     delay: 1000,
-    viewport: { width: 900, height: 1040 },
+    viewport: { width: 640, height: 820 },
   },
   {
     name: 'new-session-dialog-advanced',
     storyId: 'sessions-createsessiondialog--advanced-open',
     delay: 1000,
-    viewport: { width: 900, height: 1040 },
+    viewport: { width: 640, height: 820 },
   },
   {
     name: 'new-session-cloud-options',
     storyId: 'sessions-createsessiondialog--cloud-options-open',
     delay: 1000,
-    viewport: { width: 900, height: 1240 },
+    viewport: { width: 640, height: 960 },
   },
   {
     name: 'creating-session-card',
     storyId: 'sessions-creatingsessioncard--creating-branch',
     delay: 500,
-    viewport: { width: 280, height: 64 },
+    viewport: { width: 280, height: 56 },
   },
   {
     name: 'rename-session-dialog',
@@ -245,13 +223,11 @@ const targets: ScreenshotTarget[] = [
     name: 'startup-prompt-settings',
     storyId: 'app-full-layout--startup-prompt-settings',
     delay: 2000,
-    clickNav: 'Startup prompts',
   },
   {
     name: 'startup-prompt-editor',
     storyId: 'app-full-layout--startup-prompt-editor',
     delay: 2000,
-    clickNav: 'Startup prompts',
   },
   {
     name: 'review-loop-running',
@@ -277,7 +253,6 @@ const targets: ScreenshotTarget[] = [
     name: 'review-loop-settings',
     storyId: 'app-full-layout--review-loop-settings',
     delay: 2000,
-    clickNav: 'Review loop',
   },
   {
     name: 'code-attention',
@@ -389,25 +364,25 @@ const targets: ScreenshotTarget[] = [
   // syntax highlighting context, and the working "Show N unchanged lines"
   // expander.
   {
-    name: 'diff-viewer-unified',
+    name: 'diff-viewer/storybook-diff-unified',
     storyId: 'git-diffviewer--unified-view',
     viewport: { width: 1280, height: 720 },
     delay: 1500,
   },
   {
-    name: 'diff-viewer-split',
+    name: 'diff-viewer/storybook-diff-split',
     storyId: 'git-diffviewer--split-view',
     viewport: { width: 1280, height: 720 },
     delay: 1500,
   },
   {
-    name: 'diff-viewer-unified-expanded',
+    name: 'diff-viewer/storybook-diff-unified-expanded',
     storyId: 'git-diffviewer--unified-with-expanded-context',
     viewport: { width: 1280, height: 900 },
     delay: 1500,
   },
   {
-    name: 'diff-viewer-split-expanded',
+    name: 'diff-viewer/storybook-diff-split-expanded',
     storyId: 'git-diffviewer--split-with-expanded-context',
     viewport: { width: 1280, height: 900 },
     delay: 1500,
@@ -429,7 +404,7 @@ const targets: ScreenshotTarget[] = [
     storyId: 'layout-remotetogglepopover--open-cloud-connected',
     viewport: { width: 520, height: 720 },
     delay: 600,
-    clickButtonText: 'Remote',
+    clickSelector: 'button[aria-label="Remote connection"]',
   },
   {
     name: 'pairing-approval-prompt',
@@ -502,181 +477,208 @@ const targets: ScreenshotTarget[] = [
     delay: 2500,
     clickSelector: 'button[aria-label="Add tab"]',
   },
+
+  // The phone and browser receiver
+  {
+    name: 'remote-pair',
+    storyId: 'remote-pairingpage--same-network',
+    viewport: { width: 1200, height: 760 },
+  },
+  {
+    name: 'remote-projects-desktop',
+    storyId: 'remote-app--project',
+    viewport: { width: 1200, height: 760 },
+  },
+  {
+    name: 'remote-session-desktop',
+    storyId: 'remote-app--session-open',
+    viewport: { width: 1200, height: 760 },
+    delay: 1500,
+  },
+  {
+    name: 'remote-settings-desktop',
+    storyId: 'remote-app--settings',
+    viewport: { width: 1200, height: 760 },
+  },
+  {
+    name: 'remote-session-mobile',
+    storyId: 'remote-app--session-open',
+    mobile: true,
+    delay: 1500,
+  },
+  {
+    name: 'remote-drawer-mobile',
+    storyId: 'remote-app--session-open',
+    mobile: true,
+    delay: 1500,
+    clickSelector: 'header button',
+  },
+  {
+    name: 'remote-settings-mobile',
+    storyId: 'remote-app--settings',
+    mobile: true,
+  },
+
+  {
+    name: 'settings-hidden-projects',
+    storyId: 'app-full-layout--settings',
+    viewport: { width: 1280, height: 800 },
+    clickNav: 'Projects',
+    clickSelector: '[role="switch"][aria-label="Show design-system as a tab"]',
+  },
+  {
+    name: 'settings-project-defaults',
+    storyId: 'app-full-layout--settings',
+    viewport: { width: 1280, height: 800 },
+    clickNav: 'New session defaults',
+  },
+  {
+    name: 'new-session-dialog-local-effort',
+    storyId: 'sessions-createsessiondialog--local-effort',
+    viewport: { width: 640, height: 780 },
+  },
+  {
+    name: 'new-session-dialog-local-task',
+    storyId: 'sessions-createsessiondialog--local',
+    viewport: { width: 640, height: 560 },
+  },
+  {
+    name: 'repo-agent-session',
+    storyId: 'app-full-layout--repo-agent',
+    delay: 2000,
+  },
+  {
+    name: 'visual-agent-model-picker',
+    storyId: 'visual-agent-visualagentpanel--reported-models',
+    viewport: { width: 900, height: 720 },
+    delay: 1500,
+    clickSelector: 'button[title="Choose the model"]',
+  },
+  {
+    name: 'visual-agent-effort-picker',
+    storyId: 'visual-agent-visualagentpanel--effort-pill',
+    viewport: { width: 900, height: 720 },
+    delay: 1500,
+    clickSelector: 'button[title="Choose the model effort"]',
+  },
+  {
+    name: 'pr-card-all-fields',
+    storyId: 'pr-prcard--all-fields-on',
+    viewport: { width: 312, height: 174 },
+  },
+  {
+    name: 'pr-display-settings-full',
+    storyId: 'settings-prlistdisplaysettings--one-customized',
+    viewport: { width: 720, height: 860 },
+  },
+  {
+    name: 'notion-settings-multiple-groups',
+    storyId: 'settings-notionintegrationsettings--multiple-groups',
+    viewport: { width: 760, height: 1640 },
+  },
+
+  ...THEMES.map((theme) => ({
+    name: `theme-${theme}`,
+    storyId: 'app-full-layout--visual-agent',
+    theme,
+    delay: 2000,
+  })),
 ]
 
-async function captureScreenshots() {
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true })
 
-  const launchOptions: Parameters<typeof chromium.launch>[0] = {}
-  if (process.env.CHROME_BIN) {
-    launchOptions.executablePath = process.env.CHROME_BIN
+/** A button by its exact text, not its accessible name. */
+const buttonWithText = (page: Page, text: string, within = '') =>
+  page
+    .locator(`${within} button`)
+    .filter({ hasText: new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) })
+    .first()
+
+async function prepare(page: Page, target: ScreenshotTarget): Promise<void> {
+  await page.goto(`${STORYBOOK_URL}/iframe.html?id=${target.storyId}&viewMode=story`, {
+    waitUntil: 'domcontentloaded',
+  })
+  await page.locator('#storybook-root > *').first().waitFor({ state: 'attached', timeout: 30_000 })
+  await page.evaluate(() => document.fonts.ready)
+  // The app's loading screen.
+  await page.getByRole('heading', { name: 'Crucible Code' }).waitFor({ state: 'detached' })
+  await page.waitForTimeout(target.delay ?? DEFAULT_DELAY)
+
+  if (target.theme) {
+    // Through the settings store, so the terminal changes too.
+    await page.evaluate((theme) => {
+      ;(window as unknown as { __setTheme: (theme: string) => void }).__setTheme(theme)
+      window.dispatchEvent(new Event('resize'))
+    }, target.theme)
+    await page.waitForTimeout(1500)
   }
-  const browser = await chromium.launch(launchOptions)
 
-  // Optional allowlist: SCREENSHOT_ONLY=name1,name2 captures just those targets
-  // (and leaves every other docs/screenshots/*.png untouched).
-  const onlyFilter = (process.env.SCREENSHOT_ONLY ?? '')
+  if (target.rightClickDemo) {
+    await page.locator('div.bg-bg-secondary, div[class*="border-border"]').first().click({ button: 'right' })
+  }
+  if (target.clickNav) await buttonWithText(page, target.clickNav, 'aside').click()
+  if (target.clickSelector) await page.locator(target.clickSelector).first().click()
+  if (target.clickButtonText) await buttonWithText(page, target.clickButtonText).click()
+  if (target.clickNav || target.clickSelector || target.clickButtonText || target.rightClickDemo) {
+    // Off whatever was clicked, so no hover style or tooltip is in the picture.
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(500)
+  }
+
+  if (await page.locator('body.sb-show-errordisplay, body.sb-show-nopreview').count()) {
+    throw new Error(`Story ${target.storyId} did not render`)
+  }
+}
+
+async function capture(browser: Browser, target: ScreenshotTarget): Promise<void> {
+  const context = await browser.newContext({
+    viewport: target.viewport ?? (target.mobile ? PHONE : VIEWPORT),
+    deviceScaleFactor: 2,
+    isMobile: target.mobile,
+    hasTouch: target.mobile,
+  })
+  context.setDefaultTimeout(10_000)
+  try {
+    const page = await context.newPage()
+    await prepare(page, target)
+    const file = path.join(OUTPUT_DIR, `${target.name}.png`)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const image = await page.screenshot({ path: file })
+    if (image.length > MAX_BYTES) await page.screenshot({ path: file, scale: 'css' })
+  } finally {
+    await context.close()
+  }
+}
+
+async function main(): Promise<void> {
+  const prefixes = (process.env.SCREENSHOT_ONLY ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-  const selected = onlyFilter.length > 0
-    ? targets.filter((t) => onlyFilter.includes(t.name))
-    : targets
+  const queue = targets.filter((t) => prefixes.length === 0 || prefixes.some((p) => t.name.startsWith(p)))
+  const total = queue.length
+  const failed: string[] = []
 
-  // Capture main targets
-  for (const target of selected) {
-    const context = await browser.newContext({
-      viewport: target.viewport ?? VIEWPORT,
-      deviceScaleFactor: 2,
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+  await Promise.all(
+    Array.from({ length: PARALLEL_PAGES }, async () => {
+      for (let target = queue.shift(); target; target = queue.shift()) {
+        try {
+          await capture(browser, target)
+          console.log(`Captured ${target.name}`)
+        } catch (err) {
+          failed.push(target.name)
+          console.error(`Failed ${target.name}:`, err instanceof Error ? err.message.split('\n')[0] : err)
+        }
+      }
     })
-    const page = await context.newPage()
-    const storyUrl = `${STORYBOOK_URL}/iframe.html?id=${target.storyId}&viewMode=story`
-    console.log(`Capturing: ${target.name} (${target.storyId})`)
-
-    try {
-      await page.goto(storyUrl, { waitUntil: 'networkidle', timeout: 15000 })
-    } catch {
-      // Fall back to a less strict wait — some stories never reach networkidle
-      // because of HMR / polling mocks. The per-target `delay` covers render time.
-      await page.goto(storyUrl, { waitUntil: 'domcontentloaded' })
-      await page.waitForTimeout(2000)
-    }
-
-    if (target.theme) {
-      await applyTheme(page, target.theme)
-    }
-
-    if (target.delay) {
-      await page.waitForTimeout(target.delay)
-    }
-
-    if (target.rightClickDemo) {
-      const demo = await page.$('div.bg-bg-secondary, div[class*="border-border"]')
-      if (demo) {
-        const box = await demo.boundingBox()
-        if (box) {
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
-          await page.waitForTimeout(150)
-        }
-      }
-    }
-
-    if (target.clickSelector) {
-      const el = await page.$(target.clickSelector)
-      if (el) {
-        await el.click()
-        await page.waitForTimeout(300)
-      }
-    }
-
-    if (target.clickButtonText) {
-      await page.evaluate((text) => {
-        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
-        const btn = buttons.find((b) => b.textContent?.trim() === text)
-        if (btn) btn.click()
-      }, target.clickButtonText)
-      await page.waitForTimeout(400)
-    }
-
-    if (target.clickNav) {
-      await page.evaluate((text) => {
-        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('aside button'))
-        const btn = buttons.find((b) => b.textContent?.trim() === text)
-        if (btn) btn.click()
-      }, target.clickNav)
-      await page.waitForTimeout(500)
-    }
-
-    if (target.scrollTo) {
-      await page.evaluate((text) => {
-        // Find heading by text content and scroll its scroll container
-        const all = document.querySelectorAll('h1, h2, h3')
-        const el = Array.from(all).find((e) => e.textContent?.includes(text))
-        if (el) {
-          // Find the nearest scrollable ancestor
-          let container: HTMLElement | null = el.parentElement
-          while (container) {
-            const style = getComputedStyle(container)
-            if (style.overflowY === 'auto' || style.overflowY === 'scroll') break
-            container = container.parentElement
-          }
-          if (container) {
-            const rect = el.getBoundingClientRect()
-            const containerRect = container.getBoundingClientRect()
-            container.scrollTop += rect.top - containerRect.top
-          }
-        }
-      }, target.scrollTo)
-      await page.waitForTimeout(500)
-    }
-
-    const outputPath = path.join(OUTPUT_DIR, `${target.name}.png`)
-    await page.screenshot({ path: outputPath })
-    console.log(`  Saved: ${outputPath}`)
-    await context.close()
-  }
-
-  // Capture theme variants — use the Storybook theme globals parameter
-  // which the addon-themes decorator reads to set data-theme.
-  // By appending &globals=theme:xxx to the URL, the decorator applies
-  // the theme including proper store updates.
-  const themeGlobals: Record<string, string> = {
-    dark: 'Dark (Tokyo Night)',
-    light: 'Light',
-    'soft-light': 'Soft Light',
-    'ultra-dark': 'Ultra Dark',
-    'dark-hc': 'Tokyo Night High Contrast',
-    'light-hc': 'Light High Contrast',
-    'soft-light-hc': 'Soft Light High Contrast',
-    'ultra-dark-hc': 'Ultra Dark High Contrast',
-  }
-
-  // With SCREENSHOT_ONLY set, theme variants are captured only when named.
-  const themeEntries = Object.entries(themeGlobals).filter(
-    ([key]) => onlyFilter.length === 0 || onlyFilter.includes(`theme-${key}`)
   )
-  for (const [themeKey, themeLabel] of themeEntries) {
-    const context = await browser.newContext({
-      viewport: VIEWPORT,
-      deviceScaleFactor: 2,
-    })
-    const page = await context.newPage()
-    const storyUrl = `${STORYBOOK_URL}/iframe.html?id=app-full-layout--default&viewMode=story`
-    console.log(`Capturing theme: ${themeKey}`)
-
-    try {
-      await page.goto(storyUrl, { waitUntil: 'networkidle', timeout: 15000 })
-    } catch {
-      await page.goto(storyUrl, { waitUntil: 'domcontentloaded' })
-    }
-    await page.waitForTimeout(2000) // Wait for initial render + terminal output
-
-    // Use the exposed setTheme function to sync both data-theme AND terminal colors
-    await page.evaluate((t) => {
-      if ((window as any).__setTheme) {
-        (window as any).__setTheme(t)
-      } else {
-        document.documentElement.setAttribute('data-theme', t)
-      }
-    }, themeKey)
-    // Force xterm to repaint by triggering a resize
-    await page.evaluate(() => {
-      window.dispatchEvent(new Event('resize'))
-    })
-    await page.waitForTimeout(3000) // Wait for terminal to re-render with new theme
-
-    const outputPath = path.join(OUTPUT_DIR, `theme-${themeKey}.png`)
-    await page.screenshot({ path: outputPath })
-    console.log(`  Saved: ${outputPath}`)
-    await context.close()
-  }
-
   await browser.close()
-  console.log(`\nDone! Screenshots saved to ${OUTPUT_DIR}`)
+
+  console.log(`${total - failed.length} of ${total} saved to ${OUTPUT_DIR}`)
+  if (failed.length > 0) {
+    console.error(`Failed: ${failed.join(', ')}`)
+    process.exitCode = 1
+  }
 }
 
-captureScreenshots().catch((err) => {
-  console.error('Screenshot capture failed:', err)
-  process.exit(1)
-})
+void main()
