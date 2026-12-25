@@ -225,6 +225,8 @@ export interface CreateSessionOptions {
   cloudAutoMode?: boolean
   /** Cloud only: model effort (`--effort`). Omitted: the account default. */
   cloudEffort?: ClaudeEffort
+  /** Cloud only: start the session in voice chat (Session.cloudVoice). */
+  cloudVoice?: boolean
   /**
    * Local only: model effort (`--effort`) the session's agents start on.
    * Omitted: the project's default local effort (Settings → Project Defaults);
@@ -487,6 +489,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         ...(options?.cloudEffort ? { effort: options.cloudEffort } : {}),
         createdAt: new Date().toISOString(),
       }
+      if (options?.cloudVoice) session.cloudVoice = true
     } else {
       if (options?.mode === 'orchestrator') session.mode = 'orchestrator'
       const effort =

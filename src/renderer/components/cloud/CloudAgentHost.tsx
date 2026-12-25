@@ -16,7 +16,7 @@ import {
   takeChallengeToast,
   useCloudChallenge,
 } from '../../lib/cloudAgents'
-import { CHALLENGE_ASK_MS, cloudAgentId, cloudAgentStartOptions, decideCloudView, wantsCloudAgent } from '../../lib/cloudView'
+import { CHALLENGE_ASK_MS, cloudAgentId, cloudAgentStartOptions, decideCloudView, defaultCloudView, wantsCloudAgent } from '../../lib/cloudView'
 import { applyTeleportState } from '../../lib/cloudTeleport'
 import { projectConfigDir } from '../../lib/visualAgents'
 import { branchMismatchToast, reconcileTeleportBranch } from '../../lib/teleportBranch'
@@ -29,6 +29,7 @@ import { useTerminalStore } from '../../stores/terminalStore'
 import { useToastStore } from '../../stores/toastStore'
 import { useVisualAgentStore } from '../../stores/visualAgentStore'
 import { destroyTerminal } from '../terminal/useTerminal'
+import { setSessionVoice } from '../../lib/cloudVoice'
 import { CloudAgentPanel, type CloudAgentPhase, type CloudNativeView } from './CloudAgentPanel'
 import { canEmbedWebview } from './CloudWebView'
 
@@ -60,7 +61,8 @@ function useCloudNativeView(sessionId: string, visible: boolean, active: boolean
   const session = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId))
   const project = useProjectStore((s) => s.projects.find((p) => p.id === session?.projectId))
   const accounts = useProjectStore((s) => s.claudeAccounts)
-  const mode = useSettingsStore((s) => s.cloudViewMode)
+  const settingMode = useSettingsStore((s) => s.cloudViewMode)
+  const mode = defaultCloudView(settingMode, session?.cloudVoice)
   const override = useCloudSessionStore((s) => s.viewOverrides[sessionId] ?? null)
   const agentId = cloudAgentId(sessionId)
   const status: CloudNativeStatus | undefined = useVisualAgentStore((s) => s.agents[agentId]?.cloudStatus)
@@ -469,6 +471,7 @@ export function CloudAgentHost({
       onCleanupBranch={cleanupBranch}
       embedWebview={embedWebview}
       native={native}
+      onToggleVoice={cloud ? () => void setSessionVoice(session, !session.cloudVoice) : undefined}
       notice={notice}
       onDismissNotice={() => useCloudNoticeStore.getState().dismiss(session.id)}
     />

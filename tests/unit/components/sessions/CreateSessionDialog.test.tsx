@@ -176,6 +176,31 @@ describe('<CreateSessionDialog> Advanced', () => {
     })
   })
 
+  it('offers Voice chat beside the task for a cloud session, and passes it through', async () => {
+    render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
+    await ready()
+    const voice = screen.getByRole('switch', { name: 'Voice chat' })
+    expect(voice.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(voice)
+    expect(voice.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByTestId('new-session-summary').textContent).toBe('Cloud · Single branch · from main · Voice chat')
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
+    const request = (startSession.mock.calls[0] as any[])[0]
+    expect(request.options).toMatchObject({ location: 'cloud', cloudVoice: true })
+  })
+
+  it('has no Voice chat for a local session, and sends none by default', async () => {
+    render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
+    await ready()
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Go' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start in cloud' }))
+    expect((startSession.mock.calls[0] as any[])[0].options).not.toHaveProperty('cloudVoice')
+    openAdvanced()
+    fireEvent.click(radio('Local'))
+    expect(screen.queryByRole('switch', { name: 'Voice chat' })).toBeNull()
+  })
+
   it('switching to Local starts a local session, with no task needed', async () => {
     render(<CreateSessionDialog open project={project()} onClose={() => {}} />)
     await ready()

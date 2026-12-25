@@ -27,6 +27,7 @@ import { useButtonShortcuts } from './hooks/useButtonShortcuts'
 import { useSettingsShortcut } from './hooks/useSettingsShortcut'
 import { useReviewLoopStore } from './stores/reviewLoopStore'
 import { useCloudCreateBootstrap } from './lib/cloudCreate'
+import { useCloudVoiceBootstrap } from './lib/cloudVoice'
 import { useCloudAgentsBootstrap } from './lib/cloudAgents'
 import { useSchedulerBootstrap } from './hooks/useSchedulerBootstrap'
 import { useNotionBootstrap } from './hooks/useNotionBootstrap'
@@ -58,6 +59,7 @@ export default function App() {
   useSchedulerBootstrap()
   useNotionBootstrap()
   useCloudCreateBootstrap()
+  useCloudVoiceBootstrap()
   useCloudAgentsBootstrap()
   useSessionDispatchBootstrap()
 

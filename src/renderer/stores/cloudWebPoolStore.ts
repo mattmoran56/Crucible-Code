@@ -49,6 +49,14 @@ interface CloudWebPoolState {
   webviews: Record<string, HTMLElement>
   /** Sessions whose page must stay alive though not shown (a kickoff is pending). */
   pinned: Record<string, true>
+  /**
+   * Voice sessions whose page stays alive while hidden, so the call survives
+   * (lib/cloudVoice). Separate from `pinned`, which the kickoff clears.
+   */
+  keepAlive: Record<string, true>
+  /** Create a session's page if needed (hidden) and keep it alive until unkept. */
+  keep: (sessionId: string, url: string) => void
+  unkeep: (sessionId: string) => void
   /** Create a session's page without showing it, and keep it until unpinned. */
   preload: (sessionId: string, url: string) => void
   unpin: (sessionId: string) => void
@@ -69,7 +77,7 @@ interface CloudWebPoolState {
   /**
    * Drop pages hidden for over CLOUD_WEB_IDLE_MS, then least recently used
    * ones beyond the cap. Never one in `keep` (shown), one whose placeholder
-   * claims it as visible, or a pinned one.
+   * claims it as visible, a pinned one, or a voice session's (keepAlive).
    */
   evict: (keep: ReadonlySet<string>, now?: number) => void
 }
@@ -89,6 +97,20 @@ export const useCloudWebPoolStore = create<CloudWebPoolState>((set, get) => ({
   claims: {},
   webviews: {},
   pinned: {},
+  keepAlive: {},
+
+  keep: (sessionId, url) =>
+    set((s) => {
+      const keepAlive = s.keepAlive[sessionId] ? s.keepAlive : { ...s.keepAlive, [sessionId]: true as const }
+      const prev = s.entries[sessionId]
+      if (prev && prev.url === url) return keepAlive === s.keepAlive ? s : { keepAlive }
+      const entry: CloudWebEntry = prev
+        ? { sessionId, url, lastUsed: tick(), attempt: prev.attempt + 1, load: { kind: 'loading' } }
+        : { sessionId, url, lastUsed: tick(), attempt: 0, load: { kind: 'loading' } }
+      return { keepAlive, entries: { ...s.entries, [sessionId]: entry } }
+    }),
+
+  unkeep: (sessionId) => set((s) => (s.keepAlive[sessionId] ? { keepAlive: without(s.keepAlive, sessionId) } : s)),
 
   preload: (sessionId, url) =>
     set((s) => {
@@ -151,12 +173,19 @@ export const useCloudWebPoolStore = create<CloudWebPoolState>((set, get) => ({
       return prev ? { entries: { ...s.entries, [sessionId]: { ...prev, attempt: prev.attempt + 1, load: { kind: 'loading' } } } } : s
     }),
 
-  remove: (sessionId) => set((s) => ({ entries: without(s.entries, sessionId), pinned: without(s.pinned, sessionId) })),
+  remove: (sessionId) =>
+    set((s) => ({
+      entries: without(s.entries, sessionId),
+      pinned: without(s.pinned, sessionId),
+      keepAlive: without(s.keepAlive, sessionId),
+    })),
 
   evict: (keep, now = Date.now()) => {
-    const { entries, pinned, claims } = get()
+    const { entries, pinned, keepAlive, claims } = get()
     const all = Object.values(entries)
-    const evictable = all.filter((e) => !keep.has(e.sessionId) && !pinned[e.sessionId] && !claims[e.sessionId]?.visible)
+    const evictable = all.filter(
+      (e) => !keep.has(e.sessionId) && !pinned[e.sessionId] && !keepAlive[e.sessionId] && !claims[e.sessionId]?.visible,
+    )
     const idle = evictable.filter((e) => now - e.lastUsed > CLOUD_WEB_IDLE_MS)
     const rest = evictable.filter((e) => now - e.lastUsed <= CLOUD_WEB_IDLE_MS).sort((a, b) => a.lastUsed - b.lastUsed)
     const over = Math.max(0, all.length - idle.length - MAX_CLOUD_WEB_ENTRIES)

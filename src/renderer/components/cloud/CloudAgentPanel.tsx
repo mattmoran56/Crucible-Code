@@ -14,7 +14,7 @@ import { shortCloudId, type CloudNotice } from '../../../shared/cloud-session'
 import { cn } from '../../lib/cn'
 import type { CloudViewBanner, CloudViewDecision } from '../../lib/cloudView'
 import { TerminalView } from '../terminal/TerminalView'
-import { Spinner } from '../visual-agent/icons'
+import { Spinner, VoiceWave } from '../visual-agent/icons'
 import { VisualAgentPanel } from '../visual-agent/VisualAgentPanel'
 import { CloudWebView } from './CloudWebView'
 import { TeleportProgress } from './TeleportProgress'
@@ -126,6 +126,8 @@ export interface CloudAgentPanelProps {
   onDismissNotice?: () => void
   /** The native view; without it the tab shows the claude.ai page. */
   native?: CloudNativeView | null
+  /** Turn voice chat on or off for this session (Session.cloudVoice). */
+  onToggleVoice?: () => void
 }
 
 const formatNoticeTime = (at: number): string =>
@@ -160,6 +162,7 @@ export function CloudAgentPanel({
   notice,
   onDismissNotice,
   native,
+  onToggleVoice,
 }: CloudAgentPanelProps) {
   const [confirming, setConfirming] = useState(false)
   const cloud = session.cloud
@@ -204,6 +207,9 @@ export function CloudAgentPanel({
 
         <span className="flex-1" />
 
+        {onToggleVoice && cloud && !teleported && !terminalId ? (
+          <VoiceToggle on={!!session.cloudVoice} onToggle={onToggleVoice} />
+        ) : null}
         {native && cloud && !teleported && !terminalId ? <ViewToggle value={native.wanted} onChange={native.onWanted} /> : null}
         {cloud ? (
           <button type="button" onClick={onOpenInBrowser} className={BAR_BTN} title={cloud.url}>
@@ -345,6 +351,31 @@ export function CloudAgentPanel({
         <div className="relative min-h-0 flex-1" />
       )}
     </div>
+  )
+}
+
+/** The toolbar's voice chat switch for this session. */
+function VoiceToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Voice chat"
+      title={
+        on
+          ? 'Voice chat on: talk to this session on its claude.ai page. It goes quiet and stops listening while you are in another session; read what you missed when you come back. Click to end it'
+          : 'Voice chat off. Click to talk to this session by voice'
+      }
+      onClick={onToggle}
+      data-testid="cloud-voice-toggle"
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md border px-1.5! py-[1px]! text-[10.5px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        on ? 'border-accent/60 bg-accent/15 text-text' : 'border-border text-text-muted hover:text-text',
+      )}
+    >
+      <VoiceWave size={10} className={on ? 'text-accent' : undefined} /> Voice
+    </button>
   )
 }
 

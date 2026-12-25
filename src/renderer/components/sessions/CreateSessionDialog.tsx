@@ -17,7 +17,7 @@ import { Dialog } from '../ui/Dialog'
 import { Input } from '../ui/Input'
 import { BranchCombobox } from '../ui/BranchCombobox'
 import { Button } from '../ui/Button'
-import { ChevronRight, Mic } from '../visual-agent/icons'
+import { ChevronRight, Mic, VoiceWave } from '../visual-agent/icons'
 import { nextResetEpochMs, toLocalDateTimeInputValue, fromLocalDateTimeInputValue, formatClockTime } from '../../lib/scheduleTime'
 
 interface Props {
@@ -82,6 +82,8 @@ export function CreateSessionDialog({
   const [cloudOptionsOpen, setCloudOptionsOpen] = useState(defaultCloudOptionsOpen)
   const [cloudAutoMode, setCloudAutoMode] = useState(true)
   const [cloudEffort, setCloudEffort] = useState<ClaudeEffort | ''>('')
+  // Cloud only: talk to the session by voice once it starts (Session.cloudVoice).
+  const [cloudVoice, setCloudVoice] = useState(false)
   // Local sessions start on the project's default local effort ('' = the account default).
   const [localEffort, setLocalEffort] = useState<ClaudeEffort | ''>(() => project.defaultLocalEffort ?? '')
   const startSession = useSessionStore((s) => s.startSession)
@@ -294,6 +296,7 @@ export function CreateSessionDialog({
               location: 'cloud' as const,
               ...(cloudAutoMode ? {} : { cloudAutoMode: false }),
               ...(cloudEffort ? { cloudEffort } : {}),
+              ...(cloudVoice ? { cloudVoice: true } : {}),
             }
           : { localEffort: localEffort || null }),
       },
@@ -353,9 +356,36 @@ export function CreateSessionDialog({
     ? 'Scheduled · runs locally'
     : `${cloud ? 'Cloud' : 'Local'} · ${mode === 'orchestrator' ? 'Orchestrator' : 'Single branch'}${
         baseBranch ? ` · from ${baseBranch}` : ''
-      }${cloud && (!cloudAutoMode || cloudEffort) ? ` · ${cloudOptionsSummary}` : ''}${
+      }${cloud && (!cloudAutoMode || cloudEffort) ? ` · ${cloudOptionsSummary}` : ''}${cloud && cloudVoice ? ' · Voice chat' : ''}${
         !cloud && localEffort ? ` · ${EFFORT_LABELS[localEffort]} effort` : ''
       }`
+
+  // Cloud sessions only (claude.ai's voice mode); a scheduled session runs locally.
+  const voicePill =
+    cloud && !scheduleEnabled ? (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={cloudVoice}
+        aria-label="Voice chat"
+        title={
+          cloudVoice
+            ? 'Voice chat on: once the session starts, talk to it and hear it reply. It goes quiet (and stops listening) while you are in another session. Click to turn off'
+            : 'Voice chat off: chat by text. Click to talk to the session by voice instead'
+        }
+        onClick={() => setCloudVoice((v) => !v)}
+        data-testid="voice-chat-toggle"
+        className={`inline-flex items-center gap-1 rounded-full border text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          cloudVoice
+            ? 'border-accent/60 bg-accent/15 text-text'
+            : 'border-border text-text-muted hover:border-accent/50 hover:text-text'
+        }`}
+        style={{ padding: '2px 8px' }}
+      >
+        <VoiceWave size={10} className={cloudVoice ? 'text-accent' : undefined} />
+        <span className="font-medium">Voice chat</span>
+      </button>
+    ) : null
 
   const submitLabel = scheduleEnabled ? 'Schedule' : cloud ? 'Start in cloud' : 'Start'
 
@@ -390,13 +420,16 @@ export function CreateSessionDialog({
               <p className="text-xs text-text">
                 Startup prompt: <span className="font-medium">{selectedPrompt.label}</span>
               </p>
-              <button
-                type="button"
-                onClick={() => pickChip(NONE)}
-                className="text-[11px] text-text-muted hover:text-text"
-              >
-                Type a task instead
-              </button>
+              <span className="flex items-center gap-2">
+                {voicePill}
+                <button
+                  type="button"
+                  onClick={() => pickChip(NONE)}
+                  className="text-[11px] text-text-muted hover:text-text"
+                >
+                  Type a task instead
+                </button>
+              </span>
             </div>
             {needsInput && (
               <Input
@@ -419,31 +452,34 @@ export function CreateSessionDialog({
               <label htmlFor="session-task" className="block text-xs text-text-muted">
                 Task
               </label>
-              {!scheduleEnabled && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={dictation}
-                  aria-label="Dictation mode"
-                  title={
-                    dictation
-                      ? smartDictation
-                        ? 'Dictation on (smart): when your dictation app pastes the task, the session starts straight away. Click to turn off'
-                        : 'Dictation on: pasting the task starts the session straight away. Click to turn off'
-                      : 'Dictation off: a pasted task waits for Enter. Click to turn on'
-                  }
-                  onClick={() => setDictation(!dictation)}
-                  className={`inline-flex items-center gap-1 rounded-full border text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    dictation
-                      ? 'border-accent/60 bg-accent/15 text-text'
-                      : 'border-border text-text-muted hover:border-accent/50 hover:text-text'
-                  }`}
-                  style={{ padding: '2px 8px' }}
-                >
-                  <Mic size={10} className={dictation ? 'text-accent' : undefined} />
-                  <span className="font-medium">Dictation</span>
-                </button>
-              )}
+              <span className="flex items-center gap-1.5">
+                {voicePill}
+                {!scheduleEnabled && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dictation}
+                    aria-label="Dictation mode"
+                    title={
+                      dictation
+                        ? smartDictation
+                          ? 'Dictation on (smart): when your dictation app pastes the task, the session starts straight away. Click to turn off'
+                          : 'Dictation on: pasting the task starts the session straight away. Click to turn off'
+                        : 'Dictation off: a pasted task waits for Enter. Click to turn on'
+                    }
+                    onClick={() => setDictation(!dictation)}
+                    className={`inline-flex items-center gap-1 rounded-full border text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      dictation
+                        ? 'border-accent/60 bg-accent/15 text-text'
+                        : 'border-border text-text-muted hover:border-accent/50 hover:text-text'
+                    }`}
+                    style={{ padding: '2px 8px' }}
+                  >
+                    <Mic size={10} className={dictation ? 'text-accent' : undefined} />
+                    <span className="font-medium">Dictation</span>
+                  </button>
+                )}
+              </span>
             </div>
             <textarea
               id="session-task"

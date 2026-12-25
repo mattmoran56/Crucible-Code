@@ -112,6 +112,13 @@ export const Mic = ({ size = 12, className }: IconProps) => (
   </svg>
 )
 
+/** Sound bars: voice chat. */
+export const VoiceWave = ({ size = 12, className }: IconProps) => (
+  <svg {...base(size, className)}>
+    <path d="M2.5 6.5v3M5 4.5v7M8 2.5v11M11 4.5v7M13.5 6.5v3" />
+  </svg>
+)
+
 export const FileIcon =({ size = 12, className }: IconProps) => (
   <svg {...base(size, className)}>
     <path d="M9 2H4.5A1.5 1.5 0 003 3.5v9A1.5 1.5 0 004.5 14h7a1.5 1.5 0 001.5-1.5V6L9 2z" />

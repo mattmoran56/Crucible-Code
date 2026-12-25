@@ -1055,6 +1055,16 @@ describe('sessionStore.createSession — cloud', () => {
     })
   })
 
+  it('saves Voice chat on the session itself, so it outlives the pending state', async () => {
+    await useSessionStore.getState().createSession('p1', '/repo', 'fix', 'main', 'fix the bug', undefined, {
+      location: 'cloud',
+      cloudVoice: true,
+    })
+    const [session] = useSessionStore.getState().sessions
+    expect(session.cloudVoice).toBe(true)
+    expect(session.cloudPending).not.toHaveProperty('voice')
+  })
+
   it('requires a task before creating anything', async () => {
     await expect(
       useSessionStore.getState().createSession('p1', '/repo', 'fix', 'main', '  ', undefined, { location: 'cloud' })

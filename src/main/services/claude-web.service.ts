@@ -14,7 +14,8 @@
  * - In-view navigation is limited to claude.ai / anthropic.com and the sign-in
  *   providers claude.ai uses; anything else opens in the system browser.
  * - Permission requests are denied except clipboard writes (the page's "copy"
- *   buttons). The page's web notifications are relayed into Crucible instead
+ *   buttons) and the microphone, audio only and only for claude.ai itself
+ *   (voice chat, isClaudeWebMicrophone). The page's web notifications are relayed into Crucible instead
  *   (claude-web-notifications), so the real permission stays denied.
  * - The partition reports a plain Chrome user agent: Google sign-in rejects
  *   user agents carrying an `Electron/x` token as "not a secure browser".
@@ -25,7 +26,7 @@
  * will-attach-webview tells it apart, and gets its own guards: any web page,
  * nothing else. Links the claude.ai page opens go to that panel.
  */
-import { app, session as electronSession, shell, type WebContents } from 'electron'
+import { app, session as electronSession, shell, systemPreferences, type WebContents } from 'electron'
 import { AGENT_BROWSER_ENTRY_URL, isWebUrl, type AgentBrowserLinkEvent } from '../../shared/agent-browser'
 import { CLAUDE_WEB_PARTITION, type CloudWebNotificationEvent } from '../../shared/cloud-session'
 import { installNotificationRelay } from './claude-web-notifications'
@@ -80,6 +81,49 @@ export const CLAUDE_WEB_ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['cli
 
 export const isAllowedClaudeWebPermission = (permission: string): boolean =>
   CLAUDE_WEB_ALLOWED_PERMISSIONS.has(permission)
+
+/** The bits of Electron's permission request/check details the media rule reads. */
+export interface ClaudeWebMediaDetails {
+  /** Request: what the page asked getUserMedia for. */
+  mediaTypes?: readonly string[]
+  /** Check: the one media type being checked. */
+  mediaType?: string
+  requestingUrl?: string
+  securityOrigin?: string
+  requestingOrigin?: string
+}
+
+const isClaudeAiOrigin = (url: string | undefined): boolean => {
+  const u = url ? parse(url) : null
+  return !!u && u.protocol === 'https:' && u.hostname === 'claude.ai'
+}
+
+/**
+ * The microphone, for claude.ai's voice chat ("Talk to Claude"): audio only
+ * (never the camera or the screen), and only for a claude.ai page. The link
+ * browser shares this partition and can show any site, so the origin matters.
+ */
+export function isClaudeWebMicrophone(permission: string, details: ClaudeWebMediaDetails | undefined): boolean {
+  if (permission !== 'media' || !details) return false
+  const origin = details.securityOrigin ?? details.requestingOrigin ?? details.requestingUrl
+  if (!isClaudeAiOrigin(origin)) return false
+  if (details.mediaTypes) return details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio')
+  return details.mediaType === 'audio'
+}
+
+/**
+ * macOS asks once whether the app may use the microphone; elsewhere there is
+ * nothing to ask. A failure counts as a no.
+ */
+export async function hasSystemMicrophoneAccess(platform: string = process.platform): Promise<boolean> {
+  if (platform !== 'darwin') return true
+  try {
+    if (systemPreferences.getMediaAccessStatus('microphone') === 'granted') return true
+    return await systemPreferences.askForMediaAccess('microphone')
+  } catch {
+    return false
+  }
+}
 
 /**
  * A normal Chrome user agent: Electron's default with the `Electron/x` and
@@ -230,8 +274,18 @@ export function configureClaudeWebPartition(): void {
   partitionConfigured = true
   const ses = electronSession.fromPartition(CLAUDE_WEB_PARTITION)
   ses.setUserAgent(chromeUserAgent(ses.getUserAgent()))
-  ses.setPermissionRequestHandler((_wc, permission, callback) => callback(isAllowedClaudeWebPermission(permission)))
-  ses.setPermissionCheckHandler((_wc, permission) => isAllowedClaudeWebPermission(permission))
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    if (isClaudeWebMicrophone(permission, details as ClaudeWebMediaDetails | undefined)) {
+      void hasSystemMicrophoneAccess().then(callback, () => callback(false))
+      return
+    }
+    callback(isAllowedClaudeWebPermission(permission))
+  })
+  ses.setPermissionCheckHandler(
+    (_wc, permission, requestingOrigin, details) =>
+      isAllowedClaudeWebPermission(permission) ||
+      isClaudeWebMicrophone(permission, { ...(details as ClaudeWebMediaDetails), requestingOrigin }),
+  )
 }
 
 /**

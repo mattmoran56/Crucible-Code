@@ -44,7 +44,12 @@
             "arm64"
           ]
         }
-      ]
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Crucible Code uses the microphone when you talk to a Claude Code on the web session (voice chat)."
+      },
+      "entitlements": "resources/entitlements.mac.plist",
+      "entitlementsInherit": "resources/entitlements.mac.plist"
     }
   },
   "dependencies": {
