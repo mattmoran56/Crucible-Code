@@ -7,11 +7,11 @@ const meta: Meta<typeof SessionSidebar> = {
   component: SessionSidebar,
   parameters: { layout: 'fullscreen' },
   decorators: [
-    (Story) => {
+    (Story, { parameters }) => {
       resetStores()
       setupStoresForStory()
       return (
-        <div style={{ height: '600px', width: 224, background: 'var(--color-bg-secondary)' }}>
+        <div style={{ height: '600px', width: parameters.sidebarWidth ?? 224, background: 'var(--color-bg-secondary)' }}>
           <Story />
         </div>
       )
@@ -23,3 +23,9 @@ export default meta
 type Story = StoryObj<typeof SessionSidebar>
 
 export const Default: Story = {}
+
+/** As narrow as the sidebar can be dragged. */
+export const Narrow: Story = { parameters: { sidebarWidth: 184 } }
+
+/** As wide as it can be dragged. */
+export const Wide: Story = { parameters: { sidebarWidth: 400 } }
