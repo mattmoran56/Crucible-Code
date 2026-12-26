@@ -55,7 +55,7 @@ export default function App() {
   useWindowSync()
   useNotificationBootstrap()
 
-  const sidebar = useResizable({ direction: 'horizontal', initialSize: 224, minSize: 140, maxSize: 400 })
+  const sidebar = useResizable({ direction: 'horizontal', initialSize: 224, minSize: 184, maxSize: 400 })
   const rightPanel = useResizable({ direction: 'horizontal', initialSize: 300, minSize: 200, maxSize: 600, inverted: true })
   const [openPanel, setOpenPanel] = useState<RightPanelId | null>(null)
   const [loading, setLoading] = useState(true)

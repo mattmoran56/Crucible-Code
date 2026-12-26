@@ -108,7 +108,10 @@ export const CloudIcon = icon(L.Cloud)
 export const TeleportIcon = icon(L.CloudDownload)
 export const DispatchIcon = icon(L.CornerDownRight)
 export const OrchestratorIcon = icon(L.Network)
+/** The project's main checkout: an agent with no worktree of its own. */
 export const RepoIcon = icon(L.House)
+/** Start an agent there. */
+export const RepoNewIcon = icon(L.HousePlus)
 export const TicketIcon = icon(L.Ticket)
 export const BellIcon = icon(L.Bell)
 export const ClockIcon = icon(L.Clock)

@@ -114,9 +114,16 @@ test.describe('Session sidebar', () => {
     await expect(card).not.toHaveAttribute('aria-current', 'true')
   })
 
+  test('one click starts an agent without a worktree', async ({ page }) => {
+    await page.getByRole('button', { name: 'New agent (no worktree)' }).click()
+    const row = page.getByRole('button', { name: /^agent-\d+/ })
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
   test('one menu holds the other ways to start a session', async ({ page }) => {
     await page.getByRole('button', { name: 'More ways to start' }).click()
-    await expect(page.getByRole('menuitem', { name: 'New agent (no worktree)' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Open existing branch…' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Import existing worktree…' })).toBeVisible()
   })

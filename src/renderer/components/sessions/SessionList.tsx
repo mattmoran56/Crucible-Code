@@ -11,7 +11,7 @@ import { useSessionViewStore } from '../../stores/sessionViewStore'
 import { useToastStore } from '../../stores/toastStore'
 import { useNow } from '../../hooks/useNow'
 import { Button, DropdownMenu, EmptyState, IconButton, SidebarSection } from '../ui'
-import { MoreIcon, PlusIcon } from '../ui/icons'
+import { MoreIcon, PlusIcon, RepoNewIcon } from '../ui/icons'
 import { CreateSessionDialog } from './CreateSessionDialog'
 import { CreatingSessionCard } from './CreatingSessionCard'
 import { groupByPRStatus, MERGED_GROUP, mergedSessions, sortSessions } from './groupSessions'
@@ -54,12 +54,17 @@ export function SessionList({ project }: { project: Project }) {
     useSessionStore.getState()
   const leaveEditor = () => useEditorStore.getState().setEditorMode(false)
 
+  // One click starts one: the button is busy until the agent is on the list.
+  const [startingAgent, setStartingAgent] = useState(false)
   const startRepoAgent = async () => {
     leaveEditor()
+    setStartingAgent(true)
     try {
       await createRepoAgent(project.id, project.repoPath)
     } catch (err) {
       useToastStore.getState().addToast('error', err instanceof Error ? err.message : String(err))
+    } finally {
+      setStartingAgent(false)
     }
   }
 
@@ -104,7 +109,6 @@ export function SessionList({ project }: { project: Project }) {
             <SessionSortMenu />
             <DropdownMenu
               items={[
-                { label: 'New agent (no worktree)', onClick: startRepoAgent },
                 { label: 'Open existing branch…', onClick: () => setDialog('branch') },
                 { label: 'Import existing worktree…', onClick: () => setDialog('import') },
               ]}
@@ -113,6 +117,9 @@ export function SessionList({ project }: { project: Project }) {
                 <MoreIcon />
               </IconButton>
             </DropdownMenu>
+            <IconButton label="New agent (no worktree)" loading={startingAgent} onClick={startRepoAgent}>
+              <RepoNewIcon size={16} />
+            </IconButton>
             <IconButton label="New session" onClick={() => setDialog('create')}>
               <PlusIcon size={16} />
             </IconButton>
