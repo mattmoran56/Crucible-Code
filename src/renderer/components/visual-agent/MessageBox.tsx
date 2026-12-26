@@ -1,16 +1,37 @@
-import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type RefObject } from 'react'
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, type RefObject } from 'react'
 import { cn } from '../../lib/cn'
 import { Button, TextArea } from '../ui'
 import { SendIcon } from '../ui/icons'
 
-/** Grows a textarea with its text, up to `max` pixels. */
+/**
+ * Grows a textarea with its text, up to `max` pixels. A hidden field measures
+ * as 0, so it is left at its natural height (`rows`) and measured again when
+ * it is shown; a new width wraps the text differently, so that counts too.
+ */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, max: number): void {
-  useLayoutEffect(() => {
+  /** The width the height was last measured at: 0 while hidden. */
+  const measuredAt = useRef(0)
+
+  const fit = useCallback(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, max)}px`
-  }, [ref, value, max])
+    measuredAt.current = el.clientWidth
+    if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight, max)}px`
+  }, [ref, max])
+
+  useLayoutEffect(fit, [fit, value])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    // Setting the height lands back here: only a new width needs measuring.
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== measuredAt.current) fit()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, fit])
 }
 
 /** The outline around a message field and its buttons. */
