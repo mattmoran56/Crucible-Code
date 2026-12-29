@@ -7,6 +7,11 @@ const h = vi.hoisted(() => ({
   frames: [] as Array<{ agentId: string; frame: any }>,
   hooks: [] as Array<{ contextId: string; tabId: string; hookType: string; silent?: true }>,
   suppressor: null as null | ((contextId: string | null, cloudSessionId: string | null) => boolean),
+  recorded: [] as Array<{ owner: unknown; events: Array<{ payload: any; at: string }>; coverage: string }>,
+}))
+
+vi.mock('../../../src/main/services/token-usage/cloud-ledger', () => ({
+  recordCloudEvents: (owner: unknown, events: any, coverage: string) => h.recorded.push({ owner, events, coverage }),
 }))
 
 vi.mock('../../../src/main/services/terminal.service', () => ({ AUTO_PERMISSION_MODE_ARGS: [] }))
@@ -131,6 +136,7 @@ beforeEach(() => {
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
   h.frames = []
   h.hooks = []
+  h.recorded = []
   fake = fakeClaude()
   cloud.__resetCloudAgentsForTest(fake.transport)
 })
@@ -628,5 +634,36 @@ describe('cloudMessageLanded', () => {
 
   it('refuses something that is not a session id', async () => {
     await expect(cloud.cloudMessageLanded('../x', 'hi')).rejects.toThrow(/Not a cloud session id/)
+  })
+})
+
+describe('token usage', () => {
+  const read = () => h.recorded.filter((r) => r.events.length > 0)
+
+  it('hands every event over once, saying the first page is the whole of a short session', async () => {
+    fake.s.add(userMsg('hi'))
+    fake.s.add(assistant('hello'))
+    cloud.ensureCloudAgent(opts())
+    await tick(0)
+    expect(read()).toHaveLength(1)
+    expect(read()[0]).toMatchObject({ owner: { cloudSessionId: CLOUD_ID, sessionId: 's1' }, coverage: 'whole' })
+    expect(read()[0].events.map((e) => e.payload.type)).toEqual(['user', 'assistant'])
+    expect(read()[0].events[0].at).toBe('2026-06-01T12:00:00.000Z')
+
+    fake.s.add(result())
+    await tick(120_000)
+    expect(read()).toHaveLength(2)
+    expect(read()[1].coverage).toBe('next')
+    expect(read()[1].events.map((e) => e.payload.type)).toEqual(['result'])
+  })
+
+  it('says so when only the newest page was read, until the whole history is', async () => {
+    for (let i = 0; i < 60; i++) fake.s.add(assistant(`m${i}`))
+    cloud.startCloudAgent(opts())
+    await tick(0)
+    expect(read().map((r) => [r.coverage, r.events.length])).toEqual([['partial', 50]])
+    cloud.focusCloudAgent(AGENT, true)
+    await tick(5_000)
+    expect(read().map((r) => [r.coverage, r.events.length])).toEqual([['partial', 50], ['whole', 60]])
   })
 })

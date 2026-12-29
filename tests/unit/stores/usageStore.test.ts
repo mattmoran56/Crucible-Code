@@ -1,25 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUsageStore } from '../../../src/renderer/stores/usageStore'
 import { useProjectStore } from '../../../src/renderer/stores/projectStore'
+import { useSessionStore } from '../../../src/renderer/stores/sessionStore'
 import { useToastStore } from '../../../src/renderer/stores/toastStore'
 
 const getSession = vi.fn()
 const getStats = vi.fn()
 const getPlan = vi.fn()
+const getTokens = vi.fn()
 
 beforeEach(() => {
   getSession.mockReset()
   getStats.mockReset()
   getPlan.mockReset()
+  getTokens.mockReset()
   ;(window as any).api = {
     usage: {
       getSession,
       getStats,
       getPlan,
+      getTokens,
       onSessionUpdate: () => () => {},
     },
   }
   useUsageStore.setState({ sessionUsages: {}, stats: null, planUsage: null, planUsageLoading: false })
+  useUsageStore.setState({ tokenUsage: null, tokenUsageRange: null, tokenUsageLoading: false, tokenRange: '7d' })
+  useSessionStore.setState({ sessions: [] })
   useProjectStore.setState({ projects: [], activeProjectId: null, claudeAccounts: [] } as any)
   useToastStore.setState({ toasts: [] })
 })
@@ -106,6 +112,7 @@ function activateAccount(id: string, configDir: string) {
     activeProjectId: `p-${id}`,
     claudeAccounts: [{ id, label: id, configDir } as any],
   } as any)
+  useSessionStore.setState({ currentProjectId: `p-${id}` })
 }
 
 describe('usageStore.fetchPlanUsage', () => {
@@ -255,5 +262,118 @@ describe('usageStore session usage isolation', () => {
     useUsageStore.getState().updateSessionUsage({ sessionId: 's1' } as any)
     expect(useUsageStore.getState().stats).toEqual(stats)
     expect(useUsageStore.getState().planUsage).toEqual(planUsage)
+  })
+})
+
+describe('usageStore.fetchTokenUsage', () => {
+  const report = (label: string): any => ({ root: { id: label, label }, lifetime: {}, generatedAt: 1 })
+  const store = () => useUsageStore.getState()
+  /** Leaves each request open until its answer is given, by call index. */
+  const holdAnswers = () => {
+    const answers: { resolve: (v: any) => void; reject: (e: Error) => void }[] = []
+    getTokens.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve, reject })))
+    return answers
+  }
+
+  it("asks about the active project's own sessions, their conversations and the range", async () => {
+    activateAccount('a', '/a-cfg')
+    useSessionStore.setState({
+      sessions: [
+        {
+          id: 's1',
+          name: 'One',
+          worktreePath: '/wt',
+          projectId: 'p-a',
+          cloud: { sessionId: 'session_1', url: '' },
+          visualAgents: {
+            agent: { claudeSessionId: 'c1', model: 'm' },
+            'agent:2': { claudeSessionId: 'c2', model: 'm' },
+          },
+        },
+        { id: 'other', name: 'Other', worktreePath: '/o', projectId: 'p-b' },
+      ] as any,
+    })
+    getTokens.mockResolvedValue(report('a'))
+    await store().fetchTokenUsage()
+    const [request] = getTokens.mock.calls[0]
+    expect(request).toMatchObject({ projectId: 'p-a', projectName: 'a', repoPath: '/a', configDir: '/a-cfg' })
+    expect(request.sessions).toEqual([
+      expect.objectContaining({
+        id: 's1',
+        cloudSessionId: 'session_1',
+        conversations: [
+          { claudeSessionId: 'c1', label: 'Agent' },
+          { claudeSessionId: 'c2', label: 'Agent 2' },
+        ],
+      }),
+    ])
+    expect(request.since).toBeLessThan(Date.now())
+    expect(store()).toMatchObject({ tokenUsage: report('a'), tokenUsageRange: '7d', tokenUsageLoading: false })
+
+    store().setTokenRange('all')
+    await store().fetchTokenUsage()
+    expect(getTokens.mock.calls[1][0].since).toBeUndefined()
+  })
+
+  it('asks nothing without a project', async () => {
+    await store().fetchTokenUsage()
+    expect(getTokens).not.toHaveBeenCalled()
+    expect(store().tokenUsageLoading).toBe(false)
+  })
+
+  it("waits for a project's sessions rather than asking without them", async () => {
+    activateAccount('a', '/a-cfg')
+    useSessionStore.setState({ currentProjectId: 'p-before' })
+    await store().fetchTokenUsage()
+    expect(getTokens).not.toHaveBeenCalled()
+    expect(store().tokenUsageLoading).toBe(true)
+  })
+
+  it('drops answers for another account, another range, and ones overtaken by a newer answer', async () => {
+    const answers = holdAnswers()
+    activateAccount('a', '/a-cfg')
+    const pending = [store().fetchTokenUsage()]
+    activateAccount('b', '/b-cfg')
+    pending.push(store().fetchTokenUsage())
+    store().setTokenRange('30d')
+    pending.push(store().fetchTokenUsage(), store().fetchTokenUsage())
+
+    answers[0].resolve(report('other account'))
+    answers[1].resolve(report('other range'))
+    await Promise.all(pending.slice(0, 2))
+    expect(store()).toMatchObject({ tokenUsage: null, tokenUsageLoading: true })
+
+    answers[3].resolve(report('newest'))
+    await pending[3]
+    answers[2].resolve(report('overtaken'))
+    await pending[2]
+    expect(store()).toMatchObject({ tokenUsage: report('newest'), tokenUsageLoading: false })
+  })
+
+  it('keeps the old figures while it loads, but not across projects', async () => {
+    const answers = holdAnswers()
+    activateAccount('a', '/a-cfg')
+    const first = store().fetchTokenUsage()
+    answers[0].resolve(report('a'))
+    await first
+    void store().fetchTokenUsage()
+    expect(store().tokenUsage).toEqual(report('a'))
+    activateAccount('b', '/b-cfg')
+    void store().fetchTokenUsage()
+    expect(store().tokenUsage).toBeNull()
+  })
+
+  it('fails quietly unless asked, and never leaves one range under the name of another', async () => {
+    activateAccount('a', '/a-cfg')
+    getTokens.mockResolvedValueOnce(report('a')).mockRejectedValue(new Error('unreadable'))
+    await store().fetchTokenUsage()
+    await store().fetchTokenUsage()
+    expect(useToastStore.getState().toasts).toEqual([])
+    expect(store().tokenUsage).toEqual(report('a'))
+    await store().fetchTokenUsage({ force: true })
+    expect(useToastStore.getState().toasts[0]).toMatchObject({ type: 'error', message: 'unreadable' })
+    store().setTokenRange('all')
+    await store().fetchTokenUsage()
+    expect(store().tokenUsage).toBeNull()
   })
 })

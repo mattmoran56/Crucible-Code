@@ -1,3 +1,4 @@
+import { priceRequest } from '../src/shared/model-pricing'
 import type { DeskPR, DeskProject, DeskTicket } from '../src/shared/prDesk'
 import type {
   Project,
@@ -14,6 +15,10 @@ import type {
   SessionUsage,
   UsageStats,
   PlanUsage,
+  ModelTokenUsage,
+  TokenCounts,
+  TokenUsageNode,
+  TokenUsageReport,
   Note,
   FileEntry,
   ClaudeAccount,
@@ -473,6 +478,213 @@ export const mockPlanUsage: PlanUsage = {
   ],
   extraUsage: { enabled: true, usedAmount: 12.4, limitAmount: 50, currency: 'USD', usedPercentage: 24.8 },
   fetchedAt: Date.now(),
+}
+
+// --- Token usage ---
+
+/** One conversation or sub-agent as written below; everything above it is added up. */
+interface MockUsageNode {
+  id: string
+  kind: TokenUsageNode['kind']
+  label: string
+  detail?: string
+  sessionId?: string
+  /** Its own requests, and when the last of them ran. */
+  own?: ModelTokenUsage[]
+  hoursAgo?: number
+  children?: MockUsageNode[]
+}
+
+/** Tokens in thousands: input, output, cache read, cache write. */
+const used = (
+  model: string,
+  [input, output, cacheRead, cacheWrite]: [number, number, number, number],
+  { fast = false, webSearches = 0 } = {}
+): ModelTokenUsage => {
+  const tokens: TokenCounts = {
+    input: input * 1000,
+    output: output * 1000,
+    cacheRead: cacheRead * 1000,
+    cacheWrite5m: 0,
+    cacheWrite1h: cacheWrite * 1000,
+    webSearches,
+  }
+  return { model, fast, tokens, cost: priceRequest({ model, tokens, fast, combined: true }) }
+}
+
+const mockUsageTree: MockUsageNode = {
+  id: 'proj-1',
+  kind: 'project',
+  label: 'CodeCrucible',
+  children: [
+    {
+      id: 'sess-2',
+      kind: 'session',
+      label: 'fix-terminal-resize',
+      children: [
+        {
+          id: 'conv-2a',
+          kind: 'agent',
+          label: 'Agent',
+          hoursAgo: 2,
+          own: [used('claude-opus-5-6', [21, 92, 7200, 118])],
+          children: [
+            {
+              id: 'conv-2a:1',
+              kind: 'subagent',
+              label: 'Trace resize events through the terminal',
+              detail: 'Explore',
+              hoursAgo: 3,
+              own: [used('claude-haiku-5-5', [48, 21, 2900, 210])],
+              children: [
+                {
+                  id: 'conv-2a:1:1',
+                  kind: 'subagent',
+                  label: 'Compare xterm fit addon versions',
+                  detail: 'general-purpose',
+                  hoursAgo: 3,
+                  own: [used('glm-5', [36, 5, 410, 0])],
+                },
+              ],
+            },
+            {
+              id: 'conv-2a:2',
+              kind: 'subagent',
+              label: 'Write the resize tests',
+              detail: 'general-purpose',
+              hoursAgo: 2,
+              own: [used('claude-sonnet-5-6', [12, 34, 2600, 74], { webSearches: 4 })],
+            },
+          ],
+        },
+        {
+          id: 'conv-2b',
+          kind: 'agent',
+          label: 'Agent 1',
+          hoursAgo: 26,
+          own: [used('claude-opus-5-6', [6, 11, 540, 19], { fast: true })],
+        },
+      ],
+    },
+    {
+      id: 'sess-1',
+      kind: 'session',
+      label: 'add-pr-review',
+      children: [
+        {
+          id: 'conv-1a',
+          kind: 'agent',
+          label: 'Agent',
+          hoursAgo: 0.5,
+          own: [used('claude-opus-5-6', [9, 41, 2800, 52])],
+          children: [
+            {
+              id: 'conv-1a:1',
+              kind: 'subagent',
+              label: 'Review the comment thread code',
+              detail: 'code-reviewer',
+              hoursAgo: 1,
+              own: [used('claude-sonnet-5-6', [7, 22, 1500, 32])],
+            },
+            {
+              id: 'conv-1a:2',
+              kind: 'subagent',
+              label: 'Find where review comments are loaded',
+              detail: 'Explore',
+              hoursAgo: 20,
+              own: [used('claude-haiku-5-5', [18, 7, 860, 62])],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'sess-3',
+      kind: 'session',
+      label: 'usage-tracking',
+      children: [
+        {
+          id: 'conv-3a',
+          kind: 'agent',
+          label: 'Agent',
+          hoursAgo: 80,
+          own: [used('claude-sonnet-5-6', [14, 33, 2700, 48])],
+        },
+      ],
+    },
+    {
+      id: 'other:main-checkout',
+      kind: 'other',
+      label: 'Main checkout',
+      detail: 'Not part of a session',
+      children: [
+        {
+          id: 'conv-m1',
+          kind: 'agent',
+          label: 'Explain how sessions are stored',
+          hoursAgo: 50,
+          own: [used('claude-haiku-5-5', [31, 16, 1100, 95])],
+        },
+        {
+          id: 'conv-m2',
+          kind: 'agent',
+          label: 'Draft the release notes',
+          hoursAgo: 15 * 24,
+          own: [used('claude-opus-5-6', [5, 14, 620, 27])],
+        },
+      ],
+    },
+  ],
+}
+
+/** The same models added together, most expensive first. */
+function sumModels(lists: ModelTokenUsage[][]): ModelTokenUsage[] {
+  const sums = new Map<string, ModelTokenUsage>()
+  const add = <T extends object>(a: T, b: T) =>
+    Object.fromEntries(Object.entries(a).map(([key, value]) => [key, value + b[key as keyof T]])) as T
+  for (const m of lists.flat()) {
+    const key = `${m.model}:${m.fast}`
+    const sum = sums.get(key)
+    sums.set(
+      key,
+      sum ? { ...sum, tokens: add(sum.tokens, m.tokens), cost: sum.cost && m.cost && add(sum.cost, m.cost) } : m
+    )
+  }
+  return [...sums.values()].sort((a, b) => (b.cost?.total ?? 0) - (a.cost?.total ?? 0))
+}
+
+const nodeCost = (node: TokenUsageNode) => node.models.reduce((sum, m) => sum + (m.cost?.total ?? 0), 0)
+
+function buildUsageNode({ own = [], hoursAgo: age, children = [], ...node }: MockUsageNode, since: number): TokenUsageNode {
+  const at = age === undefined ? null : now.getTime() - age * 3600000
+  const ownInRange = at !== null && at >= since ? own : []
+  const built = children
+    .map((child) => buildUsageNode({ sessionId: node.kind === 'session' ? node.id : node.sessionId, ...child }, since))
+    .filter((child) => child.models.length > 0)
+    .sort((a, b) => nodeCost(b) - nodeCost(a))
+  const times = [ownInRange.length > 0 ? at : null, ...built.map((c) => c.lastAt)].filter((t) => t !== null)
+  return {
+    ...node,
+    sessionId: node.kind === 'session' ? node.id : node.sessionId,
+    models: sumModels([ownInRange, ...built.map((c) => c.models)]),
+    own: ownInRange,
+    lastAt: times.length > 0 ? Math.max(...times) : null,
+    children: built,
+  }
+}
+
+/** Only the first project has been used. Requests before `since` are left out, as in the app. */
+export function mockTokenUsage(projectId: string, since = 0): TokenUsageReport {
+  const tree: MockUsageNode =
+    projectId === 'proj-1'
+      ? mockUsageTree
+      : { id: projectId, kind: 'project', label: mockProjects.find((p) => p.id === projectId)?.name ?? projectId }
+  const sessions = buildUsageNode(tree, 0).children.filter((c) => c.kind === 'session')
+  return {
+    root: buildUsageNode(tree, since),
+    lifetime: Object.fromEntries(sessions.map((s) => [s.id, s.models])),
+    generatedAt: Date.now(),
+  }
 }
 
 // --- Notes ---

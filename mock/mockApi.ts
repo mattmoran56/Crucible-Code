@@ -20,6 +20,7 @@ import {
   mockSessionUsages,
   mockUsageStats,
   mockPlanUsage,
+  mockTokenUsage,
   mockNotes,
   mockFileTree,
   mockFileTreeSrc,
@@ -40,7 +41,7 @@ import type {
   VisualAgentStartOptions,
 } from '../src/shared/visual-agent'
 import { DEFAULT_VISUAL_AGENT_MODEL } from '../src/shared/visual-agent'
-import type { ClaudeEffort, Session } from '../src/shared/types'
+import type { ClaudeEffort, Session, TokenUsageRequest } from '../src/shared/types'
 
 // Collect terminal.onData callbacks so we can push fake output
 const terminalDataCallbacks: Array<(terminalId: string, data: string) => void> = []
@@ -415,6 +416,7 @@ export const mockApi = {
     getSession: async (id: string) => mockSessionUsages[id] ?? null,
     getStats: async () => mockUsageStats,
     getPlan: async () => ({ ...mockPlanUsage, fetchedAt: Date.now() }),
+    getTokens: async ({ projectId, since }: TokenUsageRequest) => mockTokenUsage(projectId, since),
     onSessionUpdate: () => noop(),
     onLimitReached: () => noop(),
   },
