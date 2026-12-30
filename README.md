@@ -27,7 +27,7 @@
 - **Git integration** — Commit log, changed files, and a GitHub-style syntax-highlighted diff viewer (Shiki) with full-file syntax context, click-anywhere context expansion, per-hunk collapse, and side-by-side or unified modes
 - **PR review panel** — Review pull requests without leaving the IDE: merge readiness, checks, file tree, inline comments, merge
 - **Intervention alerts** — Desktop notifications and dock badge when Claude Code needs your input
-- **Usage tracking** — Your plan's limits (session, week, and each model with its own, such as Fable) with reset times and extra usage, plus what each session has cost
+- **Usage tracking** — Your plan's limits (session, week, and each model with its own, such as Fable) with reset times and extra usage, plus tokens and estimated API cost for each session, agent, sub-agent and model
 - **Code editor** — CodeMirror editor with file explorer for editing files in any worktree
 - **Themes** — Dark (Tokyo Night), Light, Soft Light, and Ultra Dark, plus a WCAG AAA **High Contrast** version of each — terminal theme syncs automatically
 - **Remote access** — Pair a second device's browser to your desktop instance over the LAN, or over a hosted end-to-end encrypted Cloudflare Worker relay that works through VPNs and hotel Wi-Fi. View projects, sessions, settings, and live agent terminals from anywhere (full mobile layout, PWA-installable on iOS)
@@ -575,9 +575,16 @@ What your Claude plan has left and where it went, from the right activity bar.
 
 - **Limits** — The account's 5-hour session and weekly limits, then a row for each model with a weekly limit of its own (Fable, Opus, Sonnet), with the share used and when it resets; extra usage shows what you have spent. The figures come from Claude Code itself (its `get_usage` request, which runs no model turn and uses no tokens), topped up by what your running sessions report. Accounts on an API key have none
 - **Warning dot** — The Usage icon gets an amber dot once any limit reaches 60% and a red one at 85%; its tooltip says which limit and how much
-- **Costs** — Cost and time for the open session (summed across its Agent tabs; Claude terminals also report lines changed), and a **Cost by session** list you can click to open one
+- **This session** — Estimated cost, tokens and time for the open session (Claude terminals also report lines changed)
+- **Tokens and cost** — Every token the project's sessions have used, for today, 7 days, 30 days or all time. Start from the project and click down: a session, one of its agents, a sub-agent, and its own sub-agents. Each level shows its estimated cost, what is inside it (dearest first), the split by model, and the split into input, output, cache reads, cache writes and web searches. Agents you ran in the main checkout, and your own `claude` runs there, are listed together as **Main checkout**
+- **How cost is estimated** — Tokens are priced one request at a time at Anthropic's API list prices, which ship with the app (`src/shared/model-pricing.ts`): each model's own rates, 5-minute and 1-hour cache writes, fast mode, US-only inference, Haiku 5.5's long-prompt rate and web searches. On a Pro or Max plan it isn't your bill. A model with no known price still shows its tokens, marked **No price**
+- **Where the tokens come from** — Local agents, terminals and review loops: Claude Code's own transcripts, which it deletes after 30 days unless you raise `cleanupPeriodDays` in its settings. Cloud sessions: the events the app reads from claude.ai, kept as counts only (never message text), so a cloud session appears once the app has read a finished turn from it. Claude Code on the web doesn't report how much each sub-agent wrote, so that output is one line of its own
 - **Last 7 days** — Messages a day, with totals for messages, sessions and tool calls
 - **Auto-continue on limit** — When a session or agent actually hits its usage limit, a popup offers to queue a follow-up prompt that fires automatically once the window resets. The trigger watches terminal output for Claude's real "usage limit reached" banner (so for now it covers Claude terminals, not visual agents) — the message that genuinely blocks a conversation — not a usage percentage, so accounts with no hard limit (overage/extra usage) never mis-fire. Turn on **Settings → Usage & limits → Continue automatically** to skip the popup and queue `continue` for you
+
+| Project | Session | Agent |
+| --- | --- | --- |
+| ![Tokens and cost for the project, by session and model](docs/screenshots/usage-tokens-overview.png) | ![One session, by agent and model](docs/screenshots/usage-tokens-session.png) | ![One agent, by sub-agent and model](docs/screenshots/usage-tokens-agent.png) |
 
 </details>
 

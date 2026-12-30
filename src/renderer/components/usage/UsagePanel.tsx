@@ -7,7 +7,9 @@ import { IconButton } from '../ui'
 import { RefreshIcon } from '../ui/icons'
 import { RightPanel, type RightPanelProps } from '../layout/RightPanel'
 import { PlanLimits } from './PlanLimits'
-import { SessionCosts, SessionSpend } from './SessionSpend'
+import { SessionSpend } from './SessionSpend'
+import { TokenUsage } from './TokenUsage'
+import { useTokenUsageRefresh } from './useTokenUsageRefresh'
 import { WeekActivity } from './WeekActivity'
 
 const PLAN_NAMES: Record<string, string> = {
@@ -18,10 +20,12 @@ const PLAN_NAMES: Record<string, string> = {
 }
 
 export function UsagePanel({ onClose }: RightPanelProps) {
-  const { sessionUsages, stats, planUsage, planUsageLoading, fetchStats, fetchPlanUsage } = useUsageStore()
+  const { stats, planUsage, planUsageLoading, fetchStats, fetchPlanUsage, fetchTokenUsage } = useUsageStore()
   const activeSessionId = useSessionStore((s) => s.activeSessionId)
+  const projectId = useProjectStore((s) => s.activeProjectId)
   const account = useProjectStore(selectActiveAccount)
   const now = useNow(60_000)
+  useTokenUsageRefresh()
 
   useEffect(() => {
     void fetchStats()
@@ -31,10 +35,10 @@ export function UsagePanel({ onClose }: RightPanelProps) {
   const refresh = () => {
     void fetchStats()
     void fetchPlanUsage({ force: true })
+    void fetchTokenUsage({ force: true })
   }
 
   const plan = planUsage?.subscriptionType
-  const activeUsage = activeSessionId ? sessionUsages[activeSessionId] : undefined
 
   return (
     <RightPanel
@@ -49,8 +53,8 @@ export function UsagePanel({ onClose }: RightPanelProps) {
     >
       <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
         <PlanLimits now={now} />
-        {activeUsage ? <SessionSpend usage={activeUsage} /> : null}
-        <SessionCosts />
+        {activeSessionId ? <SessionSpend sessionId={activeSessionId} /> : null}
+        {projectId ? <TokenUsage key={projectId} /> : null}
         {stats ? <WeekActivity days={stats.dailyActivity} now={now} /> : null}
       </div>
     </RightPanel>

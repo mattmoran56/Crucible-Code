@@ -598,6 +598,95 @@ export interface PlanUsage {
   fetchedAt: number // epoch ms
 }
 
+/** Tokens by how the API bills them. The five counts never overlap. */
+export interface TokenCounts {
+  /** Uncached input. */
+  input: number
+  /** Includes thinking tokens. */
+  output: number
+  cacheRead: number
+  cacheWrite5m: number
+  cacheWrite1h: number
+  /** Server-side web searches: a count, billed per request. */
+  webSearches: number
+}
+
+/** Estimated US dollars at API list prices, by what was billed. */
+export interface TokenCost {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  webSearch: number
+  total: number
+}
+
+/** What one model was used for within a node. */
+export interface ModelTokenUsage {
+  /** Canonical model id, e.g. `claude-opus-5-6`. */
+  model: string
+  /** Fast mode is billed at its own prices, so it is a separate entry. */
+  fast: boolean
+  tokens: TokenCounts
+  /** Null when the model's price isn't known: shown as unpriced, never as $0. */
+  cost: TokenCost | null
+}
+
+/**
+ * One level of the usage drill-down: project > session > agent (a Claude
+ * conversation) > sub-agent, which can nest. Children are most expensive first.
+ */
+export interface TokenUsageNode {
+  /** Unique in the tree. */
+  id: string
+  /** `other` holds what can't be put on a session or an agent. */
+  kind: 'project' | 'session' | 'agent' | 'subagent' | 'other'
+  label: string
+  /** A quiet second fact, e.g. the sub-agent's type. */
+  detail?: string
+  /** The app session this is, or is inside. */
+  sessionId?: string
+  /** Everything used here, children included. */
+  models: ModelTokenUsage[]
+  /** What this node used itself, without its children. */
+  own: ModelTokenUsage[]
+  /** Epoch ms of the last request in range. */
+  lastAt: number | null
+  children: TokenUsageNode[]
+  /** Set when some usage is known to be missing: a sentence saying why. */
+  note?: string
+}
+
+/** What the panel asks for: the project's sessions and where Claude Code ran them. */
+export interface TokenUsageRequest {
+  projectId: string
+  projectName: string
+  repoPath: string
+  configDir?: string
+  sessions: TokenUsageSessionRef[]
+  /** Only requests at or after this time (epoch ms). Omit for all time. */
+  since?: number
+}
+
+export interface TokenUsageSessionRef {
+  id: string
+  name: string
+  worktreePath: string
+  /** Shares the main checkout, so only its known conversations are its own. */
+  repoRoot?: boolean
+  /** Conversations the app knows are this session's, with the tab's label. */
+  conversations: { claudeSessionId: string; label: string }[]
+  cloudSessionId?: string
+}
+
+export interface TokenUsageReport {
+  /** The project node; its children are sessions, then `other`. */
+  root: TokenUsageNode
+  /** Each session's all-time totals, whatever `since` was. Keyed by session id. */
+  lifetime: Record<string, ModelTokenUsage[]>
+  generatedAt: number
+}
+
 export interface FileEntry {
   name: string
   path: string

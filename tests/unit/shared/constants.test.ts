@@ -32,8 +32,8 @@ describe('IPC channel constants', () => {
 describe('IPC channel naming conventions', () => {
   const entries = Object.entries(IPC) as Array<[string, string]>
 
-  it('exposes exactly 236 channels (update this count when adding channels)', () => {
-    expect(entries.length).toBe(236)
+  it('exposes exactly 237 channels (update this count when adding channels)', () => {
+    expect(entries.length).toBe(237)
   })
 
   it('every key is SCREAMING_SNAKE_CASE', () => {

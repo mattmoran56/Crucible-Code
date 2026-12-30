@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UsagePanel } from '../../../../src/renderer/components/usage/UsagePanel'
 import { lastSevenDays } from '../../../../src/renderer/components/usage/WeekActivity'
 import { useUsageStore } from '../../../../src/renderer/stores/usageStore'
 import { useSessionStore } from '../../../../src/renderer/stores/sessionStore'
 import { useProjectStore } from '../../../../src/renderer/stores/projectStore'
+import { makeReport, model } from './tokenUsageFixtures'
 import type { PlanUsage, SessionUsage } from '../../../../src/shared/types'
 
 const NOW_SEC = Math.floor(Date.now() / 1000)
@@ -53,6 +54,7 @@ const day = (days: number, messageCount: number, sessionCount = 1, toolCallCount
 
 const fetchStats = vi.fn()
 const fetchPlanUsage = vi.fn()
+const fetchTokenUsage = vi.fn()
 const setActiveSession = vi.fn()
 const onClose = vi.fn()
 
@@ -68,6 +70,11 @@ beforeEach(() => {
     planUsageLoading: false,
     fetchStats,
     fetchPlanUsage,
+    fetchTokenUsage,
+    tokenUsage: null,
+    tokenUsageRange: null,
+    tokenUsageLoading: false,
+    tokenRange: '7d',
   })
   useSessionStore.setState({
     activeSessionId: null,
@@ -88,6 +95,7 @@ describe('UsagePanel header', () => {
     expect(fetchPlanUsage).toHaveBeenCalledWith()
     await userEvent.click(screen.getByRole('button', { name: 'Refresh usage' }))
     expect(fetchPlanUsage).toHaveBeenLastCalledWith({ force: true })
+    expect(fetchTokenUsage.mock.calls).toEqual([[], [{ force: true }]])
     expect(fetchStats).toHaveBeenCalledTimes(2)
   })
 
@@ -199,38 +207,48 @@ describe('UsagePanel spend', () => {
     useUsageStore.setState({ sessionUsages: { s1: makeUsage() } })
     show()
     expect(screen.queryByRole('region', { name: 'This session' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Cost by session' })).not.toBeInTheDocument()
   })
 
-  it('ranks sessions by cost, marks the active one and switches on click', async () => {
+  it('prefers the estimate from the transcripts, and shows it even when that is all there is', () => {
+    const lifetime = { s1: [model('claude-opus-5-6', 4_200_000, 3.5)], s2: [model('claude-opus-5-6', 900, 0.001)] }
+    useSessionStore.setState({ activeSessionId: 's1' })
+    useUsageStore.setState({ sessionUsages: { s1: makeUsage() }, tokenUsage: makeReport(lifetime) })
+    const { unmount } = show()
+    let section = within(screen.getByRole('region', { name: 'This session' }))
+    expect(section.getByText('$3.50')).toBeInTheDocument()
+    expect(section.getByText('4.2M')).toBeInTheDocument()
+    expect(section.queryByText('$1.23')).not.toBeInTheDocument()
+    expect(section.getByText('1h 5m')).toBeInTheDocument()
+    unmount()
+
     useSessionStore.setState({ activeSessionId: 's2' })
-    useUsageStore.setState({
-      sessionUsages: {
-        s1: makeUsage({}, { totalCostUsd: 1 }),
-        s2: makeUsage({ sessionId: 's2' }, { totalCostUsd: 5.5 }),
-        s3: makeUsage({ sessionId: 's3' }, { totalCostUsd: 0 }),
-        elsewhere: makeUsage({ sessionId: 'elsewhere' }, { totalCostUsd: 99 }),
-      },
-    })
     show()
-    const section = within(screen.getByRole('region', { name: 'Cost by session' }))
-    expect(section.getAllByRole('button').map((b) => b.textContent)).toEqual(['Session 2$5.50', 'Session 1$1.00'])
-    expect(section.getByText('$6.50 total')).toBeInTheDocument()
-    expect(section.getByRole('button', { name: /Session 2/ })).toHaveAttribute('aria-current', 'true')
-    await userEvent.click(section.getByRole('button', { name: /Session 1/ }))
-    expect(setActiveSession).toHaveBeenCalledWith('s1', '/repo')
+    section = within(screen.getByRole('region', { name: 'This session' }))
+    expect(section.getByText('<$0.01')).toBeInTheDocument()
+    expect(section.queryByText('Time')).not.toBeInTheDocument()
   })
+})
 
-  it('lists the top five until asked for all', async () => {
-    useUsageStore.setState({
-      sessionUsages: Object.fromEntries(
-        Array.from({ length: 7 }, (_, i) => [`s${i + 1}`, makeUsage({}, { totalCostUsd: 7 - i })])
-      ),
-    })
-    show()
-    expect(screen.queryByText('Session 6')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Show all 7' }))
-    expect(screen.getByText('Session 6')).toBeInTheDocument()
+describe('UsagePanel keeps token usage current', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('reads again on a range or session change, then every 30s until closed', () => {
+    vi.useFakeTimers()
+    const { unmount } = show()
+    expect(fetchTokenUsage).toHaveBeenCalledTimes(1)
+
+    act(() => useUsageStore.setState({ tokenRange: 'all' }))
+    expect(fetchTokenUsage).toHaveBeenCalledTimes(2)
+    act(() => useSessionStore.setState({ sessions: [{ id: 's9', name: 'New', projectId: 'p1' }] as any }))
+    expect(fetchTokenUsage).toHaveBeenCalledTimes(3)
+
+    // Cloud sessions and terminals never announce what they use.
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(fetchTokenUsage).toHaveBeenCalledTimes(5)
+
+    unmount()
+    vi.advanceTimersByTime(300_000)
+    expect(fetchTokenUsage).toHaveBeenCalledTimes(5)
   })
 })
 

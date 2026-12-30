@@ -12,11 +12,15 @@
  * the rest (`ensure`) only follow the run state, so notifications still come
  * for sessions nobody has opened.
  *
- * Not here, on purpose: spend reporting (cloud sessions are not billed to
- * this machine), transcripts on disk (they would shadow the local transcript
- * after a teleport), forks, model and effort changes. A person answers every
- * permission question; nothing is ever answered automatically. Stopping an
- * agent only stops reading: the cloud session itself is never touched.
+ * What the events say about token usage goes to the token usage ledger as
+ * they are read (counts only), as a cloud session leaves no transcript here to
+ * count later.
+ *
+ * Not here, on purpose: live spend reporting, transcripts on disk (they would
+ * shadow the local transcript after a teleport), forks, model and effort
+ * changes. A person answers every permission question; nothing is ever
+ * answered automatically. Stopping an agent only stops reading: the cloud
+ * session itself is never touched.
  */
 import type { CloudNativeStatus } from '../../../shared/cloud-native'
 import { cloudApiSessionId } from '../../../shared/cloud-native'
@@ -29,6 +33,7 @@ import {
   type VisualAgentStartOptions,
 } from '../../../shared/visual-agent'
 import { handleHookEvent, setCloudRelaySuppressor } from '../notification-server'
+import { recordCloudEvents, type CloudCoverage, type CloudEvent } from '../token-usage/cloud-ledger'
 import { buildSnapshot, emitAgentFrame, pushHeldEvents, reportTransition } from './agent-frames'
 import { checkAttachments, type ImageBlock } from './attachments'
 import {
@@ -396,15 +401,21 @@ function closedAskEvent(a: CloudAgent, key: string, id: string, at: string, hist
   }
 }
 
-/** Fold wire events (ascending) into the agent: run state, meta, and (when shown) events. */
-function apply(a: CloudAgent, wire: readonly WireEvent[], opts: { quiet: boolean; history: boolean }): void {
+/** Fold wire events (ascending) into the agent: run state, meta, token usage and (when shown) events. */
+function apply(
+  a: CloudAgent,
+  wire: readonly WireEvent[],
+  opts: { quiet: boolean; history: boolean; coverage: CloudCoverage }
+): void {
   const out: VisualAgentEvent[] = []
+  const read: CloudEvent[] = []
   for (const event of wire) {
     if (a.lastSeq !== null && event.seq <= a.lastSeq) continue
     a.lastSeq = event.seq
     const payload = event.payload
     const at = stampOf(payload) ?? event.createdAt ?? nowIso()
     const d = digest(a.tracker, event, at)
+    read.push({ payload, at })
 
     if (d.userUuid) a.pendingEcho.delete(d.userUuid)
     if (d.ours && !d.ours.ok && !opts.history) errorFrame(a, `The session refused that: ${d.ours.error ?? 'unknown error'}`)
@@ -446,6 +457,7 @@ function apply(a: CloudAgent, wire: readonly WireEvent[], opts: { quiet: boolean
     }
     out.push(...made)
   }
+  recordCloudEvents({ cloudSessionId: a.cloudSessionId, sessionId: a.opts.sessionId }, read, opts.coverage)
   a.ctx.replayed = false
   if (wire.length > 0) a.lastEventAt = now()
   if (out.length > 0) pushHeldEvents(a.agentId, a.events, out)
@@ -515,7 +527,9 @@ async function pollAgent(a: CloudAgent): Promise<void> {
       // Whatever the renderer still holds (an earlier agent on this id, released) is not this load's.
       if (a.display) emitAgentFrame(a.agentId, { t: 'events-reset' })
       if (load.capped) pushHeldEvents(a.agentId, a.events, [noteEvent(a, OLDER_ON_CLAUDE_AI, 'This view starts partway through the session. Open it on claude.ai to see everything.')])
-      apply(a, load.events, { quiet: true, history: true })
+      // A page that isn't full is all there is.
+      const whole = load.full ? !load.capped : load.events.length < SHALLOW_PAGE_SIZE
+      apply(a, load.events, { quiet: true, history: true, coverage: whole ? 'whole' : 'partial' })
       a.loaded = true
       a.historyLoaded = load.full
       a.lastEventAt = now()
@@ -531,7 +545,7 @@ async function pollAgent(a: CloudAgent): Promise<void> {
       }
       const quiet = a.quietNext
       a.quietNext = false
-      apply(a, polled.events, { quiet, history: false })
+      apply(a, polled.events, { quiet, history: false, coverage: polled.gap ? 'partial' : 'next' })
       a.polls += 1
       const busy = a.state === 'running'
       if (a.polls % STATUS_EVERY_POLLS === 0 || (busy && now() - a.lastEventAt >= STUCK_AFTER_MS)) await checkLife(a)

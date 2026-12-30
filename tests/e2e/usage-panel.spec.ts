@@ -30,21 +30,45 @@ test.describe('Usage panel', () => {
     await expect(limits.getByRole('listitem').filter({ hasText: 'Extra usage' })).toContainText('$12.40 of $50.00')
   })
 
-  test('loads what sessions have already spent, without waiting for a turn', async ({ page }) => {
-    const costs = section(page, 'Cost by session')
-    await expect(costs.getByRole('button')).toHaveText([
-      'fix-terminal-resize$6.13',
-      'add-pr-review$2.47',
-      'usage-tracking$0.82',
+  test('drills down from the project to a nested sub-agent, and back', async ({ page }) => {
+    const usage = section(page, 'Tokens and cost')
+    await expect(usage.getByRole('list', { name: 'Sessions' }).getByRole('button')).toHaveText([
+      /fix-terminal-resize/,
+      /add-pr-review/,
+      /usage-tracking/,
+      /Main checkout/,
     ])
+    await usage.getByRole('button', { name: /^fix-terminal-resize/ }).click()
+    await usage.getByRole('list', { name: 'Agents' }).getByRole('button').first().click()
+    await expect(usage.getByRole('list', { name: 'Sub-agents' })).toContainText('Main agent')
+    await usage.getByRole('button', { name: /^Trace resize events/ }).click()
+    await usage.getByRole('button', { name: /^Compare xterm/ }).click()
+    await expect(usage.getByRole('heading', { name: 'Compare xterm fit addon versions' })).toBeFocused()
+    await expect(usage.getByRole('list', { name: 'By model' })).toContainText('No price')
+
+    await usage.getByRole('navigation').getByRole('button', { name: 'fix-terminal-resize' }).click()
+    await expect(usage.getByRole('list', { name: 'Agents' }).getByRole('button').first()).toBeFocused()
+    await usage.getByRole('navigation').getByRole('button', { name: 'CodeCrucible' }).click()
+    await expect(usage.getByRole('list', { name: 'Sessions' })).toBeVisible()
   })
 
-  test('clicking a session in the cost list switches to it', async ({ page }) => {
-    await section(page, 'Cost by session').getByRole('button', { name: /add-pr-review/ }).click()
-    await expect(section(page, 'This session')).toContainText('$2.47')
-    await expect(
-      section(page, 'Cost by session').getByRole('button', { name: /add-pr-review/ })
-    ).toHaveAttribute('aria-current', 'true')
+  test('opens a session from its usage', async ({ page }) => {
+    const usage = section(page, 'Tokens and cost')
+    await usage.getByRole('button', { name: /^add-pr-review/ }).click()
+    await usage.getByRole('button', { name: 'Open session' }).click()
+    await expect(usage.getByRole('button', { name: 'Open session' })).toHaveCount(0)
+    // The mock's transcripts add up to this; the CLI reported $2.47.
+    await expect(section(page, 'This session')).toContainText('$2.37')
+    await usage.getByRole('navigation').getByRole('button', { name: 'CodeCrucible' }).click()
+    await expect(usage.getByRole('button', { name: /^add-pr-review/ })).toHaveAttribute('aria-current', 'true')
+  })
+
+  test('a longer range counts older usage', async ({ page }) => {
+    const usage = section(page, 'Tokens and cost')
+    await usage.getByRole('button', { name: /^Main checkout/ }).click()
+    await expect(usage.getByText('Draft the release notes')).toHaveCount(0)
+    await usage.getByRole('radio', { name: 'All' }).click()
+    await expect(usage.getByText('Draft the release notes')).toBeVisible()
   })
 
   test('totals the last seven days', async ({ page }) => {
